@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- BBS derived-proof verification exposes the authenticated presentation header on
+  the per-proof result. The direct suite overload and pipeline
+  `ExpectedPresentationHeader` option require a matching byte sequence when set.
+  The pipeline applies the requirement to each proof and reports
+  `PRESENTATION_HEADER_MISMATCH` when a verified proof lacks the requested header
+  or carries different bytes. An explicit empty sequence requires an authenticated
+  empty header. [Issue #67](https://github.com/moisesja/dataproofs-dotnet/issues/67)
+
 - Data Integrity verification problems now expose an optional `Reason` with stable,
   content-free values for unsupported suite dispatch, proof expiry, incompatible BBS
   proof kind, unsupported BBS feature, and cryptographic verification failure. The

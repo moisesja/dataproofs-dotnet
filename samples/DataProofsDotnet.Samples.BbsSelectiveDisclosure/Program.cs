@@ -110,14 +110,19 @@ try
     Check(!subject.TryGetProperty("favoriteColor", out _), "withheld favoriteColor is absent from the reveal");
 
     // --- 3. VERIFIER: verify the derived proof ---
-    ProofVerificationResult verified = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey);
+    ProofVerificationResult verified = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, presentationHeader);
     Console.WriteLine($"  VERIFIER derived proof verified: {verified.Verified}");
     Check(verified.Verified, "the derived proof verifies against the issuer's BBS public key");
+    Check(verified.PresentationHeader is { } verifiedHeader && verifiedHeader.Span.SequenceEqual(presentationHeader),
+        "the successful verification result exposes the authenticated presentation header");
+    var wrongHeader = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, ReadOnlyMemory<byte>.Empty);
+    Check(!wrongHeader.Verified && wrongHeader.Problems.Single().Reason == ProofProblemCodes.PresentationHeaderMismatch,
+        "the verifier refuses a different expected presentation header");
     // A service admits a bounded small-document profile before JSON-LD expansion or native BBS.
     // See README.md in this sample for request, concurrency and operational limits.
     var wire = JsonSerializer.SerializeToUtf8Bytes(reveal, DataProofsJsonOptions.Default);
-    Check(VerificationAdmission.TryVerify(wire, issuerPublicKey, out var admitted) && admitted!.Verified,
-        "the bounded verifier profile accepts this small credential");
+    Check(VerificationAdmission.TryVerify(wire, issuerPublicKey, out var admitted, presentationHeader) && admitted!.Verified,
+        "the bounded verifier profile accepts this small credential under the same header expectation");
     Check(!VerificationAdmission.TryVerify(new byte[VerificationAdmission.MaxBodyBytes + 1], issuerPublicKey, out _),
         "oversized requests are refused before parsing");
     var longProof = Mutate(reveal, node => node["proof"]!["proofValue"] = new string('u', VerificationAdmission.MaxProofCharacters + 1));
@@ -237,11 +242,15 @@ static JsonElement Embed(JsonElement unsecured, DataIntegrityProof proof)
     return JsonSerializer.SerializeToElement(node, DataProofsJsonOptions.Default);
 }
 
-static ProofVerificationResult VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, DataIntegrityProof proof, PublicKeyMaterial pk)
+static ProofVerificationResult VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, DataIntegrityProof proof,
+    PublicKeyMaterial pk, ReadOnlyMemory<byte>? expectedPresentationHeader = null)
 {
     var unsecured = JsonObject.Create(reveal)!;
     unsecured.Remove("proof");
-    return suite.VerifyProof(JsonSerializer.SerializeToElement(unsecured, DataProofsJsonOptions.Default), proof, pk);
+    var document = JsonSerializer.SerializeToElement(unsecured, DataProofsJsonOptions.Default);
+    return expectedPresentationHeader is { } expected
+        ? suite.VerifyProof(document, proof, pk, expected.Span)
+        : suite.VerifyProof(document, proof, pk);
 }
 
 static JsonElement Mutate(JsonElement source, Action<JsonObject> mutate)

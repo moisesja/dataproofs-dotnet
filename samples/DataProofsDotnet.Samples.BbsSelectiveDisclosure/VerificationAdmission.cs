@@ -29,7 +29,8 @@ internal static class VerificationAdmission
 
     // The suite uses pinned offline contexts. The caller supplies an already trusted key;
     // issuer authorization and presentation/replay policy remain the host's responsibility.
-    public static bool TryVerify(ReadOnlyMemory<byte> body, PublicKeyMaterial key, out DocumentVerificationResult? result)
+    public static bool TryVerify(ReadOnlyMemory<byte> body, PublicKeyMaterial key, out DocumentVerificationResult? result,
+        ReadOnlyMemory<byte>? expectedPresentationHeader = null)
     {
         result = null;
         if (body.Length > MaxBodyBytes || !Slots.Wait(0)) return false;
@@ -48,7 +49,8 @@ internal static class VerificationAdmission
                 return false;
             }
 
-            result = Pipeline.Verify(root, key, Options);
+            var options = Options with { ExpectedPresentationHeader = expectedPresentationHeader };
+            result = Pipeline.Verify(root, key, options);
             return true;
         }
         catch (JsonException)

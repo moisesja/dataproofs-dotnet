@@ -221,15 +221,24 @@ internal sealed class Bbs2023Path : ISmokePath
             return Task.CompletedTask;
         }
 
-        Gate.Expect(VerifyReveal(suite, report.ArtifactElement("dataIntegrity.bbs2023.reveal", "reveal"), Bbs()),
-            "bbs-2023 derived proof from the other run verifies");
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+        var result = new DataIntegrityProofPipeline(registry).Verify(
+            report.ArtifactElement("dataIntegrity.bbs2023.reveal", "reveal"),
+            PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Bbs().PublicKey),
+            new() { ExpectedPresentationHeader = PresentationHeader });
+        Gate.Expect(result.Verified && result.ProofResults.Single().PresentationHeader is { } header
+            && header.Span.SequenceEqual(PresentationHeader),
+            "bbs-2023 derived proof from the other run verifies with the expected presentation header");
         return Task.CompletedTask;
     }
 
     private static bool VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, KeyPair key)
     {
         var (unsecured, proof) = Split(reveal);
-        return suite.VerifyProof(unsecured, proof, PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, key.PublicKey)).Verified;
+        var result = suite.VerifyProof(unsecured, proof,
+            PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, key.PublicKey), PresentationHeader);
+        return result.Verified && result.PresentationHeader is { } header && header.Span.SequenceEqual(PresentationHeader);
     }
 }
 

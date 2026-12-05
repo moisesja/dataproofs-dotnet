@@ -194,7 +194,7 @@ public sealed class DataIntegrityProofPipeline
     /// <param name="securedDocument">The secured JSON document. Copied once its kind is checked, before anything else
     /// reads it, so every result is about the document as given (PR #62).</param>
     /// <param name="publicKey">The verification key for every proof.</param>
-    /// <param name="options">Verifier expectations (purpose, domain, challenge, clock).</param>
+    /// <param name="options">Verifier expectations (purpose, domain, challenge, presentation header, and clock).</param>
     public DocumentVerificationResult Verify(
         JsonElement securedDocument,
         PublicKeyMaterial publicKey,
@@ -222,7 +222,7 @@ public sealed class DataIntegrityProofPipeline
     /// <param name="securedDocument">The secured JSON document. Copied once its kind is checked, before anything else
     /// reads it, so every result is about the document as given (PR #62).</param>
     /// <param name="resolver">The verification-method resolver.</param>
-    /// <param name="options">Verifier expectations (purpose, domain, challenge, clock).</param>
+    /// <param name="options">Verifier expectations (purpose, domain, challenge, presentation header, and clock).</param>
     /// <param name="cancellationToken">Cancels resolution.</param>
     public Task<DocumentVerificationResult> VerifyAsync(
         JsonElement securedDocument,
@@ -345,6 +345,9 @@ public sealed class DataIntegrityProofPipeline
             return DocumentFailure(ProofProblemCodes.ProofVerificationError, "The proof member must be an object or an array of objects.");
         }
 
+        // Snapshot once for the whole operation, ahead of context policy and resolver callbacks.
+        var expectedPresentationHeader = options.ExpectedPresentationHeader?.ToArray();
+
         // URI preflight: refuse unlisted @context values named directly in the document before
         // any proof processing can load them. The loader separately establishes trust in the
         // actual content, including imports/scoped contexts/redirects. This is not the complete
@@ -358,8 +361,9 @@ public sealed class DataIntegrityProofPipeline
         foreach (var proofElement in proofElements)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results.Add(await VerifySingleProofAsync(
-                securedDocument, proofElements, proofElement, keyProvider, options, cancellationToken).ConfigureAwait(false));
+            var result = await VerifySingleProofAsync(
+                securedDocument, proofElements, proofElement, keyProvider, options, cancellationToken).ConfigureAwait(false);
+            results.Add(PresentationHeaderVerification.Require(result, expectedPresentationHeader));
         }
 
         return new DocumentVerificationResult

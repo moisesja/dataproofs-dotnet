@@ -23,6 +23,15 @@ public sealed record ProofVerificationOptions
     public string? ExpectedChallenge { get; init; }
 
     /// <summary>
+    /// When set, every proof must verify and carry this authenticated presentation header.
+    /// <see langword="null"/> leaves the header unchecked. An empty value requires an empty header.
+    /// A proof that verifies without a matching header fails with
+    /// <see cref="ProofProblemCodes.PresentationHeaderMismatch"/>.
+    /// The pipeline copies the expected bytes before invoking caller-supplied verification code.
+    /// </summary>
+    public ReadOnlyMemory<byte>? ExpectedPresentationHeader { get; init; }
+
+    /// <summary>
     /// The instant against which <c>expires</c> is evaluated. Defaults to the current
     /// UTC time; settable for deterministic testing.
     /// </summary>
