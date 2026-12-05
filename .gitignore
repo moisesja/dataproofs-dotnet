@@ -549,6 +549,7 @@ tmp/
 temp/
 
 # End of https://www.toptal.com/developers/gitignore/api/visualstudio
-# Claude Code session state and agent worktrees
-.claude/
+# Claude Code session state and agent worktrees; project skills (.claude/skills/) are tracked
+.claude/*
+!.claude/skills/
 .claude/settings.json

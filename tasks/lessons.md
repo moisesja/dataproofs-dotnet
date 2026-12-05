@@ -1,5 +1,10 @@
 # Lessons
 
+Rules that recur in this log are promoted to project skills in `.claude/skills/`: `dataproofs-fix`,
+`dataproofs-verify`, `test-proof`, `adversarial-review`, `claim-audit`, `pr-review`, `review-response`,
+`dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
+the skill in the same change.
+
 ## 2026-11-20 — Finish and publish a bounded PR review promptly
 
 The user twice requested faster completion, then explicitly demanded publication. Once concrete findings are independently reproduced, prioritize posting them over broadening exploratory probes. If the connector lacks write access, promptly use the authenticated CLI; sandboxed keychain failures can appear as invalid credentials, so verify outside the sandbox before declaring authentication blocked.
