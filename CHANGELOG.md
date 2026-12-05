@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
   verification also validate the format of both timestamps. Earlier versions of this library could
   issue credentials with invalid timestamps. Holders of affected credentials must ask their issuer
-  for a corrected credential. The pipeline checks whether a well-formed expiry has passed. The shared
+  for a corrected credential. The pipeline checks whether a well-formed expiry has been reached. The shared
   timestamp parser requires a four-digit ASCII year, an explicit timezone, and a value parsed by .NET's
   `DateTimeOffset`. The parser rejects trailing newlines and five-digit years with a leading zero
   that earlier versions could accept. This also affects the existing JCS timestamp checks and

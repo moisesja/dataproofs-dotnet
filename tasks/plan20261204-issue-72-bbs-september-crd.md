@@ -144,8 +144,8 @@ prior P2 findings were resolved. The exact reviewed head passed all 12 hosted ch
   for lexical-acceptance reasons before implementing the checks.
 - [x] Distinguish the EdDSA and ECDSA verification steps in FR-11 and describe the timestamp
   profile by what `DateTimeOffset` parses.
-- [ ] Collect the whole review round, independently verify the revised boundaries, run the
-  local gates, and push the separately committed fixes for hosted CI and external review.
+- [x] Independently verify the revised boundaries and run the local gates.
+- [ ] Check the announced follow-up before publishing for hosted CI and external review.
 
 The four targeted assertions failed on `74a7c55`, with five passing controls. Both shared
 RDFC issuers signed malformed expiry values. The BBS holder derived from the older base and
@@ -153,3 +153,12 @@ the direct verifier accepted its disclosure. The new fixtures were issued at `fa
 its pipeline already refused the malformed expiry. All ten focused candidate cases passed.
 The well-formed past-expiry control verifies directly and verifies through the pipeline
 before the specified expiry. It fails through the pipeline after the specified expiry.
+
+
+Code at `cef6ae9` passed a zero-warning Release build and 4,932 tests without failures
+or skips (API 8, DI 11, COSE 129, JOSE 2,071, Core 788, Legacy 603, RDFC 1,322).
+Dependency hygiene, API and sample coverage, all 16 samples, and pinned JavaScript
+interoperability passed. Four local arm64 Native AOT legs passed parity, cross-verification,
+the BLS resolver probes, and the IL warning checks. Native linking reported two local debug
+module-cache warnings. Independent static review confirmed the snapshot, failure, and
+configured-time boundaries without a blocking finding.
