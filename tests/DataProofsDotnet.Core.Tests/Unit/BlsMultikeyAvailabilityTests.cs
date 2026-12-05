@@ -1,5 +1,5 @@
 using System.Reflection;
-using DataProofsDotnet.Core.Tests.TestSupport;
+using DataProofsDotnet.Tests.Shared;
 using NetCid;
 using NetCrypto;
 using Xunit;
@@ -13,7 +13,7 @@ public sealed class BlsMultikeyAvailabilityTests
     [InlineData(typeof(EntryPointNotFoundException))]
     [InlineData(typeof(BadImageFormatException))]
     [InlineData(typeof(PlatformNotSupportedException))]
-    public void FromRawAndFromMultikey_ReportUnavailableNativeBlsValidatorAsArgumentException(Type causeType)
+    public void FromRawAndFromMultikey_ReportUnavailableNativeBlsValidatorAsHostFailure(Type causeType)
     {
         var loadFailure = (Exception)Activator.CreateInstance(causeType, "Native BLS loading failed.")!;
         using var context = new BlsImportLoadContext(loadFailure);
@@ -34,29 +34,29 @@ public sealed class BlsMultikeyAvailabilityTests
         Assert.IsType<InvalidOperationException>(AssertUnavailableMultikey(context, keyBytes).GetBaseException());
     }
 
-    private static ArgumentException AssertUnavailableRaw(BlsImportLoadContext context, byte[] keyBytes)
+    private static Exception AssertUnavailableRaw(BlsImportLoadContext context, byte[] keyBytes)
     {
         // MethodInfo.Invoke cannot box ReadOnlySpan<byte>. Load this byte[] shim into
         // the same context so the actual FromRaw call uses the isolated provider.
         var testType = context.LoadType(typeof(BlsMultikeyAvailabilityTests));
         var import = testType.GetMethod(nameof(ImportRaw), BindingFlags.NonPublic | BindingFlags.Static)!;
-        return AssertUnavailable(import, keyBytes, "keyBytes");
+        return AssertUnavailable(context, import, keyBytes);
     }
 
-    private static ArgumentException AssertUnavailableMultikey(BlsImportLoadContext context, byte[] keyBytes)
+    private static Exception AssertUnavailableMultikey(BlsImportLoadContext context, byte[] keyBytes)
     {
         var multikey = Multikey.Encode(KeyType.Bls12381G2.GetMulticodec(), keyBytes);
         var type = context.LoadType(typeof(PublicKeyMaterial));
         var import = type.GetMethod(nameof(PublicKeyMaterial.FromMultikey), [typeof(string)])!;
-        return AssertUnavailable(import, multikey, "publicKeyMultibase");
+        return AssertUnavailable(context, import, multikey);
     }
 
-    private static ArgumentException AssertUnavailable(MethodInfo import, object input, string parameterName)
+    private static Exception AssertUnavailable(BlsImportLoadContext context, MethodInfo import, object input)
     {
         var invocation = Assert.Throws<TargetInvocationException>(() => import.Invoke(null, [input]));
 
-        var failure = Assert.IsType<ArgumentException>(invocation.InnerException);
-        Assert.Equal(parameterName, failure.ParamName);
+        var failure = Assert.IsAssignableFrom<Exception>(invocation.InnerException);
+        Assert.Equal(context.LoadType(typeof(BlsPublicKeyValidationUnavailableException)), failure.GetType());
         Assert.Contains("native BLS public-key validator could not load", failure.Message);
         return failure;
     }

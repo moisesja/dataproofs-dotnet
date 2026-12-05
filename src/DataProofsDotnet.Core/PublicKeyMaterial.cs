@@ -38,9 +38,8 @@ public sealed class PublicKeyMaterial
     /// Creates key material from raw public key bytes in the canonical encoding for
     /// <paramref name="keyType"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// The bytes are not a valid public key for the key type, or the native BLS validator could not load.
-    /// </exception>
+    /// <exception cref="ArgumentException">The bytes are not a valid public key for the key type.</exception>
+    /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
     public static PublicKeyMaterial FromRaw(KeyType keyType, ReadOnlySpan<byte> keyBytes)
         => FromCanonicalKey(keyType, keyBytes, nameof(keyBytes));
 
@@ -49,9 +48,8 @@ public sealed class PublicKeyMaterial
     /// (base58-btc multibase of a multicodec-prefixed raw key), decoded via NetCid
     /// and checked by NetCrypto.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// The value is not a valid Multikey, or the native BLS validator could not load.
-    /// </exception>
+    /// <exception cref="ArgumentException">The value is not a valid Multikey.</exception>
+    /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
     public static PublicKeyMaterial FromMultikey(string publicKeyMultibase)
     {
         ArgumentException.ThrowIfNullOrEmpty(publicKeyMultibase);
@@ -83,16 +81,15 @@ public sealed class PublicKeyMaterial
     /// BLS public keys are validated as canonical compressed points in the prime-order subgroup,
     /// with the identity excluded.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// The JWK is malformed or unsupported, its BLS key is invalid, or the native BLS validator is unavailable.
-    /// </exception>
+    /// <exception cref="ArgumentException">The JWK is malformed or unsupported, or its BLS key is invalid.</exception>
+    /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">The EC coordinates are invalid.</exception>
     public static PublicKeyMaterial FromJsonWebKey(JsonWebKey publicKeyJwk)
     {
         ArgumentNullException.ThrowIfNull(publicKeyJwk);
 
-        // NetCrypto reads these four fields. The same owned snapshot drives extraction and
-        // error classification, even if the caller changes its JWK during extraction.
+        // NetCrypto 1.9.1's ExtractPublicKey reads these four fields. Use the same
+        // owned snapshot for extraction and classification.
         var jwk = new JsonWebKey
         {
             Kty = publicKeyJwk.Kty,
@@ -108,8 +105,7 @@ public sealed class PublicKeyMaterial
         }
         catch (Exception ex) when (isBls && IsBlsValidatorUnavailable(ex))
         {
-            throw new ArgumentException("The native BLS public-key validator could not load.",
-                nameof(publicKeyJwk), ex);
+            throw new BlsPublicKeyValidationUnavailableException(ex);
         }
     }
 
@@ -140,7 +136,7 @@ public sealed class PublicKeyMaterial
         catch (Exception ex) when (
             (keyType is KeyType.Bls12381G1 or KeyType.Bls12381G2) && IsBlsValidatorUnavailable(ex))
         {
-            throw new ArgumentException("The native BLS public-key validator could not load.", parameterName, ex);
+            throw new BlsPublicKeyValidationUnavailableException(ex);
         }
     }
 

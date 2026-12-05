@@ -161,3 +161,60 @@ errors. All 4,866 solution tests and all 39 focused factory tests passed with ze
 Dependency hygiene, public API surface, sample coverage, all 16 samples, JavaScript
 BBS interop, and all four local macOS arm64 Native AOT legs passed. The linker's local
 debug module-cache note remained informational. Main-targeted CI runs package smoke.
+
+### PR #80 review 6203749618 on c5a1804
+
+The owner approved a distinct Core host-fault exception and coverage of all six
+validated curves. The public type derives from `DataProofsException` and preserves
+the native loader error as its cause. All three factories retain their input-error
+contracts. The resolver pipeline keeps its fail-closed Data Integrity problem with
+the host-fault type name in its diagnostic. Test a valid W3C disclosure with both
+native libraries available and with only the BLS point validator blocked, alongside
+an ordinary invalid-key control. Expand canonical-length EC and BLS fixture coverage
+through raw and Multikey and check the intended point rejection. Keep the JWK public
+fields snapshot and record the scope of its evidence. The separately pre-existing JOSE
+converter is outside the reviewed Core import boundary.
+
+- On `c5a1804`, the new resolver test verified the unmodified W3C disclosure with
+  the normal resolver and got the ordinary `ArgumentException` diagnostic for a
+  malformed Multikey. Only the isolated missing-blst leg failed its assertion.
+  The BBS provider remained available and verification reported the same
+  `ArgumentException` diagnostic as the invalid key. The new Core exception makes
+  these diagnostics distinct. Isolated raw, Multikey, and JWK tests confirm the exact
+  exception type and original cause for loader, linkage, platform, and duplicate-resolver failures.
+- Both raw and Multikey reject the four canonical-length off-curve SEC1 fixtures and
+  the identity, off-curve, and non-subgroup fixtures for each BLS group. The assertions
+  check the factory parameter and underlying reason. The BLS test inputs come from the
+  independently classified NetCrypto 1.9.1 vectors. EC fixtures use x values
+  whose curve equations give quadratic nonresidues. The valid fixture and generated-key
+  controls retain their canonical bytes through all supported encodings.
+
+| Scratch control | Factory test result |
+| --- | --- |
+| Validate only P-256 and BLS G2 | 12 failed and 32 passed. Rejections were lost for P-384, P-521, secp256k1, and G1 through both encodings. |
+| Omit all curve and subgroup checks | 20 failed and 24 passed. |
+| Refuse all six validated key types | 29 failed and 15 passed, including the positive canonical-key controls. |
+
+- The JWK snapshot has one captured object for extraction and classification.
+  NetCrypto 1.9.1's four reads were checked at the pinned source. Valid EC, BLS,
+  and Ed25519 round-trips exercise the captured fields. The same-input snapshot
+  assertion is static and the loader tests exercise the behavior boundaries.
+  The BLS-only scope stays explicit. Non-BLS imports do not call the BLS validator
+  under the pinned dependency, so widening just that scope does not alter the
+  ordinary fixtures. Malformed JWK input preserves the converter's exception type
+  and name. The raw and Multikey factory exception documentation applies to their
+  own input contract.
+- The changelog explains import cost, validated key reuse, and separate native BLS
+  and BBS dependencies. The sample uses the new exception at the verifier import
+  boundary. Independent review checked the narrowed sample claim and the full
+  defensive diff. The combined sample first generates issuer keys. The isolated
+  verifier-only test exercises actual missing-validator handling.
+- The reviewer identified the existing JOSE Multikey-to-JWK converter at FR-15.
+  `Closes #76` covers the Core `PublicKeyMaterial` factories that issue names.
+  The separately pre-existing raw BBS issuance path also remains outside this fix.
+- Local Release build has zero warnings and errors. All 57 focused Core tests and
+  the W3C resolver regression pass. All 4,885 solution tests pass with zero skips
+  (8 API surface, 11 DI, 129 Cose, 2,071 Jose, 779 Core, 603 Legacy, 1,284 Rdfc).
+  Dependency hygiene, API surface, sample coverage, all 16 samples, JavaScript
+  interop, and all four macOS arm64 AOT legs passed. The linker emitted its local
+  debug module-cache note. Package smoke remains in main-targeted CI.

@@ -1,7 +1,7 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **633**
-- Covered by at least one sample: **631**
+- Public members across 6 packages: **634**
+- Covered by at least one sample: **632**
 - Allowlisted (excused, with justification): **2**
 - Uncovered: **0**
 
@@ -14,6 +14,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 
 ## Covered members
 
+- `DataProofsDotnet.BlsPublicKeyValidationUnavailableException (type)`
 - `DataProofsDotnet.Cose.CoseAlgorithm (type)`
 - `DataProofsDotnet.Cose.CoseException (type)`
 - `DataProofsDotnet.Cose.CoseException..ctor(String)`

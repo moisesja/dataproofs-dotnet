@@ -12,6 +12,8 @@ overstated the invalid-key exception contract across factories. Before publishin
 a stacked PR, compare its current head to the prerequisite’s required commit and verify
 each named public boundary on that head. Bring prerequisite fixes into the stack before
 claiming their behavior. Keep distinct controls for invalid input and host failures.
+Follow that distinction through the consumer pipeline when it reduces exception
+details to a type name. Test each key type and encoding named by a validation change.
 
 ## 2026-12-04 — Make security dependency upgrades fail on downgrade
 

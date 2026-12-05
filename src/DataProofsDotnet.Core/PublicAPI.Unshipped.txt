@@ -125,6 +125,7 @@ DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Relationships.init -> 
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver.ResolveAsync(string! verificationMethodUrl, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod?>!
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver.StaticVerificationMethodResolver(System.Collections.Generic.IEnumerable<DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod!>! methods) -> void
+DataProofsDotnet.BlsPublicKeyValidationUnavailableException
 DataProofsDotnet.DataProofsException
 DataProofsDotnet.DataProofsException.DataProofsException() -> void
 DataProofsDotnet.DataProofsException.DataProofsException(string! message) -> void

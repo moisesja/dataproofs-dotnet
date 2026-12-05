@@ -25,11 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ArgumentException` with the factory's parameter name. Earlier versions could export some of those
   invalid keys as Multikeys. The importer now refuses those Multikeys, so regenerate or replace the
   key. Valid keys retain their canonical encoding. Raw, Multikey, and JWK imports of BLS keys
-  require NetCrypto's native point validator. Its package ships native libraries for `linux-x64`,
-  `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`. If the validator cannot initialize because
-  of a load or linkage failure or an already registered resolver, import throws `ArgumentException`
-  naming the factory parameter. The message identifies the host failure and the exception preserves
-  the underlying cause.
+  require NetCrypto's separate native point validator. Its package ships native libraries for
+  `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`. Loader, linkage, platform, or
+  duplicate-resolver failures raise `BlsPublicKeyValidationUnavailableException` with the original
+  cause. Resolver-based Data Integrity verification identifies that exception in its
+  `PROOF_VERIFICATION_ERROR` diagnostic. `Bbs2023Cryptosuite.IsAvailable` probes the BBS provider.
+  Point validation adds work at import. Resolvers can reuse validated `PublicKeyMaterial` while the
+  resolved key remains current.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Security

@@ -1,5 +1,6 @@
 using System.Reflection;
 using DataProofsDotnet.Core.Tests.TestSupport;
+using DataProofsDotnet.Tests.Shared;
 using Microsoft.IdentityModel.Tokens;
 using NetCrypto;
 using Xunit;
@@ -14,7 +15,7 @@ public sealed class BlsJwkAvailabilityTests
     [InlineData(typeof(EntryPointNotFoundException), KeyType.Bls12381G2)]
     [InlineData(typeof(BadImageFormatException), KeyType.Bls12381G2)]
     [InlineData(typeof(PlatformNotSupportedException), KeyType.Bls12381G2)]
-    public void FromJsonWebKey_ReportsUnavailableNativeBlsValidatorAsArgumentException(Type causeType, KeyType keyType)
+    public void FromJsonWebKey_ReportsUnavailableNativeBlsValidatorAsHostFailure(Type causeType, KeyType keyType)
     {
         var loadFailure = (Exception)Activator.CreateInstance(causeType, "Native BLS loading failed.")!;
         using var context = new BlsImportLoadContext(loadFailure);
@@ -67,14 +68,14 @@ public sealed class BlsJwkAvailabilityTests
     private static JsonWebKey ValidBlsJwk(KeyType keyType)
         => JwkConverter.ToPublicJwk(keyType, PublicKeyMaterialTests.BlsFixtureKey(keyType));
 
-    private static ArgumentException AssertUnavailableBlsValidator(BlsImportLoadContext context, JsonWebKey jwk)
+    private static Exception AssertUnavailableBlsValidator(BlsImportLoadContext context, JsonWebKey jwk)
     {
         var type = context.LoadType(typeof(PublicKeyMaterial));
         var import = type.GetMethod(nameof(PublicKeyMaterial.FromJsonWebKey), [typeof(JsonWebKey)])!;
         var invocation = Assert.Throws<TargetInvocationException>(() => import.Invoke(null, [jwk]));
 
-        var failure = Assert.IsType<ArgumentException>(invocation.InnerException);
-        Assert.Equal("publicKeyJwk", failure.ParamName);
+        var failure = Assert.IsAssignableFrom<Exception>(invocation.InnerException);
+        Assert.Equal(context.LoadType(typeof(BlsPublicKeyValidationUnavailableException)), failure.GetType());
         Assert.Contains("native BLS public-key validator could not load", failure.Message);
         return failure;
     }

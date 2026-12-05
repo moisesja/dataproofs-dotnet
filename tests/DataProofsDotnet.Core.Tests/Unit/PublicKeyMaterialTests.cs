@@ -68,16 +68,29 @@ public class PublicKeyMaterialTests
         => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(keyType, new byte[length]))
             .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes");
 
-    [Fact]
-    public void FromRaw_RejectsOffCurveEcPoint()
-        => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(KeyType.P256, OffCurveP256()))
-            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes");
+    // Each compressed x gives a quadratic nonresidue in the corresponding curve equation.
+    public static TheoryData<KeyType, int, byte> OffCurveEcInputs => new()
+    {
+        { KeyType.P256, 33, 1 },
+        { KeyType.P384, 49, 1 },
+        { KeyType.P521, 67, 3 },
+        { KeyType.Secp256k1, 33, 5 },
+    };
 
-    [Fact]
-    public void FromMultikey_RejectsOffCurveEcPoint()
+    [Theory]
+    [MemberData(nameof(OffCurveEcInputs))]
+    public void FromRaw_RejectsOffCurveEcPoint(KeyType keyType, int length, byte x)
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(keyType, CompressedPoint(length, 0x02, x)))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes")
+            .WithInnerExceptionExactly<ArgumentException>().WithMessage("*not a valid point on the curve*");
+
+    [Theory]
+    [MemberData(nameof(OffCurveEcInputs))]
+    public void FromMultikey_RejectsOffCurveEcPoint(KeyType keyType, int length, byte x)
         => FluentActions.Invoking(() => PublicKeyMaterial.FromMultikey(
-                Multikey.Encode(KeyType.P256.GetMulticodec(), OffCurveP256())))
-            .Should().ThrowExactly<ArgumentException>().WithParameterName("publicKeyMultibase");
+                Multikey.Encode(keyType.GetMulticodec(), CompressedPoint(length, 0x02, x))))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("publicKeyMultibase")
+            .WithInnerExceptionExactly<ArgumentException>().WithMessage("*not a valid point on the curve*");
 
     [Fact]
     public void FromJsonWebKey_RejectsOffCurveEcPoint()
@@ -86,7 +99,7 @@ public class PublicKeyMaterialTests
         {
             Kty = "EC",
             Crv = "P-256",
-            X = Base64UrlEncoder.Encode(OffCurveP256()[1..]),
+            X = Base64UrlEncoder.Encode(CompressedPoint(33, 0x02, 1)[1..]),
             Y = Base64UrlEncoder.Encode(new byte[32]),
         };
 
@@ -94,17 +107,37 @@ public class PublicKeyMaterialTests
             .Should().ThrowExactly<CryptographicException>();
     }
 
-    [Fact]
-    public void FromRaw_RejectsBlsIdentity()
-        => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, BlsG2Identity()))
-            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes");
+    // NetCrypto v1.9.1 BlsPublicKeyValidationTests independently checks the curve
+    // and subgroup properties of the G1 x=1/x=4 and G2 x=(0,0)/(0,2) fixtures.
+    public static TheoryData<KeyType, int, byte, byte, string> InvalidBlsPoints => new()
+    {
+        { KeyType.Bls12381G1, 48, 0xC0, 0, "it is the identity point" },
+        { KeyType.Bls12381G1, 48, 0x80, 1, "not a point on the curve" },
+        { KeyType.Bls12381G1, 48, 0x80, 4, "the point is not in the prime-order subgroup" },
+        { KeyType.Bls12381G2, 96, 0xC0, 0, "it is the identity point" },
+        { KeyType.Bls12381G2, 96, 0x80, 0, "not a point on the curve" },
+        { KeyType.Bls12381G2, 96, 0x80, 2, "the point is not in the prime-order subgroup" },
+    };
 
     [Theory]
-    [InlineData(95)]
-    [InlineData(96)]
-    public void FromMultikey_RejectsWrongLengthOrIdentityBlsKey(int length)
+    [MemberData(nameof(InvalidBlsPoints))]
+    public void FromRaw_RejectsInvalidBlsPoint(KeyType keyType, int length, byte flags, byte x, string reason)
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(keyType, CompressedPoint(length, flags, x)))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes")
+            .WithInnerExceptionExactly<ArgumentException>().WithMessage($"*{reason}*");
+
+    [Theory]
+    [MemberData(nameof(InvalidBlsPoints))]
+    public void FromMultikey_RejectsInvalidBlsPoint(KeyType keyType, int length, byte flags, byte x, string reason)
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromMultikey(
+                Multikey.Encode(keyType.GetMulticodec(), CompressedPoint(length, flags, x))))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("publicKeyMultibase")
+            .WithInnerExceptionExactly<ArgumentException>().WithMessage($"*{reason}*");
+
+    [Fact]
+    public void FromMultikey_RejectsWrongLengthBlsKey()
     {
-        var keyBytes = BlsG2Identity()[..length];
+        var keyBytes = CompressedPoint(95, 0xC0, 0);
         var multikey = Multibase.Encode(
             Multicodec.Prefix(Multicodec.Bls12381G2Pub, keyBytes), MultibaseEncoding.Base58Btc);
 
@@ -121,7 +154,7 @@ public class PublicKeyMaterialTests
         {
             Kty = "OKP",
             Crv = "BLS12381G2",
-            X = Base64UrlEncoder.Encode(BlsG2Identity()[..length]),
+            X = Base64UrlEncoder.Encode(CompressedPoint(length, 0xC0, 0)),
         };
 
         FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(jwk))
@@ -173,19 +206,23 @@ public class PublicKeyMaterialTests
         }
     }
 
-    private static byte[] OffCurveP256()
+    [Theory]
+    [InlineData(KeyType.P521, 66)]
+    [InlineData(KeyType.Secp256k1, 32)]
+    public void AllFactories_KeepCanonicalEcKey(KeyType keyType, int scalarLength)
     {
-        // There is no P-256 point with x = 1.
-        var bytes = new byte[33];
-        bytes[0] = 0x02;
-        bytes[^1] = 0x01;
-        return bytes;
+        var scalar = new byte[scalarLength];
+        scalar[^1] = 1;
+        using var key = new DefaultKeyGenerator().FromPrivateKey(keyType, scalar);
+        var bytes = key.PublicKey;
+        AssertCanonicalBytes(keyType, bytes, Multikey.Encode(keyType.GetMulticodec(), bytes));
     }
 
-    private static byte[] BlsG2Identity()
+    private static byte[] CompressedPoint(int length, byte flags, byte x)
     {
-        var bytes = new byte[96];
-        bytes[0] = 0xC0; // Compressed point at infinity.
+        var bytes = new byte[length];
+        bytes[0] = flags;
+        bytes[^1] = x;
         return bytes;
     }
 

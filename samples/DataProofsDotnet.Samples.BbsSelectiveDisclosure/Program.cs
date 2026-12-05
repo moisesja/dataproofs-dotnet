@@ -90,7 +90,18 @@ try
     Console.WriteLine($"  ISSUER  base proofValue: {baseProofValue[..12]}... ({baseProofValue.Length} chars), signed inside the key store");
     Check(baseProofValue.StartsWith("u2V0C", StringComparison.Ordinal), "base proof is the W3C base wire form (u2V0C)");
 
-    PublicKeyMaterial issuerPublicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, issuerKey.PublicKey);
+    // At the verifier's key import boundary, distinguish a host fault from invalid
+    // issuer key bytes. This combined example generated the key in the issuer stage.
+    PublicKeyMaterial issuerPublicKey;
+    try
+    {
+        issuerPublicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, issuerKey.PublicKey);
+    }
+    catch (BlsPublicKeyValidationUnavailableException ex)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
 
     // --- 2. HOLDER: derive a proof revealing gpa but withholding favoriteColor ---
     string[] selectivePointers = ["/credentialSubject/gpa"];
