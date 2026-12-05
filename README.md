@@ -93,8 +93,9 @@ cover JSON-LD expansion or native BBS verification.
 For network-facing `bbs-2023` verification, set the limit to the maximum count of non-mandatory
 N-Quads in an issued credential in your profile. Those N-Quads are the BBS messages, including
 the messages a presentation reveals and those it withholds. The default suite uses a limit of
-4,096. This budget applies only to native derived-proof verification. Zero permits only proofs
-covering zero BBS messages. Use `int.MaxValue` to disable the provider budget.
+4,096. The budget applies to native verification of each derived proof. Bound the number of
+proofs separately when accepting proof sets. Zero permits only proofs covering zero BBS messages.
+Use `int.MaxValue` to disable the provider budget.
 
 ```csharp
 var registry = RdfcCryptosuiteRegistration.CreateWithRdfcSuites();
@@ -106,9 +107,10 @@ The last registration for a cryptosuite name wins. Register the configured suite
 registration for `bbs-2023`. In a dependency-injection setup, call `builder.Registry.Register(...)`
 after any `builder.AddBbs2023()`.
 
-When a presentation reaches BBS verification and exceeds the limit, NetCrypto rejects it before
-calling the native verifier. The `PROOF_VERIFICATION_ERROR` message gives the total message count
-and configured limit. For request and document processing limits, see the
+When a presentation reaches BBS verification and exceeds the limit, the suite refuses it before
+calling the proof verifier. The `PROOF_VERIFICATION_ERROR` message gives the count computed from
+the submitted proof and the configured limit. This refusal occurs before the proof's authenticity
+has been checked. For request and document processing limits, see the
 [BBS service admission example](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/README.md).
 
 ## Native AOT and trimming

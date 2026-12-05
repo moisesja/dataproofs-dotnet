@@ -71,3 +71,18 @@ The Release build passed with zero warnings and errors. All 4,838 tests passed w
 | P3-7 | Count-neutral text states the actual count and limit in invariant decimal. A locally issued and derived one-message proof verifies with the default suite and reports count 1 under a zero budget. The existing W3C tests assert the same wording with count 14. With the old wording, those three assertions fail and the two acceptance controls pass. |
 
 Independent static review found no blockers. The Release build reported zero warnings and errors. All 4,840 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,279). Dependency and API checks, all 16 samples, JavaScript BBS interoperability, and four-leg macOS arm64 AOT with the IL scan passed.
+
+### PR #79 adversarial re-review 6200663344 on 92d28a8 (2026-12-05 00:00 ET)
+
+[Re-review findings](https://github.com/moisesja/dataproofs-dotnet/pull/79#pullrequestreview-6200663344)
+
+| Finding | Evidence and disposition |
+| --- | --- |
+| P3-4 | Verification checks the configured budget before entering the provider's proof-verification operation. The normal W3C fixture records zero calls below its message count and one per entry point at equality. Moving the check after the call preserves the refusal and fails the provider assertion with two calls instead of zero. The unavailable-provider control verifies the provider's original exception path. |
+| P3-8 | README and XML scope the budget to each derived proof. README also covers a separate proof-count limit for applications that accept proof sets. |
+| P3-9 | README and FR-12 identify the count as computed from the submitted proof before authenticity is established. |
+| P3-10 | The default suite's actual setting feeds the same preflight as explicit limits. A numeric test covers accepted count 4,096 and the distinct refusal at 4,097. Suppressing the diagnostic at the default fails that case and passes the other three focused cases. |
+
+The reviewer reports separate timing measurements on the preceding head. The local controls used small valid proofs and direct numeric calls to the budget check. Static review found no blockers and confirmed the ordering of structural validation, proof-option binding, and unavailable-provider errors.
+
+The Release build reported zero warnings and errors. All 4,844 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,283). Dependency and API checks, all 16 samples, JavaScript BBS interoperability and four-leg macOS arm64 AOT with the IL scan passed.
