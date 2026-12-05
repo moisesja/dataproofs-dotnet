@@ -112,13 +112,43 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
     }
 
-    // Lets tests substitute the BBS provider, an unavailable one for instance (PR #60 review). It is
-    // internal, so reflection-based activation still has a single public candidate (PR #39).
-    internal Bbs2023Cryptosuite(IRdfCanonicalizer? canonicalizer, IBbsCryptoProvider bbs)
+    /// <summary>Creates a suite with a custom message limit for native verification of derived BBS proofs.</summary>
+    /// <param name="maxProofMessageCount">
+    /// The maximum count of non-mandatory N-Quads in the issued credential, including the BBS messages
+    /// revealed in the derived proof and those that remain undisclosed.
+    /// </param>
+    /// <param name="canonicalizer">The RDF canonicalizer, or <see langword="null"/> to use the offline default.</param>
+    /// <returns>A suite configured with the requested limit.</returns>
+    /// <remarks>
+    /// The limit applies separately to native verification of each derived proof. Zero permits only
+    /// proofs covering zero BBS messages. <see cref="int.MaxValue"/> disables the message-count budget.
+    /// The 1 MiB <c>proofValue</c> character limit and any separate document-processing or application
+    /// admission limits still apply. With an available BBS provider, an over-limit result reports the
+    /// total message count and the configured limit before calling the verifier. If the provider is
+    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
+    public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
+        int maxProofMessageCount, IRdfCanonicalizer? canonicalizer = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxProofMessageCount);
+        return new Bbs2023Cryptosuite(canonicalizer, new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256)
+        {
+            MaxProofMessageCount = maxProofMessageCount,
+        });
+    }
+
+    // Tests can substitute a BBS provider and supply a limit for it. The default provider owns
+    // its limit. Reflection-based activation still has a single public candidate (PR #39).
+    internal Bbs2023Cryptosuite(
+        IRdfCanonicalizer? canonicalizer, IBbsCryptoProvider bbs, int? proofMessageLimit = null)
     {
         _canonicalizer = canonicalizer ?? new RdfcDocumentCanonicalizer();
         _bbs = bbs;
+        ProofMessageLimit = (bbs as DefaultBbsCryptoProvider)?.MaxProofMessageCount ?? proofMessageLimit;
     }
+
+    internal int? ProofMessageLimit { get; }
 
     /// <inheritdoc />
     public string Name => CryptosuiteName;
@@ -654,12 +684,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             }
 
             var bbsHeader = Concat(Hash.Sha256(canonicalProofConfig), HashMandatory(disclosed.Mandatory));
+            var keyBytes = publicKey.KeyBytes.Span;
+            var messageCount = (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount;
+            if (CheckProofMessageLimit(messageCount, proof) is { } overLimit)
+            {
+                return overLimit;
+            }
 
             // The revealed non-mandatory N-Quads are the disclosed BBS messages, at the selective
             // indexes of the issuer's non-mandatory message list.
             var revealedMessages = disclosed.NonMandatory.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
             var verified = _bbs.VerifyProof(
-                publicKey.KeyBytes.Span,
+                keyBytes,
                 components.BbsProof,
                 revealedMessages,
                 components.SelectiveIndexes,
@@ -689,6 +725,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 ProofProblemCodes.ProofVerificationError,
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
+    }
+
+    internal ProofVerificationResult? CheckProofMessageLimit(long messageCount, DataIntegrityProof proof)
+    {
+        // An unavailable provider still reports its own capability error.
+        return ProofMessageLimit is int limit && messageCount > limit && _bbs.IsAvailable
+            ? ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, FormattableString.Invariant(
+                $"The BBS derived proof has a message count of {messageCount}, exceeding the verification limit of {limit}."), proof)
+            : null;
     }
 
     // ---- spec sub-algorithms (canonicalizeAndGroup family + DI-ECDSA primitives) ----

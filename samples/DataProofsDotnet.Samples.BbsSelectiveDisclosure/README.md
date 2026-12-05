@@ -14,10 +14,11 @@ The issuer's BLS12-381 G2 key stays in a NetCrypto `ICapableKeyStore`: the `Bbs2
 | Items in any array | 128 |
 | Proofs | One BBS proof object |
 | `proofValue` | 16 KiB characters, considerably below the library's 1 MiB format ceiling |
+| BBS proof messages | 64 revealed and undisclosed messages combined |
 | Concurrent verifications | Two per process, with no in-process waiting queue |
 | Context content | Bundled, pinned offline V2 and examples contexts only |
 
-These numbers are example admission limits, not measured latency promises. Benchmark the accepted profile with the deployed native library and hardware before choosing production limits. The proof limit bounds the number of encoded hidden-message scalars, while JSON shape limits address expansion work that the RDF canonicalizer's later work budget cannot cover. Apply limits to decompressed data; a `Content-Length` check alone does not suffice. Limit ingress rate and concurrent requests across replicas as well as within each process. Return a rejection or busy response without starting verification when admission fails.
+These numbers are example admission limits, not measured latency promises. Benchmark the accepted profile with the deployed native library and hardware before choosing production limits. The `proofValue` limit bounds the number of encoded hidden-message scalars. The BBS provider's message limit counts revealed and hidden messages together before the native call. JSON shape limits address expansion work that happens before the RDF canonicalizer applies its work budget. Apply limits to decompressed data; a `Content-Length` check alone does not suffice. Limit ingress rate and concurrent requests across replicas as well as within each process. Return a rejection or busy response without starting verification when admission fails.
 
 Native BBS verification is synchronous and cannot be cancelled by timing out an awaiting HTTP request. For a hard execution deadline, run verification in bounded worker processes that can be terminated and replaced. Merely abandoning a task leaves the work running. The helper bounds admission and concurrency; it does not promise a hard execution-time bound.
 

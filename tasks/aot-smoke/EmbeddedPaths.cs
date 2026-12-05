@@ -214,7 +214,7 @@ internal sealed class Bbs2023Path : ISmokePath
             return Task.CompletedTask;
         }
 
-        var suite = new Bbs2023Cryptosuite();
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(maxProofMessageCount: 64);
         if (!suite.IsAvailable)
         {
             Console.WriteLine("  note: bbs-2023 unavailable here; the other run's derived proof is not re-verified");
