@@ -9,15 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `bbs-2023` holders can disclose only mandatory statements. Both base-proof issuance overloads
-  support credentials whose every statement is mandatory. The pinned JavaScript verifier checks
-  both shapes. Issuance and derivation still require at least one statement in the base and
-  reveal documents, respectively.
+- A `bbs-2023` holder can pass an empty selective pointer list to `DeriveProof` to reveal the
+  mandatory statements alone. Both base-proof issuance overloads support credentials whose every
+  statement is mandatory. The pinned JavaScript verifier checks both shapes. Issuance requires at
+  least one RDF statement in the base document. Derivation requires at least one in the reveal.
+  Holders on 2.0.0 or 2.1.0 need to upgrade to derive from an all-mandatory base or to present
+  only the mandatory statements. Verifiers on those versions already accept both presentation
+  shapes.
   [Issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)
 
 - Added `Bbs2023Cryptosuite.CreateWithProofMessageLimit` so verifiers can set the maximum number of
   revealed and undisclosed BBS messages covered by a derived proof. Register the configured suite
-  with `CryptosuiteRegistry.Register` to use it through the verification pipeline.
+  last with `CryptosuiteRegistry.Register` for pipeline use. With an available provider, the suite
+  refuses over-limit proofs before calling the verifier and reports the count and limit under
+  `PROOF_VERIFICATION_ERROR`. If the provider is unavailable at this stage, `BbsUnavailableException`
+  propagates. Setting `int.MaxValue` disables the message-count budget. The 1 MiB `proofValue`
+  character limit and any separate canonicalization and application admission limits still apply.
   [Issue #75](https://github.com/moisesja/dataproofs-dotnet/issues/75)
 
 ### Fixed
@@ -26,20 +33,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after JSON-LD expansion. Base proofs and selective disclosures now support
   whole JSON literals, language, ID and type maps, and value aliases. Pointers
   address the issuer's original JSON, and selected values retain their original
-  spelling. The baseline W3C proof bytes still match.
+  spelling. The published W3C baseline base proof still matches byte-for-byte.
   [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
 
-- Base `bbs-2023` issuance rejects a supplied `created` that fails Data Integrity's timestamp
-  parser. Issuance and derivation reject array indexes with a sign, a non-digit character, or a
-  leading zero in a multi-digit index. This includes invalid mandatory pointers in a previously
-  issued base proof. Reissue those bases with RFC 6901 array indexes to derive from them.
+- Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
+  verification also validate the format of both timestamps. Earlier versions of this library could
+  issue credentials with invalid timestamps. Holders of affected credentials must ask their issuer
+  for a corrected credential. The pipeline checks whether a well-formed expiry has been reached. The shared
+  timestamp parser requires a four-digit ASCII year, an explicit timezone, and a value parsed by .NET's
+  `DateTimeOffset`. The parser rejects trailing newlines and five-digit years with a leading zero
+  that earlier versions could accept. This also affects the existing JCS timestamp checks and
+  pipeline expiry validation. Verification of `bbs-2023`, `eddsa-rdfc-2022`, and `ecdsa-rdfc-2019`
+  now refuses third-party proofs whose supplied `created` has neither `Z` nor a UTC offset.
+  VC Data Integrity permits verifiers to accept incorrectly serialized timestamps without an
+  offset. This library requires an explicit timezone.
+  [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
+
+- BBS issuance and derivation require RFC 6901 array indexes. Earlier versions of this library
+  could issue base proofs with a mandatory pointer containing a noncanonical array index such as
+  `01`. Derivation now rejects such a stored base. Holders of affected
+  credentials must ask their issuer to reissue with canonical array indexes. Object member names
+  remain literal.
+  [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
+
+- `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` and `expires` timestamps at
+  issuance and validate `created` during verification. Earlier versions of this library could issue
+  proofs with malformed timestamps and verify proofs with malformed creation times. Holders of
+  affected documents must ask their issuer for a corrected proof.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 - `PublicKeyMaterial.FromRaw` and `FromMultikey` now validate decoded keys through NetCrypto.
   Imports reject invalid EC points and malformed, non-subgroup, or identity BLS12-381 points as
   `ArgumentException` with the factory's parameter name. Earlier versions could export some of those
   invalid keys as Multikeys. The importer now refuses those Multikeys, so regenerate or replace the
-  key. Valid keys retain their canonical encoding. BLS import requires NetCrypto’s native point validator.
+  key. Valid keys retain their canonical encoding. Raw, Multikey, and JWK imports of BLS keys
+  require NetCrypto's separate native point validator. Its package ships native libraries for
+  `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`. Loader, linkage, platform, or
+  duplicate-resolver failures raise `BlsPublicKeyValidationUnavailableException` and retain the
+  original exception chain. Resolver-based Data Integrity verification identifies that exception
+  in its `PROOF_VERIFICATION_ERROR` diagnostic. `Bbs2023Cryptosuite.IsAvailable` probes the separate BBS
+  provider. Default BLS key generation also uses the native BLS binding. [Issue #71](https://github.com/moisesja/dataproofs-dotnet/issues/71) tracks machine-readable
+  verification reasons. Point validation adds work at import. Resolvers can reuse validated `PublicKeyMaterial` while the
+  resolved key remains current.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Changed
@@ -51,13 +86,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Upgraded [NetCrypto to 1.9.1](https://www.nuget.org/packages/NetCrypto/1.9.1) for its BBS
-  verification, BLS verification, and private-key handling fixes. The default BBS provider now
-  rejects derived proofs whose revealed and undisclosed BBS messages total more than 4,096.
-  This can affect presentations derived from large credentials issued by earlier versions.
-  BLS public JWKs must use the canonical compressed encoding of a non-identity point in the
-  prime-order subgroup.
+- **Upgraded NetCrypto to 1.9.1.** The BBS verification defects fixed in NetCrypto 1.8.0 could
+  cause verifiers to accept invalid derived proofs. Default restores of every published
+  `DataProofsDotnet.Rdfc` release through 2.1.0 resolve an affected NetCrypto version before 1.8.0.
+  The 1.9.1 upgrade also validates BLS public keys at JWK import and includes private-key
+  handling fixes. [NetCrypto 1.8.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.8.0)
+  [NetCrypto 1.9.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.0)
+  [NetCrypto 1.9.1 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.1)
   [Issue #77](https://github.com/moisesja/dataproofs-dotnet/issues/77)
+  - **Before 2.2.0 is available**, add `<PackageReference Include="NetCrypto" Version="1.9.1" />`
+    to the verifier project. With Central Package Management, put the NetCrypto version in
+    `Directory.Packages.props` and the unversioned reference in the verifier project. Check that
+    restore resolves 1.9.1 or later. Compatibility with the direct override was tested on the
+    published `DataProofsDotnet.Rdfc` 2.0.0 and 2.1.0 packages.
+  - **BBS verification compatibility.** The default BBS provider refuses derived proofs covering
+    more than 4,096 BBS messages in total, counting both revealed and undisclosed messages. This
+    applies to presentations derived from credentials issued before or after the upgrade. Issuers
+    using the raw-key path can still create such credentials. NetCrypto's reference
+    `CapableInMemoryKeyStore` already caps signing at 4,096 messages. With the direct dependency
+    override on 2.0.0 or 2.1.0, keep non-mandatory statements at or below 4,096 for the default verifier.
+    NetCrypto also requires strictly ascending disclosed message indexes. The 2.0.0 and 2.1.0
+    derivation paths already emitted them in that order.
+  - **BLS JWK import.** `PublicKeyMaterial.FromJsonWebKey` now requires the canonical compressed
+    encoding of a non-identity point in the prime-order subgroup. See the public-key import fix
+    above for the native runtime requirement and host failure diagnostic.
+    [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
+  - The dependency upgrade alone retains this library's issuance and derivation checks for
+    all-mandatory credentials and mandatory-only disclosures, respectively.
+    [Issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)
 
 ## [2.1.0] - 2026-11-22
 
@@ -955,8 +1011,10 @@ require the combined release classification stated at the top of this entry.
   is mandatory.** The spec allows both (zero disclosed BBS messages, zero signed messages); NetCrypto
   1.7.1's BBS provider needs at least one revealed index and at least one message. Both are refused
   with `ProofGenerationException` naming the remedy: select at least one non-mandatory statement, or
-  leave one. Support was added after 2.1.0 with NetCrypto 1.9.1
-  ([issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)).
+  leave one. Lifting this needs a NetCrypto change.
+
+  *2026-12-05 update.* This limitation is resolved for the forthcoming 2.2.0 release with
+  NetCrypto 1.9.1. [Issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)
 
 ## [1.5.0] - 2026-10-28
 

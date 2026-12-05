@@ -39,7 +39,7 @@ JSON paths.
 - [x] Implement audited expansion, source-layout selection, and disclosure checks.
 - [x] Verify lifecycle, input guards, W3C vectors, and interoperability.
 - [x] Complete independent static review and audit documentation.
-- [ ] Open the stacked PR for external review.
+- [x] Open the stacked PR for external review. [PR #83](https://github.com/moisesja/dataproofs-dotnet/pull/83)
 
 ## Review
 
@@ -64,3 +64,19 @@ JSON paths.
   missed an assembly, and the sequential repeat passed. Separate consumer
   package installation is left to main-targeted CI because no package or version
   changes are in this issue.
+
+### Main sync on 2026-12-05
+
+- Merged main at `148e40c7e59eb292be126827738e746d0b2b1c5c` into the existing
+  PR branch. Resolved CHANGELOG, FR-12, and suite-comment conflicts by retaining
+  the accepted #81 timestamp and pointer behavior and #82 disclosure behavior.
+  The independent static check confirmed both contracts and the unchanged W3C
+  fixture tree. The changelog now identifies the exact match as the base proof.
+- Release build passed with zero warnings and errors. All 4,961 solution tests
+  passed with zero skips. Both key-store filters passed with 4 Core and 131 RDFC
+  tests. Dependency and API checks, sample coverage, and all 16 samples passed.
+- The pinned JavaScript verifier accepted four .NET disclosures and rejected
+  their changed versions. Local arm64 JIT and Native AOT passed all four legs,
+  compared 29 deterministic values, and passed all four cross-verification runs.
+  Both BLS resolver probes passed. The linker warning check accepted the known
+  diagnostics and both canaries.

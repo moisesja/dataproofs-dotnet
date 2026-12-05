@@ -1,14 +1,15 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **633**
+- Public members across 6 packages: **634**
 - Covered by at least one sample: **631**
-- Allowlisted (excused, with justification): **2**
+- Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
 Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt`
 
 ## Allowlisted members
 
+- `DataProofsDotnet.BlsPublicKeyValidationUnavailableException (type)`
 - `DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter (type)`
 - `DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter..ctor()`
 

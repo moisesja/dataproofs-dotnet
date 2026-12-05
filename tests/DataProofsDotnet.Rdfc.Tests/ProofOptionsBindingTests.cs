@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DataProofsDotnet.DataIntegrity;
@@ -333,6 +334,83 @@ public class ProofOptionsBindingTests
             Credential(), EveryMember(Bbs2023Cryptosuite.CryptosuiteName, purpose), ["/issuer"], ["/credentialSubject/name"]);
 
         Pipeline.Verify(reveal, publicKey, ExpectingEveryMember(purpose)).Verified.Should().BeTrue();
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Bbs_NoSelectiveDisclosure_EnforcesVerifierProofOptions(bool allMandatory)
+    {
+        const string purpose = ProofPurposes.AssertionMethod;
+        var (_, _, publicKey) = BbsKeys();
+        string[] mandatory = allMandatory ? [""] : ["/issuer"];
+        var reveal = await DeriveBbs(
+            Credential(), EveryMember(Bbs2023Cryptosuite.CryptosuiteName, purpose), mandatory, []);
+        var expectations = ExpectingEveryMember(purpose);
+
+        Pipeline.Verify(reveal, publicKey, expectations).Verified.Should().BeTrue();
+
+        var mismatches = new (ProofVerificationOptions Options, string Code, string Message)[]
+        {
+            (expectations with { ExpectedProofPurpose = ProofPurposes.Authentication },
+                ProofProblemCodes.ProofVerificationError,
+                "The proofPurpose 'assertionMethod' does not match the expected 'authentication'."),
+            (expectations with { ExpectedDomain = "https://b.example/" }, ProofProblemCodes.InvalidDomainError,
+                "The proof's domain does not match the expected domain."),
+            (expectations with { ExpectedChallenge = "different challenge" }, ProofProblemCodes.InvalidChallengeError,
+                "The proof's challenge does not match the expected challenge."),
+            (expectations with { VerificationTime = AfterExpiry }, ProofProblemCodes.ProofVerificationError,
+                "The proof has expired."),
+        };
+
+        foreach (var (options, code, message) in mismatches)
+        {
+            var verified = Pipeline.Verify(reveal, publicKey, options);
+            verified.Verified.Should().BeFalse();
+            var problem = verified.ProofResults.Should().ContainSingle().Subject.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(code);
+            problem.Message.Should().Be(message);
+        }
+
+        // A caller's canonicalizer can lose a statement even when the presentation is intact.
+        var suite = new Bbs2023Cryptosuite(new CanonicalizerOmittingDomain());
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+        var proof = reveal.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+        var unsecured = Fx.Mutate(reveal, node => node.Remove("proof"));
+        var direct = suite.VerifyProof(unsecured, proof, publicKey);
+        var throughPipeline = new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey, expectations);
+        throughPipeline.Verified.Should().BeFalse();
+
+        foreach (var result in new[] { direct, throughPipeline.ProofResults.Should().ContainSingle().Subject })
+        {
+            result.Verified.Should().BeFalse();
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The proof's domain does not match its canonical form.");
+        }
+    }
+
+    private sealed class CanonicalizerOmittingDomain : IRdfCanonicalizer
+    {
+        private readonly RdfcDocumentCanonicalizer _inner = new();
+
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+        {
+            var canonical = _inner.CanonicalizeJsonLd(document, hashAlgorithm);
+            const string domainPredicate = " <" + Sec + "domain> ";
+            var remaining = Encoding.UTF8.GetString(canonical)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Where(line => !line.Contains(domainPredicate, StringComparison.Ordinal));
+            return Encoding.UTF8.GetBytes(string.Concat(remaining.Select(line => line + "\n")));
+        }
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(
+            string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm);
     }
 
     [Theory, MemberData(nameof(RdfcSuites))]
