@@ -72,7 +72,8 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// it, so its blank nodes stay blank; and the derived proof's label map is keyed by the reveal's
 /// canonical (<c>c14n*</c>) labels, which the verifier recomputes by canonicalizing the reveal as
 /// given. The W3C derived-proof vector verifies here; the committed cross-stack check exercises
-/// two sample disclosures. Unicode code-point ordering differs from the reference's UTF-16
+/// four sample disclosures, including mandatory-only disclosure and a disclosure from an
+/// all-mandatory base. Unicode code-point ordering differs from the reference's UTF-16
 /// ordering for some character pairs. The suite is pinned to a Candidate Recommendation draft (PRD §12.3).
 /// </para>
 /// <para>
@@ -192,16 +193,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// same key and inputs (issue #44). The key is read once, into a pinned copy that is cleared after use, and the
     /// public key the proof carries and the signature both come from that copy.
     /// </remarks>
-    /// <param name="unsecuredDocument">The JSON-LD object to secure.</param>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
     /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>,
     /// cryptosuite <c>bbs-2023</c>); no <c>proofValue</c>.</param>
     /// <param name="bbsPrivateKey">The issuer's 32-byte BLS12-381-G2 BBS private key.</param>
     /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
-    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting the always-revealed group. Each
-    /// must select whole statements of the document, not part of a value.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the
+    /// always-revealed group. A set covering every statement is valid. The empty pointer
+    /// (<c>""</c>) selects the whole document.</param>
     /// <param name="cancellationToken">Cancels the signing operation.</param>
     /// <returns>The completed base proof including its <c>u2V0C…</c> <c>proofValue</c>.</returns>
-    /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid for this suite.</exception>
+    /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid
+    /// for this suite, or a mandatory pointer selects only part of a value.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "Owner's choice (issue #44): the two overloads' required parameters differ in number and type, so no call binds to both.")]
@@ -289,6 +292,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// the header, as a SHA-256 hash, and the HMAC key does not reach it. A remote key service
     /// therefore learns the credential's selectively disclosable content, which an
     /// <see cref="ISigner"/> for the other suites, signing a hash, never sees.
+    /// When every statement is mandatory, <see cref="ICapableKeyStore.SignBbsAsync"/> receives an
+    /// empty message list and the BBS header. The store must support that request to issue the proof.
     /// </para>
     /// <para>
     /// The HMAC key is not signing-key material: the holder receives it inside the base proof to
@@ -296,7 +301,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <c>RandomNumberGenerator.GetBytes(32)</c>.
     /// </para>
     /// </remarks>
-    /// <param name="unsecuredDocument">The JSON-LD object to secure.</param>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
     /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>,
     /// cryptosuite <c>bbs-2023</c>); no <c>proofValue</c>.</param>
     /// <param name="keyStore">The store that holds the issuer's BLS12-381-G2 key.</param>
@@ -304,8 +309,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="instanceId">The key instance <paramref name="alias"/> must hold, as returned when
     /// the key was generated or imported (<see cref="StoredKeyInfo.InstanceId"/>).</param>
     /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
-    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting the always-revealed group. Each
-    /// must select whole statements of the document, not part of a value.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the
+    /// always-revealed group. A set covering every statement is valid. The empty pointer
+    /// (<c>""</c>) selects the whole document.</param>
     /// <param name="cancellationToken">Cancels the operation; passed to both store calls.</param>
     /// <returns>The completed base proof including its <c>u2V0C…</c> <c>proofValue</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="proofOptions"/>,
@@ -313,11 +319,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="alias"/> is empty or
     /// <paramref name="instanceId"/> is the default value; or the store refuses the alias, the instance
-    /// id or the size of the request (its message-count and <see cref="KeyStoreCapability.MaxInputBytes"/>
-    /// bounds).</exception>
+    /// id or a request exceeding its message-count or <see cref="KeyStoreCapability.MaxInputBytes"/>
+    /// bounds.</exception>
     /// <exception cref="ProofGenerationException">The options, document or pointers are invalid for
-    /// this suite; the stored key is not a BLS12-381-G2 key; or the store's signature does not verify
-    /// under the key's public key.</exception>
+    /// this suite, or a mandatory pointer selects only part of a value. Also thrown when the stored
+    /// key is not a BLS12-381-G2 key or the store's signature does not verify under its public key.</exception>
     /// <exception cref="KeyNotFoundException"><paramref name="alias"/> holds no key in the store, or a
     /// key instance other than <paramref name="instanceId"/>.</exception>
     /// <exception cref="KeyStoreException">The store does not offer BBS signing for the key
@@ -456,25 +462,22 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         var transformed = Transform(request.Document, request.HmacKey);
         var mandatory = Group(transformed, request.MandatoryPointers);
 
+        if (transformed.NQuads.Count == 0)
+        {
+            throw new ProofGenerationException("bbs-2023 needs at least one statement.");
+        }
+
         var proofHash = HashProofConfig(proofConfig);
         var mandatoryHash = HashMandatory(mandatory.Matching);
         var bbsHeader = Concat(proofHash, mandatoryHash);
 
-        // The BBS messages are the non-mandatory N-Quads (spec createBaseProofValue step 2). The
+        // The BBS messages are the non-mandatory N-Quads (§3.3.2 step 3). The
         // mandatory group is bound through the BBS signature header instead:
         // bbsHeader = SHA-256(proofConfig) ‖ SHA-256(mandatory N-Quads). The verifier recomputes
         // this header from the revealed mandatory N-Quads, so a holder that drops or alters a
         // mandatory statement produces a header that no longer matches the one committed by the
         // proof, and verification fails.
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
-        if (messages.Count == 0)
-        {
-            // The BBS provider cannot sign an empty message list (NetCrypto 1.7.1), so a document whose
-            // every statement is mandatory cannot be secured with bbs-2023 here.
-            throw new ProofGenerationException(
-                "bbs-2023 needs at least one non-mandatory statement: the BBS provider cannot sign an empty message list.");
-        }
-
         return new BaseProofInput(proofConfig, messages, bbsHeader);
     }
 
@@ -516,10 +519,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// caller's runs, and each is read once, so code that changes them meanwhile does not change the derived proof.
     /// </remarks>
     /// <param name="securedBaseDocument">The document secured with a <c>bbs-2023</c> base proof.</param>
-    /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.</param>
+    /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.
+    /// Pass an empty list to reveal only the mandatory statements when the base proof covers any.</param>
     /// <param name="presentationHeader">The holder's presentation header (binds the derived proof).</param>
     /// <returns>The reveal document carrying the <c>u2V0D…</c> derived proof.</returns>
-    /// <exception cref="ProofGenerationException">The base document or pointers are invalid.</exception>
+    /// <exception cref="ProofGenerationException">The base document or pointers are invalid, or the
+    /// disclosure would reveal no RDF statements.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public JsonElement DeriveProof(
         JsonElement securedBaseDocument,
@@ -890,6 +895,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         var selective = Group(transformed, selectivePointers);
         var combined = Group(transformed, combinedPointers);
 
+        // Mandatory statements can make up the entire reveal.
+        if (combined.Matching.Count == 0)
+        {
+            throw new ProofGenerationException("The selective disclosure reveals no statements.");
+        }
+
         // Mandatory indexes, relative to the revealed N-Quads (the combined group's matches, ascending).
         var mandatorySet = new HashSet<int>(mandatory.MatchingIndexes);
         var mandatoryIndexes = new List<int>();
@@ -910,17 +921,6 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             {
                 selectiveIndexes.Add(relative);
             }
-        }
-
-        // A selection that is empty or matches nothing discloses no BBS message. Without mandatory
-        // statements that reveals nothing at all (PR #35 review). With them it is the spec's
-        // mandatory-only disclosure, which the BBS provider cannot produce: it needs at least one
-        // revealed index (NetCrypto 1.7.1). Both are reported as the documented exception.
-        if (selectiveIndexes.Count == 0)
-        {
-            throw new ProofGenerationException(mandatory.Matching.Count == 0
-                ? "The selective disclosure reveals no statements."
-                : "A mandatory-only disclosure is not supported: the BBS provider needs at least one disclosed message, so select at least one non-mandatory statement.");
         }
 
         // The derived proof commits to the same BBS header the issuer bound at sign time

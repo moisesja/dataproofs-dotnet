@@ -209,10 +209,8 @@ public sealed class Issue33Bbs2023Tests
     {
         string[] selective = kind == "empty selection" ? [] : ["/doesnotexist"];
 
-        // A base proof with no mandatory pointers and an empty selection reveals no statement. The
-        // BBS provider refuses that with ArgumentException, so it is rejected before the provider is
-        // called (PR #35 review comment 6456380810). A pointer that matches nothing is its own
-        // refusal, as in the spec's selectJsonLd (PR #42 review).
+        // A base proof with no mandatory pointers and an empty selection reveals no statement.
+        // A pointer that matches nothing is its own refusal (PR #42 review).
         var secured = await SecuredBaseAsync(mandatory: []);
 
         AssertDeriveFails(Parse(secured), selective, kind == "empty selection"
@@ -223,14 +221,12 @@ public sealed class Issue33Bbs2023Tests
     [BbsFact]
     public async Task DeriveProof_SomethingToReveal_StillDerives()
     {
-        // Controls for the case above: without mandatory pointers a matching selection derives. With
-        // a mandatory pointer and an empty selection the disclosure is mandatory-only, which the BBS
-        // provider cannot derive (it needs a revealed index), so it is the other documented refusal.
+        // Controls for the empty-reveal guard. Either kind of pointer can yield a statement.
         var noMandatory = await SecuredBaseAsync(mandatory: []);
         var issuerMandatory = await SecuredBaseAsync(mandatory: ["/issuer"]);
 
         _suite.DeriveProof(Parse(noMandatory), Selective, Header).ValueKind.Should().Be(JsonValueKind.Object);
-        AssertDeriveFails(Parse(issuerMandatory), [], "A mandatory-only disclosure is not supported: the BBS provider needs at least one disclosed message, so select at least one non-mandatory statement.");
+        _suite.DeriveProof(Parse(issuerMandatory), [], Header).ValueKind.Should().Be(JsonValueKind.Object);
     }
 
     [BbsFact]

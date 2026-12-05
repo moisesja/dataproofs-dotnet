@@ -45,14 +45,23 @@ try {
     })}),
     purpose: new jsigs.purposes.AssertionProofPurpose(), documentLoader
   });
-  for (const reveal of artifacts.reveals) {
+  assert.equal(artifacts.reveals.length, 2);
+  const {mandatoryOnlyReveal, allMandatoryReveal} = artifacts;
+  assert.equal(mandatoryOnlyReveal.credentialSubject.id, 'did:example:abcdefgh');
+  assert.equal(mandatoryOnlyReveal.credentialSubject.gpa, undefined);
+  assert.equal(mandatoryOnlyReveal.credentialSubject.favoriteColor, undefined);
+  assert.equal(allMandatoryReveal.credentialSubject.gpa, '4.0');
+  assert.equal(allMandatoryReveal.credentialSubject.favoriteColor, 'purple');
+
+  const reveals = [...artifacts.reveals, mandatoryOnlyReveal, allMandatoryReveal];
+  for (const reveal of reveals) {
     const result = await verify(reveal);
     assert(result.verified, JSON.stringify(result.error));
     const altered = structuredClone(reveal);
     altered.issuer = 'https://example.invalid/altered-issuer';
     assert.equal((await verify(altered)).verified, false);
   }
-  console.log(`${artifacts.reveals.length} .NET BBS disclosures verify in the pinned JavaScript stack; tampering is rejected.`);
+  console.log(`${reveals.length} .NET BBS disclosures verify in the pinned JavaScript stack (including mandatory-only and all-mandatory); tampering is rejected.`);
 } finally {
   rmSync(scratch, {recursive: true, force: true});
 }

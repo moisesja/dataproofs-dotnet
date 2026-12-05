@@ -78,6 +78,7 @@ public sealed class Bbs2023KeyStoreTests
         WindMandatory(),
         Array.Empty<string>(),
         new[] { "/issuer" },
+        new[] { "" },
     };
 
     [BbsTheory]
@@ -118,6 +119,57 @@ public sealed class Bbs2023KeyStoreTests
         // The mandatory binding holds: a mandatory value changed in the reveal fails.
         var tampered = Fx.Mutate(reveal, document => document["issuer"] = "https://evil.example/");
         VerifyReveal(suite, tampered, publicKey).Verified.Should().BeFalse();
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task KeyStoreBaseProof_MandatoryOnlyDisclosureVerifies(bool allMandatory)
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        using var store = RecordingCapableKeyStore.WithBbs();
+        var info = await store.ImportAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        var suite = new Bbs2023Cryptosuite();
+        var document = WindDoc();
+        string[] mandatory = allMandatory ? [""] : ["/issuer", "/credentialSubject/sailNumber"];
+
+        var baseProof = await suite.CreateBaseProofAsync(
+            document, BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+
+        var signedMessages = store.LastBbsRequest!.Messages;
+        if (allMandatory)
+        {
+            signedMessages.Should().BeEmpty();
+        }
+        else
+        {
+            signedMessages.Should().NotBeEmpty();
+        }
+
+        var publicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, info.PublicKey);
+        var reveal = suite.DeriveProof(Embed(document, baseProof), [], Convert.FromHexString("113377aa"));
+
+        var proofValue = reveal.GetProperty("proof").GetProperty("proofValue").GetString()!;
+        Bbs2023ProofValue.ParseDerivedProof(proofValue).SelectiveIndexes.Should().BeEmpty();
+        BbsDisclosureAssertions.VerifyAndRejectMismatches(suite, reveal, publicKey);
+    }
+
+    [BbsFact]
+    public async Task AStoreThatAnswersWithAnotherKeysZeroMessageSignature_IssuesNoProof()
+    {
+        var (_, hmacKey) = KeyMaterial();
+        var (store, info) = await StoreWithVectorKeyAsync();
+        using var alternateKey = Fx.KeyGen.Generate(KeyType.Bls12381G2);
+        using var storeLifetime = store;
+        var provider = new DefaultBbsCryptoProvider();
+        store.TamperSignature = (request, _) => alternateKey.WithPrivateKey(
+            privateKey => provider.Sign(privateKey, [], request.Header.Span));
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, [""]);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*does not verify*");
+        store.LastBbsRequest!.Messages.Should().BeEmpty();
     }
 
     [BbsFact]
@@ -501,7 +553,7 @@ public sealed class Bbs2023KeyStoreTests
         "null pointer",
         "pointer matches nothing",
         "pointer selects part of a value",
-        "every statement mandatory",
+        "document without RDF statements",
         "nested @context in document",
         "urn:bnid: IRI in document",
         "extension member named proofValue",
@@ -538,7 +590,10 @@ public sealed class Bbs2023KeyStoreTests
                 document = Fx.Mutate(document, d => d["credentialSubject"]!.AsObject()["name"] = JsonNode.Parse("""{"@value": "Alice", "@language": "en"}"""));
                 mandatory = ["/credentialSubject/name/@language"];
                 break;
-            case "every statement mandatory": mandatory = [""]; break;
+            case "document without RDF statements":
+                document = Parse("""{"@context":"https://www.w3.org/ns/credentials/v2"}""");
+                mandatory = [];
+                break;
             case "nested @context in document":
                 document = Fx.Mutate(document, d => d["credentialSubject"]!.AsObject()["@context"] = JsonNode.Parse("""{"x": "https://x.example/"}"""));
                 break;

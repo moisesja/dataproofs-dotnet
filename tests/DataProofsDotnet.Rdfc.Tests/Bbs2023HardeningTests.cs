@@ -115,12 +115,15 @@ public sealed class Bbs2023HardeningTests
     [BbsFact]
     public async Task EmptyPointer_SelectsTheWholeDocument()
     {
-        // RFC 6901: "" is the whole document, so everything is mandatory and nothing is left to sign.
+        // The empty pointer selects every statement. The signature covers the BBS header alone.
         var (sk, hmacKey) = KeyMaterial();
+        var proof = await new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            Vector("windDoc.json"), Options(), sk, hmacKey, [""]);
 
-        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(Vector("windDoc.json"), Options(), sk, hmacKey, [""]);
-
-        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("bbs-2023 needs at least one non-mandatory statement*");
+        var components = Bbs2023ProofValue.ParseBaseProof(proof.ProofValue!);
+        components.MandatoryPointers.Should().Equal("");
+        new DefaultBbsCryptoProvider().Verify(
+            components.PublicKey, components.BbsSignature, [], components.BbsHeader).Should().BeTrue();
     }
 
     [BbsFact]
