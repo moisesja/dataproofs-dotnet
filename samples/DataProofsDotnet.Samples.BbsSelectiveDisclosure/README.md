@@ -14,6 +14,11 @@ to `DeriveProof` to reveal just those statements. An issuer can make every state
 passing `[""]` as the mandatory pointer list. The cross-stack check uses the sample's public
 artifact export to verify both cases.
 
+The holder can derive from a proof set containing independent proofs. The sample selects the
+base proof by its `proofId` in a singleton proof array. Supply an exact ID when several BBS
+base proofs are present. The reveal carries a single derived proof. BBS derivation does not
+reconstruct a proof chain that depends on preceding proof graphs.
+
 Pass the verifier's expected bytes to the direct `Bbs2023Cryptosuite.VerifyProof` overload
 or set `ProofVerificationOptions.ExpectedPresentationHeader` when using the pipeline.
 A successful BBS derived result exposes its authenticated `PresentationHeader`.

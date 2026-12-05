@@ -100,6 +100,10 @@ and proof options such as expiry and purpose. Use `VerifyBaseProof` when the hol
 the verification-method key. `TryGetProofMetadata` returns the proof kind and the base proof's
 mandatory JSON Pointers. Treat the parsed metadata as unverified before checking the credential.
 
+For an independent proof set, `DeriveProof` selects a BBS base proof and returns only its
+derived proof. Supply an exact `proofId` when the set contains several BBS base proofs.
+BBS derivation does not reconstruct a proof chain that depends on preceding proofs.
+
 ### Set the BBS proof-message limit
 
 For network-facing `bbs-2023` verification, set the limit to the maximum number of BBS messages

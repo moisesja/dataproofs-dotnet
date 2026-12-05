@@ -1,0 +1,185 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DataProofsDotnet.DataIntegrity;
+using DataProofsDotnet.Rdfc.DataIntegrity;
+using DataProofsDotnet.Rdfc.Tests.TestSupport;
+using FluentAssertions;
+using NetCrypto;
+using Xunit;
+
+namespace DataProofsDotnet.Rdfc.Tests;
+
+public sealed class Bbs2023ProofSetTests
+{
+    private const string EdProofId = "urn:uuid:c64302b6-feb1-41d5-8c9e-85e862d62e34";
+    private const string FirstBaseId = "urn:uuid:dd171a6c-e44b-439f-9ca1-2db284cb3001";
+    private const string SecondBaseId = "urn:uuid:dd171a6c-e44b-439f-9ca1-2db284cb3002";
+    private const string VerificationMethod = "did:example:issuer#ed25519-key";
+    private static readonly byte[] Header = Convert.FromHexString("113377aa");
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeriveProof_SelectsBbsBaseFromAnIndependentEdDsaProofSet(bool edFirst)
+    {
+        var secured = Vector("addSignedSDBase.json");
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddRdfcSuites().AddBbs2023());
+        using var edKey = Fx.KeyGen.Generate(KeyType.Ed25519);
+        var withBothProofs = await pipeline.AddProofAsync(secured, new DataIntegrityProof
+        {
+            Cryptosuite = EddsaRdfc2022Cryptosuite.CryptosuiteName,
+            Id = EdProofId,
+            VerificationMethod = VerificationMethod,
+            ProofPurpose = ProofPurposes.AssertionMethod,
+        }, Fx.Signer(edKey));
+
+        var set = withBothProofs.GetProperty("proof");
+        var edProof = set[1].Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+        var unsecured = Fx.Mutate(secured, document => document.Remove("proof"));
+        new EddsaRdfc2022Cryptosuite().VerifyProof(
+            unsecured, edProof, PublicKeyMaterial.FromRaw(KeyType.Ed25519, edKey.PublicKey)).Verified.Should().BeTrue();
+
+        var document = edFirst ? WithSet(secured, set[1], set[0]) : withBothProofs;
+        var derived = suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        AssertDerived(derived, pipeline);
+        var selectEdProof = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header, EdProofId);
+        selectEdProof.Should().Throw<ProofGenerationException>()
+            .WithMessage("The secured base document carries no matching bbs-2023 base proof.");
+    }
+
+    [BbsFact]
+    public void DeriveProof_TreatsASingletonArrayLikeAProofObject()
+    {
+        var secured = Vector("addSignedSDBase.json");
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var original = suite.DeriveProof(secured, Pointers("windSelective.json"), Header);
+
+        var fromArray = suite.DeriveProof(WithSet(secured, secured.GetProperty("proof")), Pointers("windSelective.json"), Header);
+
+        AssertDerived(original, pipeline);
+        AssertDerived(fromArray, pipeline);
+        var disclosed = Fx.Mutate(fromArray, document => document.Remove("proof"));
+        JsonElement.DeepEquals(disclosed, Fx.Mutate(original, document => document.Remove("proof"))).Should().BeTrue();
+    }
+
+    [BbsFact]
+    public void DeriveProof_IgnoresAnIndependentDerivedBbsSibling()
+    {
+        var secured = Vector("addSignedSDBase.json");
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var fullReveal = suite.DeriveProof(secured, [""], Header);
+        AssertDerived(fullReveal, pipeline);
+        var document = WithSet(secured, fullReveal.GetProperty("proof"), secured.GetProperty("proof"));
+
+        var derived = suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        AssertDerived(derived, pipeline);
+    }
+
+    [BbsFact]
+    public async Task DeriveProof_RefusesMultipleBaseProofsWithoutAnId()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var document = await WithTwoBaseProofsAsync(suite, SecondBaseId);
+
+        var derive = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage(
+            "The secured base document carries multiple matching bbs-2023 base proofs. Specify a unique proof id.");
+    }
+
+    [BbsTheory]
+    [InlineData(FirstBaseId)]
+    [InlineData(SecondBaseId)]
+    public async Task DeriveProof_SelectsTheExactRequestedBaseProof(string proofId)
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var document = await WithTwoBaseProofsAsync(suite, SecondBaseId);
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        var derived = suite.DeriveProof(document, Pointers("windSelective.json"), Header, proofId);
+
+        AssertDerived(derived, pipeline);
+        derived.GetProperty("proof").GetProperty("id").GetString().Should().Be(proofId);
+        var selectUnknownId = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header, proofId.ToUpperInvariant());
+        selectUnknownId.Should().Throw<ProofGenerationException>()
+            .WithMessage("The secured base document carries no matching bbs-2023 base proof.");
+    }
+
+    [BbsFact]
+    public async Task DeriveProof_RefusesADuplicateMatchingBaseProofId()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var document = await WithTwoBaseProofsAsync(suite, FirstBaseId);
+
+        var derive = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header, FirstBaseId);
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage(
+            "The secured base document carries multiple matching bbs-2023 base proofs. Specify a unique proof id.");
+    }
+
+    [Theory]
+    [InlineData("[]", "The secured base document must carry a proof object or a nonempty proof array.")]
+    [InlineData("[null]", "Each entry in the secured base document's proof array must be an object.")]
+    public void DeriveProof_RefusesAnInvalidProofSetShape(string proof, string message)
+    {
+        var secured = Fx.Mutate(Vector("windDoc.json"), node => node["proof"] = JsonNode.Parse(proof));
+
+        var derive = () => new Bbs2023Cryptosuite().DeriveProof(secured, Pointers("windSelective.json"), Header);
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage(message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeriveProof_PreservesTheSingleProofParsingDiagnostic(bool useArray)
+    {
+        var document = Fx.Mutate(Vector("addSignedSDBase.json"), node => node["proof"]!["type"] = 1);
+        if (useArray)
+        {
+            document = WithSet(document, document.GetProperty("proof"));
+        }
+
+        var derive = () => new Bbs2023Cryptosuite().DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage("The base proof could not be parsed.");
+    }
+
+    private static async Task<JsonElement> WithTwoBaseProofsAsync(Bbs2023Cryptosuite suite, string secondId)
+    {
+        var document = Vector("windDoc.json");
+        var options = Vector("addProofConfig.json").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+        var keys = Vector("BBSKeyMaterial.json");
+        var secret = Convert.FromHexString(keys.GetProperty("privateKeyHex").GetString()!);
+        var hmacKey = Convert.FromHexString(keys.GetProperty("hmacKeyString").GetString()!);
+        var first = await suite.CreateBaseProofAsync(
+            document, options with { Id = FirstBaseId }, secret, hmacKey, Pointers("windMandatory.json"));
+        var second = await suite.CreateBaseProofAsync(
+            document, options with { Id = secondId }, secret, hmacKey, ["/issuer"]);
+        return WithSet(document, JsonSerializer.SerializeToElement(first, DataProofsJsonOptions.Default),
+            JsonSerializer.SerializeToElement(second, DataProofsJsonOptions.Default));
+    }
+
+    private static void AssertDerived(JsonElement derived, DataIntegrityProofPipeline pipeline)
+    {
+        var proof = derived.GetProperty("proof");
+        proof.ValueKind.Should().Be(JsonValueKind.Object);
+        proof.GetProperty("cryptosuite").GetString().Should().Be(Bbs2023Cryptosuite.CryptosuiteName);
+        Bbs2023Cryptosuite.TryGetProofMetadata(proof.GetProperty("proofValue").GetString(), out var metadata).Should().BeTrue();
+        metadata!.Kind.Should().Be(Bbs2023ProofKind.Derived);
+        var key = PublicKeyMaterial.FromMultikey(Fx.MultikeyOf(proof.GetProperty("verificationMethod").GetString()!));
+        pipeline.Verify(derived, key).Verified.Should().BeTrue();
+    }
+
+    private static JsonElement WithSet(JsonElement document, params JsonElement[] proofs)
+        => Fx.Mutate(document, node => node["proof"] = new JsonArray(proofs.Select(proof => JsonNode.Parse(proof.GetRawText())).ToArray()));
+
+    private static JsonElement Vector(string name) => Fx.Json("w3c", "vc-di-bbs", "TestVectors", name);
+
+    private static string[] Pointers(string name) => Vector(name).Deserialize<string[]>()!;
+}

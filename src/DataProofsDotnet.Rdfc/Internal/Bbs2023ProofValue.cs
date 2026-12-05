@@ -28,6 +28,12 @@ internal static class Bbs2023ProofValue
     // happen to read as a CBOR tag (0xd95d02 / 0xd95d03) but are written/parsed as raw bytes.
     private static readonly byte[] BaseHeader = [0xd9, 0x5d, 0x02];
     private static readonly byte[] DerivedHeader = [0xd9, 0x5d, 0x03];
+    private static readonly string EncodedBaseHeader = Multibase.Encode(BaseHeader, MultibaseEncoding.Base64Url);
+
+    // Three header bytes form a complete base64url group. Read only that group when filtering a proof
+    // set. A matching candidate still goes through the bounded decoder and the existing base parser.
+    internal static bool HasBaseHeader(string proofValue)
+        => proofValue.StartsWith(EncodedBaseHeader, StringComparison.Ordinal);
 
     /// <summary>The decoded components of a <c>bbs-2023</c> base proof.</summary>
     internal readonly record struct BaseProofComponents(

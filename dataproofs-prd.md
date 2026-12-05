@@ -153,11 +153,18 @@ unchecked. An empty expectation requires an empty authenticated header. Register
 cryptosuites supply the verified bytes for their own proofs. The caller manages
 freshness and one-time use.
 
+**FR-12 holder verification (issue #68).** `VerifyBaseProofAsync` uses the Data Integrity pipeline's trusted method resolver, controller authorization, and proof-option checks, including expiry and proof purpose. `VerifyBaseProof` accepts an independently trusted verification-method key and applies the same proof-option checks. Both require the canonical BLS12-381 G2 key bytes in the base proof to match the trusted key, recompute the proof-configuration and mandatory-statement hashes, and verify the BBS signature over the ordered non-mandatory statements. Ordinary suite and pipeline verification continue to require a derived proof. `TryGetProofMetadata` parses a baseline proof value to report its kind and the base proof's ordered mandatory JSON Pointers. Treat that metadata as unverified until proof verification succeeds. The metadata does not require the BBS native library.
+
+**FR-12 proof-set derivation (issue #69).** The secured input may carry a single proof object or a
+nonempty array of independent proof objects. `DeriveProof` selects the unique `bbs-2023` base
+proof. The overload accepting `proofId` selects by exact ordinal ID as well as cryptosuite and
+base proof kind. A missing or ambiguous match is a `ProofGenerationException`. The reveal
+carries only the selected proof's derived form. Data Integrity proof chains that require
+preceding proof graphs are unsupported by BBS derivation.
+
 ---
 
 ## 5. Functional requirements — Jose (JOSE, SD-JWT)
-
-**FR-12 holder verification (issue #68).** `VerifyBaseProofAsync` uses the Data Integrity pipeline's trusted method resolver, controller authorization, and proof-option checks, including expiry and proof purpose. `VerifyBaseProof` accepts an independently trusted verification-method key and applies the same proof-option checks. Both require the canonical BLS12-381 G2 key bytes in the base proof to match the trusted key, recompute the proof-configuration and mandatory-statement hashes, and verify the BBS signature over the ordered non-mandatory statements. Ordinary suite and pipeline verification continue to require a derived proof. `TryGetProofMetadata` parses a baseline proof value to report its kind and the base proof's ordered mandatory JSON Pointers. Treat that metadata as unverified until proof verification succeeds. The metadata does not require the BBS native library.
 
 **FR-13 — JWS.** Compact and JSON serialization (general and flattened), detached payload support, protected/unprotected headers, multi-signature in JSON serialization. Signature algorithms in v1: `EdDSA` (Ed25519, per RFC 8037), `ES256K` (secp256k1, per RFC 8812), `ES256`, `ES384` — all via NetCrypto `ISigner`/`ICryptoProvider`, mapping to NetCrypto `KeyType.Ed25519`/`Secp256k1`/`P256`/`P384`. **Signature-format gotcha (verified against NetCrypto source):** NetCrypto's default `ICryptoProvider.Sign` returns NIST-curve ECDSA in **DER** for back-compat; JOSE requires **IEEE P1363** (R‖S), so `ES256`/`ES384` MUST use the `EcdsaSignatureFormat.IeeeP1363` overload, while `Secp256k1` already returns 64-byte compact R‖S and `Ed25519` is already JOSE-native. `ES512` (ECDSA P-521 + SHA-512) is implemented and round-trip-tested in NetCrypto but is out of v1 scope (no stack consumer uses P-521 keys); RSA algorithms are likewise out of scope for v1 (no key in the stack is RSA). Porting source: `didcomm-dotnet` `JwsBuilder`/`JwsParser` (§1.4).
 
