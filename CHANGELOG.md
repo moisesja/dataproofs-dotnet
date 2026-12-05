@@ -34,6 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whole JSON literals, language, ID and type maps, and value aliases. Pointers
   address the issuer's original JSON, and selected values retain their original
   spelling. The published W3C baseline base proof still matches byte-for-byte.
+  Holders need this release to derive from newly supported layouts that older
+  holders reject, even when the requested fields are elsewhere in the document.
+  Some mixed layouts still fail the identifier projection and the compact
+  fallback. An independently implemented canonicalizer, including a wrapper
+  around the built-in implementation, continues to use the checked compact path.
+  The additional JSON-LD and per-selection RDF processing adds work to issuance
+  and holder derivation. Derived-proof verification continues to canonicalize the
+  reveal document as given.
   [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
 
 - Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
@@ -78,6 +86,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Changed
+
+- With the built-in RDFC canonicalizer, a `bbs-2023` pointer can select a whole
+  JSON literal or an enclosing value. An earlier holder could sometimes use
+  descendant pointers whose combined selection reconstructed the literal. Such
+  pointer lists are now refused. Holders can select the enclosing literal instead.
+  An issuer must reissue an existing base proof that carries a mandatory pointer
+  into a literal.
+  [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
 
 - Rechecked the `bbs-2023` baseline against the 10 September 2026 W3C draft. The published
   baseline fixture bytes are unchanged. Tests check byte-exact base issuance and derivation

@@ -50,6 +50,74 @@ internal sealed class JsonLdContextCache(IDocumentLoader documentLoader)
         RdfDirection = JsonLdRdfDirectionMode.I18NDatatype,
     };
 
+    // These are candidate source spellings only. The expansion probe decides
+    // which aliases apply in the location's active context.
+    internal HashSet<string> PossibleAliases(JToken? localContext, string keyword)
+    {
+        var mappings = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        CollectMappings(localContext, mappings);
+        foreach (var context in _loaded.Values)
+        {
+            if (JToken.Parse(context.Content) is JObject remote)
+            {
+                CollectMappings(remote["@context"], mappings);
+            }
+        }
+
+        var aliases = new HashSet<string>(StringComparer.Ordinal) { keyword };
+        var pending = new Queue<string>();
+        pending.Enqueue(keyword);
+        while (pending.TryDequeue(out var name))
+        {
+            if (!mappings.TryGetValue(name, out var terms))
+            {
+                continue;
+            }
+
+            foreach (var term in terms)
+            {
+                if (aliases.Add(term))
+                {
+                    pending.Enqueue(term);
+                }
+            }
+        }
+
+        return aliases;
+    }
+
+    private static void CollectMappings(JToken? context, Dictionary<string, List<string>> mappings)
+    {
+        if (context is JArray array)
+        {
+            foreach (var entry in array)
+            {
+                CollectMappings(entry, mappings);
+            }
+        }
+        else if (context is JObject definitions)
+        {
+            foreach (var term in definitions.Properties().Where(p => !p.Name.StartsWith('@')))
+            {
+                var definition = term.Value as JObject;
+                var id = definition?["@id"] ?? term.Value;
+                if (id.Type == JTokenType.String)
+                {
+                    var value = (string)id!;
+                    if (!mappings.TryGetValue(value, out var terms))
+                    {
+                        terms = [];
+                        mappings.Add(value, terms);
+                    }
+
+                    terms.Add(term.Name);
+                }
+
+                CollectMappings(definition?["@context"], mappings);
+            }
+        }
+    }
+
     // Bridges the public IDocumentLoader to dotNetRDF's JSON-LD document-loader callback.
     // Newtonsoft's JToken lives only on this side of the boundary.
     private RemoteDocument Load(Uri uri, Func<JToken, JToken>? serve)

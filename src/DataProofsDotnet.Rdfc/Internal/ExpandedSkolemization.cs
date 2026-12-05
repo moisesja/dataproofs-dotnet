@@ -14,11 +14,15 @@ internal sealed class ExpandedSkolemization(JsonObject document)
 
     private readonly string _run = Guid.NewGuid().ToString("N");
     private readonly Dictionary<string, string?> _ids = new(StringComparer.Ordinal);
+    private readonly Dictionary<JsonObject, JsonNode?> _valueSources = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<JsonObject> _qualifiedWrappers = new(ReferenceEqualityComparer.Instance);
 
-    public static ExpandedSkolemization Project(JArray expanded, JsonObject source, JsonLdContextCache contexts)
+    public static ExpandedSkolemization Project(
+        JArray expanded, JsonObject source, string sourceJson, JsonLdContextCache contexts)
     {
         var projection = new ExpandedSkolemization(source);
         projection.Skolemize(expanded);
+        projection.MarkAliasedValueWrappers(sourceJson, contexts);
         var context = source["@context"] is { } original
             ? JToken.Parse(original.ToJsonString()) : new JObject();
         var compacted = JsonLdProcessor.Compact(expanded, context, contexts.Options());
@@ -80,12 +84,7 @@ internal sealed class ExpandedSkolemization(JsonObject document)
             if (original is not null)
             {
                 RecordOrdinaryMember(original);
-                if (original.Parent is JsonObject wrapper
-                    && (wrapper.ContainsKey("@language") || wrapper.ContainsKey("@direction")
-                        || wrapper["@type"] is JsonValue type && type.TryGetValue<string>(out var name) && name == "@json"))
-                {
-                    WholeValues.Add(wrapper);
-                }
+                TrackValueSource(node, original);
             }
 
             if ((string?)node["@type"] == "@json" && value is JContainer)
@@ -138,6 +137,89 @@ internal sealed class ExpandedSkolemization(JsonObject document)
             node["@id"] = skolem;
         }
     }
+
+    private void TrackValueSource(JObject expanded, JsonNode original)
+    {
+        if (original.Parent is not JsonObject { Count: > 1 } wrapper)
+        {
+            return;
+        }
+
+        // An explicit value wrapper has one payload. Two different source fields
+        // that expand to values identify a node or a map instead of a value wrapper.
+        if (_valueSources.TryGetValue(wrapper, out var prior) && !ReferenceEquals(prior, original))
+        {
+            _valueSources[wrapper] = null;
+        }
+        else
+        {
+            _valueSources.TryAdd(wrapper, original);
+        }
+
+        if (!expanded.ContainsKey("@language") && !expanded.ContainsKey("@direction") && !expanded.ContainsKey("@type"))
+        {
+            return;
+        }
+
+        if (ReferenceEquals(wrapper["@value"], original))
+        {
+            WholeValues.Add(wrapper);
+        }
+        else
+        {
+            _qualifiedWrappers.Add(wrapper);
+        }
+    }
+
+    private void MarkAliasedValueWrappers(string sourceJson, JsonLdContextCache contexts)
+    {
+        if (!_qualifiedWrappers.Any(wrapper => _valueSources[wrapper] is not null))
+        {
+            return;
+        }
+
+        // @index is legal on a value object and stays on the expanded object. Probe
+        // a separate source copy after the loss audit has ruled out actual indexes.
+        // A marker on an RDF node or inside a language map does not identify a value
+        // wrapper. Use the same context cache and verify the payload's source too.
+        var probe = (JObject)JsonLdLossAudit.ReadJson(sourceJson);
+        var aliases = contexts.PossibleAliases(probe["@context"], "@value");
+        AnnotateSource(probe, Document);
+        var hasMarks = false;
+        foreach (var obj in probe.DescendantsAndSelf().OfType<JObject>().ToArray())
+        {
+            if (obj.Annotation<JsonNode>() is JsonObject wrapper
+                && _qualifiedWrappers.Contains(wrapper) && _valueSources[wrapper] is { } payload
+                && aliases.Contains(payload.GetPropertyName()))
+            {
+                var mark = new JValue("value-boundary");
+                mark.AddAnnotation(new WrapperProbe(wrapper, payload));
+                obj.Add("@index", mark);
+                hasMarks = true;
+            }
+        }
+
+        if (!hasMarks)
+        {
+            return;
+        }
+
+        var options = contexts.Options();
+        // A test marker can be read as a map key. This copy is used only to
+        // identify value wrappers, after validating the unmodified document.
+        options.SafeMode = false;
+        var expandedProbe = JsonLdProcessor.Expand(probe, options, []);
+        foreach (var value in expandedProbe.Descendants().OfType<JObject>())
+        {
+            if (value["@index"]?.Annotation<WrapperProbe>() is { } origin
+                && ReferenceEquals(value["@value"]?.Annotation<JsonNode>(), origin.Payload))
+            {
+                WholeValues.Add(origin.Wrapper);
+            }
+        }
+    }
+
+    private sealed record WrapperProbe(JsonObject Wrapper, JsonNode Payload);
 
     private void RecordOrdinaryMember(JsonNode literal)
     {

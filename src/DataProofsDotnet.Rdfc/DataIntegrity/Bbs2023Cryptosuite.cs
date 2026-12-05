@@ -821,9 +821,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             {
                 expanded = builtIn.SkolemizeJsonLd(document, contexts!);
             }
-            catch (RdfCanonicalizationException)
+            catch (JsonLdDataLossException ex)
             {
-                throw SkolemizationWouldChange();
+                throw new ProofGenerationException(DataLossMessage, ex);
+            }
+            catch (RdfCanonicalizationException ex)
+            {
+                throw new ProofGenerationException("The JSON-LD identifiers could not be prepared for disclosure.", ex);
             }
         }
 
@@ -1109,7 +1113,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private static ProofGenerationException SkolemizationWouldChange()
         => new(DataLossMessage, new JsonLdDataLossException(
-            "The JSON-LD input cannot be canonicalized without losing data: bbs-2023 skolemization would change it."));
+            "The JSON-LD input cannot be canonicalized without losing data: bbs-2023 skolemization would change it. "
+            + "The original JSON Pointer layout could not be preserved with stable blank-node identifiers."));
 
     // The skolemized document's canonical N-Quads with the skolem ids read back as blank nodes: the
     // document's statements under document-order-stable input labels (_:b*), sorted.

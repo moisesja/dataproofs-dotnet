@@ -1,7 +1,9 @@
 # Plan for issue #38
 
-Branch `fix/issue-38-expanded-skolemization` stacks on PR #82 at
-`ed18055b57025da9abcc08351fb04d12208d577a`. The milestone plan is approved.
+[PR #83](https://github.com/moisesja/dataproofs-dotnet/pull/83) targets main on
+branch `fix/issue-38-expanded-skolemization`. It initially stacked on PR #82 at
+`ed18055b57025da9abcc08351fb04d12208d577a` and now includes the accepted merge of
+#82 at `148e40c7e59eb292be126827738e746d0b2b1c5c`. The milestone plan is approved.
 
 The owner wants BBS to issue, derive, and verify proofs with JSON literals,
 container maps, and keyword aliases while preserving source JSON Pointers
@@ -41,8 +43,7 @@ JSON paths.
 - [x] Complete independent static review and audit documentation.
 - [x] Open the stacked PR for external review. [PR #83](https://github.com/moisesja/dataproofs-dotnet/pull/83)
 
-## Review
-
+## Initial stacked head
 
 - The six requested shapes failed on the predecessor. A singleton-array pointer
   already worked and stayed as a compatibility control. The final suite
@@ -80,3 +81,49 @@ JSON paths.
   compared 29 deterministic values, and passed all four cross-verification runs.
   Both BLS resolver probes passed. The linker warning check accepted the known
   diagnostics and both canaries.
+
+
+### PR #83 review 6206584656 on c8dc5dd
+
+- The expanded value metadata now determines whether an aliased value belongs to
+  a qualified source wrapper. Normal conformance tests exercise wrapper
+  provenance under root, property-scoped, and type-scoped contexts, whole-value
+  disclosure, ordinary values, type coercion and language maps. The existing
+  context snapshot is shared with the defensive metadata classification pass.
+- The per-selection canonical comparison remains a defensive consistency check.
+  The wrapped-canonicalizer test pins the checked compact path. The docs describe
+  unsupported mixed layouts, original graph semantics, the holder upgrade for
+  newly supported shapes, and the additional issuance and derivation work.
+- The pinned JavaScript stack, published 2.1.0, exact main, and the reviewed head
+  were checked with a fixed ordinary language-map credential. In the selective
+  case all 16 issuer-to-holder combinations derive and all four verifiers accept
+  each result. The reviewed head discloses only the chosen translation. In the
+  mandatory-entry case the reviewed head binds the selected translation alone.
+  The other three issuers bind both entries. All 16 issuer-to-holder combinations
+  work when the whole map is mandatory and the reveal includes both entries.
+
+
+### PR #83 follow-up review 6206721359 on c8dc5dd
+
+- Keep whole-literal selection for the built-in canonicalizer. The changelog
+  explains the newly refused descendant pointer lists and the difference
+  between changing a selective pointer and reissuing a stored mandatory one.
+- The source-layout metadata for identity aliases needs separate work. A
+  literal's annotation identifies its original value. The pinned JSON-LD
+  processor creates fresh expanded identifier tokens for both a node identity
+  and a type-coerced IRI reference, so that annotation technique does not
+  resolve identity roles. No identity-selection policy is changed here.
+- The language-map compatibility outcome above remains an owner decision.
+  Selecting a whole map worked across all 16 issuer-to-holder combinations and
+  all 64 verification results on the four tested stacks. That is a mitigation
+  when disclosure of every translation is intended.
+
+### Local review checkpoint
+
+Release build passed with zero warnings and errors. The solution passed all
+4,973 tests with zero skips. Dependency, API, coverage and all 16 sample checks
+passed. The key-store filters passed 4 Core and 131 RDFC tests. The pinned
+JavaScript verifier accepted all four current interoperability disclosures.
+All four local arm64 AOT/JIT legs, BLS resolver probes, and the IL warning
+allowlist passed. The checkpoint is kept local pending the owner decision on
+the mandatory language-map compatibility difference.
