@@ -64,6 +64,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at the wrong width. JWKs exported from valid keys remain compatible.
   [Issue #94](https://github.com/moisesja/dataproofs-dotnet/issues/94)
 
+- JOSE `JwkConversion.FromMultikey` reports invalid EC points as `MalformedJoseException`.
+  It also rejects BLS12-381 G1 and G2 Multikeys, including keys that earlier versions could
+  export as a JOSE `Jwk`. For validated BLS conversion, use Core's
+  `PublicKeyMaterial.FromMultikey(value).ToJsonWebKey()` to obtain a `JsonWebKey`.
+  [Issue #93](https://github.com/moisesja/dataproofs-dotnet/issues/93)
+
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
   suites do. The built-in RDFC canonicalizer preserves cancellation from the context loader.
   Legacy RDFC issuance and BBS derivation propagate exceptions from a caller's canonicalizer
