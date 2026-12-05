@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With the built-in RDFC canonicalizer, `bbs-2023` assigns blank-node identifiers
+  after JSON-LD expansion. Base proofs and selective disclosures now support
+  whole JSON literals, language, ID and type maps, and value aliases. Pointers
+  address the issuer's original JSON, and selected values retain their original
+  spelling. The baseline W3C proof bytes still match.
+  [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
+
 - Base `bbs-2023` issuance rejects a supplied `created` that fails Data Integrity's timestamp
   parser. Issuance and derivation reject array indexes with a sign, a non-digit character, or a
   leading zero in a multi-digit index. This includes invalid mandatory pointers in a previously
@@ -1071,6 +1078,9 @@ require the combined release classification stated at the top of this entry.
   `@type`) or keyword aliases. Its skolemization works on compact JSON, so for these it refuses rather
   than alter the data. A `@json` value that already carries an `@id` member is signed as written. The fix is the expanded-form skolemization the spec describes
   ([#38](https://github.com/moisesja/dataproofs-dotnet/issues/38)).
+  **Update (2026-12-04).** The Unreleased fix adds expanded skolemization for
+  the built-in RDFC canonicalizer and removes the restrictions on the supported
+  JSON literal, container map, and value alias shapes.
 - The Legacy suites' verification keeps its dual-variant result codes. A data-loss failure of the RDFC
   variant fails closed, but it is reported as `PROOF_VERIFICATION_ERROR` or `PROOF_TRANSFORMATION_ERROR`.
 - The COSE lossy-UTF-8 limitation listed under 1.4.0 remains open

@@ -490,18 +490,18 @@ public sealed class Bbs2023HardeningTests
     }
 
     [BbsFact]
-    public async Task NestedProperties_AreRefusedAsSkolemizationThatWouldChangeTheDocument()
+    public async Task NestedProperties_KeepTheOriginalPathAndVerify()
     {
-        // The skolemizer adds an @id inside a @nest object, which is invalid JSON-LD; the document as
-        // written canonicalizes, so the refusal names skolemization rather than "could not be canonicalized".
         var (sk, hmacKey) = KeyMaterial();
         var document = JsonDocument.Parse("{\"@context\":[\"" + V2 + "\",{\"@vocab\":\"https://e.example/vocab#\",\"details\":\"@nest\"}],"
             + "\"type\":\"VerifiableCredential\",\"issuer\":\"did:example:issuer\",\"credentialSubject\":{\"id\":\"did:example:alice\",\"details\":{\"shoeSize\":42}}}").RootElement.Clone();
 
-        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(document, Options(), sk, hmacKey, ["/issuer"]);
+        var suite = new Bbs2023Cryptosuite();
+        var secured = await SecuredAsync(suite, document, ["/issuer"], sk, hmacKey);
+        var reveal = suite.DeriveProof(secured, ["/credentialSubject/details/shoeSize"], Header);
 
-        (await act.Should().ThrowAsync<ProofGenerationException>())
-            .WithInnerException<JsonLdDataLossException>().WithMessage("*skolemization would change it*");
+        reveal.GetProperty("credentialSubject").GetProperty("details").GetProperty("shoeSize").GetInt32().Should().Be(42);
+        Verifies(suite, reveal, sk).Should().BeTrue();
     }
 
     // ------------------------------------------------------------------ the derived proof

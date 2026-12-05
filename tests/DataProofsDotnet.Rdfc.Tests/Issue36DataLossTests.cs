@@ -400,6 +400,11 @@ public sealed class Issue36DataLossTests
 
         public LoadedContextDocument Load(Uri url)
         {
+            if (url.AbsoluteUri != Url)
+            {
+                return OfflineDocumentLoader.Instance.Load(url);
+            }
+
             Loads++;
             return new LoadedContextDocument(url, Loads == 1 ? first : later);
         }
@@ -823,24 +828,121 @@ public sealed class Issue36DataLossTests
             .WithInnerException<JsonLdDataLossException>().WithMessage("*urn:bnid: namespace*");
     }
 
-    // Skolemization works on compact JSON, so it added an @id to a @json value or an @id map: the reveal
-    // document then showed, and the signature covered, a member the issuer never wrote.
     [BbsTheory]
-    [InlineData("{\"@id\":\"https://e.example/extra\",\"@type\":\"@json\"}", "{\"a\":1}")]
-    [InlineData("{\"@id\":\"https://e.example/extra\",\"@container\":\"@id\"}", "{\"urn:k1\":{\"name\":\"x\"}}")]
-    public async Task Bbs2023_CreateBaseProof_SkolemizationThatWouldChangeTheData_ThrowsProofGenerationException(string term, string value)
+    [InlineData("""{"extra":{"@id":"urn:extra","@type":"@json"}}""", """{"a":1,"nested":[null,{"name":"x"}]}""", "", """{"a":2,"nested":[null,{"name":"x"}]}""", """{"a":1,"nested":[null,{"name":"x"}]}""")]
+    [InlineData("""{"extra":"urn:extra","v":"@value"}""", """{"@value":{"a":1},"@type":"@json"}""", "", """{"@value":{"a":2},"@type":"@json"}""", """{"@value":{"a":1},"@type":"@json"}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@container":"@id"}}""", """{"urn:k1":{"name":"x","note":"withhold"},"urn:k2":{"name":"ignore"}}""", "/urn:k1/name", """{"urn:k1":{"name":"y"}}""", """{"urn:k1":{"name":"x"}}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@container":"@language"}}""", """{"en":"x","fr":"y","id":"halo"}""", "/en", """{"en":"z"}""", """{"en":"x"}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@container":"@type"}}""", """{"urn:testType":{"name":"x","note":"withhold"}}""", "/urn:testType/name", """{"urn:testType":{"name":"y"}}""", """{"urn:testType":{"name":"x"}}""")]
+    [InlineData("""{"extra":"urn:extra","v":"@value"}""", """{"v":"x"}""", "", """{"v":"y"}""", """{"v":"x"}""")]
+    [InlineData("""{"extra":"urn:extra","v":"@value"}""", """{"v":{"a":1},"@type":"@json"}""", "", """{"v":{"a":2},"@type":"@json"}""", """{"v":{"a":1},"@type":"@json"}""")]
+    [InlineData("""{"extra":"urn:extra"}""", """[{"name":"x","note":"withhold"}]""", "/0/name", """[{"name":"y"}]""", """[{"name":"x"}]""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@container":"@type"},"a":"@id"}""", """{"urn:testType":{"name":"x","note":"withhold"}}""", "/urn:testType/name", """{"urn:testType":{"name":"y"}}""", """{"urn:testType":{"name":"x"}}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@type":"@json"},"a":"@id"}""", """{"@id":"literal","a":1}""", "", """{"@id":"literal","a":2}""", """{"@id":"literal","a":1}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@container":"@id"}}""", """{"@none":{"name":"x","note":"withhold"}}""", "/@none/name", """{"@none":{"name":"y"}}""", """{"@none":{"name":"x"}}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@container":"@id"}}""", """{"@none":[{"name":"x"},{"name":"w","note":"withhold"}]}""", "/@none/1/name", """{"@none":[{"name":"y"}]}""", """{"@none":[{"name":"w"}]}""")]
+    [InlineData("""{"extra":"urn:extra","e":"urn:extra"}""", """{"name":"x","note":"withhold"}""", "/name", """{"name":"y"}""", """{"name":"x"}""")]
+    public async Task Bbs2023_DisclosesExpandedShapesUsingSourcePointers(
+        string context, string value, string suffix, string changed, string disclosed)
     {
         var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
         var document = Fx.Mutate(WindDoc(), vc =>
         {
-            ((JsonArray)vc["@context"]!).Add(new JsonObject { ["extra"] = JsonNode.Parse(term) });
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse(context));
             vc["credentialSubject"]!["extra"] = JsonNode.Parse(value);
         });
+        var pointer = "/credentialSubject/extra" + suffix;
+        var key = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey);
 
-        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        foreach (var mandatory in new[] { false, true })
+        {
+            var mandatoryPointers = mandatory ? WindMandatory().Append(pointer).ToArray() : WindMandatory();
+            var baseProof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, mandatoryPointers);
+            var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+            var reveal = suite.DeriveProof(secured, mandatory ? [] : [pointer], Convert.FromHexString("113377aa"));
+            var actual = reveal.GetProperty("credentialSubject").GetProperty("extra");
+            JsonElement.DeepEquals(actual, Parse(disclosed)).Should().BeTrue(actual.GetRawText());
+            pipeline.Verify(reveal, key).Verified.Should().BeTrue();
 
-        (await act.Should().ThrowAsync<ProofGenerationException>())
-            .WithInnerException<JsonLdDataLossException>().WithMessage("*skolemization would change it*");
+            var tampered = Fx.Mutate(reveal, vc => vc["credentialSubject"]!["extra"] = JsonNode.Parse(changed));
+            pipeline.Verify(tampered, key).Verified.Should().BeFalse();
+        }
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Bbs2023_RejectsPointersInsideAnOpaqueJsonLiteral(bool explicitValue)
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse(explicitValue ? """
+                {"extra":"urn:extra","v":"@value","same":{"@id":"urn:extra","@type":"@json"}}
+                """ : """
+                {"extra":{"@id":"urn:extra","@type":"@json"},"same":{"@id":"urn:extra","@type":"@json"}}
+                """));
+            vc["credentialSubject"]!["extra"] = JsonNode.Parse(explicitValue
+                ? """{"v":{"a":1,"b":2},"@type":"@json"}""" : """{"a":1,"b":2}""");
+            vc["credentialSubject"]!["same"] = JsonNode.Parse("""{"a":1}""");
+        });
+        var partialPointer = explicitValue ? "/credentialSubject/extra/v/a" : "/credentialSubject/extra/a";
+        var act = () => suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, [partialPointer]);
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*not a whole statement*");
+
+        var proof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+        FluentActions.Invoking(() => suite.DeriveProof(secured, [partialPointer], default))
+            .Should().Throw<ProofGenerationException>().WithMessage("*not a whole statement*");
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_RejectsSelectingOnlyAnAliasedLanguageValue()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""{"extra":"urn:extra","v":"@value"}"""));
+            vc["credentialSubject"]!["extra"] = JsonNode.Parse("""{"v":"x","@language":"en"}""");
+        });
+
+        var act = () => suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, ["/credentialSubject/extra/v"]);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*not a whole statement*");
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_UsesOneContextSnapshotPerIssuanceAndDerivation()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        const string first = """{"@context":{"extra":{"@id":"urn:extra","@type":"@json"}}}""";
+        const string later = """{"@context":{"extra":{"@id":"urn:different","@type":"@json"}}}""";
+        var issuerLoader = new ChangingLoader(first, later);
+        var holderLoader = new ChangingLoader(first, later);
+        var issuer = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(issuerLoader));
+        var holder = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(holderLoader));
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(ChangingLoader.Url);
+            vc["credentialSubject"]!["extra"] = JsonNode.Parse("""{"a":1}""");
+        });
+        var proof = await issuer.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+        var reveal = holder.DeriveProof(secured, ["/credentialSubject/extra"], default);
+
+        issuerLoader.Loads.Should().Be(1);
+        holderLoader.Loads.Should().Be(1);
+
+        var verifier = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new MapLoader(
+            new Dictionary<string, string> { [ChangingLoader.Url] = first })));
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(verifier);
+        var key = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey);
+        new DataIntegrityProofPipeline(registry).Verify(reveal, key).Verified.Should().BeTrue();
     }
 
     // PR #37 review (5685854125): the issuer signs a @json value that already carries an @id, which

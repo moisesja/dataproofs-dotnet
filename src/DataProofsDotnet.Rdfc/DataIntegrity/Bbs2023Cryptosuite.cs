@@ -71,15 +71,16 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// non-mandatory messages); the reveal document is selected from the document as the issuer wrote
 /// it, so its blank nodes stay blank; and the derived proof's label map is keyed by the reveal's
 /// canonical (<c>c14n*</c>) labels, which the verifier recomputes by canonicalizing the reveal as
-/// given. The W3C derived-proof vector verifies here; the committed cross-stack check exercises
-/// two sample disclosures. Unicode code-point ordering differs from the reference's UTF-16
+/// given. The W3C derived-proof vector verifies here. The committed cross-stack check exercises
+/// disclosures including mandatory-only and all-mandatory cases. Unicode code-point ordering differs from the reference's UTF-16
 /// ordering for some character pairs. The suite is pinned to a Candidate Recommendation draft (PRD §12.3).
 /// </para>
 /// <para>
 /// Creation and derivation require <c>@context</c> only at the document root. Nested members
 /// with that name are conservatively refused even inside literal JSON; root context definitions
-/// can contain scoped contexts. Selection preserves nulls inside whole JSON literals, and
-/// derivation preserves the base proof context. Other skolemizer restrictions are recorded in FR-12.
+/// can contain scoped contexts. With the built-in canonicalizer, JSON Pointers address the
+/// original source layout and JSON literals can be disclosed only as whole values.
+/// Derivation preserves the base proof context. Other skolemizer restrictions are recorded in FR-12.
 /// </para>
 /// </remarks>
 public sealed class Bbs2023Cryptosuite : ICryptosuite
@@ -443,7 +444,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException("bbs-2023 needs at least one statement.");
         }
 
-        var proofHash = HashProofConfig(proofConfig);
+        var proofHash = HashProofConfig(proofConfig, transformed.Contexts);
         var mandatoryHash = HashMandatory(mandatory.Matching);
         var bbsHeader = Concat(proofHash, mandatoryHash);
 
@@ -723,7 +724,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         IReadOnlyList<string> NQuads,
         IReadOnlyDictionary<string, string> LabelMap,
         JsonObject SkolemizedDocument,
-        JsonNode Document);
+        JsonElement Original,
+        JsonNode Document,
+        ExpandedSkolemization? ExpandedLayout,
+        JsonLdContextCache? Contexts);
 
     // One pointer group's partition of TransformResult.NQuads: the matching statements with their
     // absolute indexes, the rest with theirs, and the selection's deskolemized N-Quads.
@@ -744,16 +748,44 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 "bbs-2023 selection requires @context only at the document root; nested @context members are not supported.");
         }
 
-        var canonicalDocument = RequireNoSkolemIris(document);
-        var skolemized = JsonLdSkolemizer.Skolemize(document);
-        var deskolemized = DeskolemizedNQuads(skolemized, canonicalDocument);
+        var builtIn = _canonicalizer as RdfcDocumentCanonicalizer;
+        var contexts = builtIn?.CreateContextCache();
+        var canonicalDocument = RequireNoSkolemIris(document, contexts);
+        ExpandedSkolemization? expanded = null;
+        if (builtIn is not null)
+        {
+            try
+            {
+                expanded = builtIn.SkolemizeJsonLd(document, contexts!);
+            }
+            catch (RdfCanonicalizationException)
+            {
+                throw SkolemizationWouldChange();
+            }
+        }
+
+        var skolemized = expanded?.Document ?? JsonLdSkolemizer.Skolemize(document);
+        IReadOnlyList<string> deskolemized;
+        try
+        {
+            deskolemized = DeskolemizedNQuads(skolemized, canonicalDocument, contexts);
+        }
+        catch (ProofGenerationException ex) when (expanded is not null && ex.InnerException is JsonLdDataLossException)
+        {
+            // Compaction may choose another spelling for a source term. Preserve
+            // previously supported layouts if the compact projection passes the
+            // same dataset check. The expanded layout still guards JSON literals.
+            skolemized = JsonLdSkolemizer.Skolemize(document);
+            deskolemized = DeskolemizedNQuads(skolemized, canonicalDocument, contexts);
+        }
 
         var canonicalIdMap = CanonicalIdMap(deskolemized);
         var shuffled = BlankNodeLabels.CreateShuffledIdLabelMap(canonicalIdMap.Values, hmacKey);
         var labelMap = canonicalIdMap.ToDictionary(pair => pair.Key, pair => shuffled[pair.Value], StringComparer.Ordinal);
         var nquads = BlankNodeLabels.RelabelAndSort(deskolemized, labelMap);
 
-        return new TransformResult(nquads, labelMap, skolemized, JsonNode.Parse(document.GetRawText())!);
+        return new TransformResult(nquads, labelMap, skolemized, document,
+            JsonNode.Parse(document.GetRawText())!, expanded, contexts);
     }
 
     // The group of TransformResult.NQuads a pointer set addresses: the skolemized selection's
@@ -767,12 +799,21 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException(PointerMismatch);
         }
 
-        if (pointers.Any(pointer => JsonPointer.SelectsPartOfAValue(transformed.Document, pointer)))
+        var sourceLayout = transformed.ExpandedLayout?.Document ?? transformed.Document;
+        if (pointers.Any(pointer => JsonPointer.SelectsPartOfAValue(sourceLayout, pointer, transformed.ExpandedLayout?.WholeValues)))
         {
             throw new ProofGenerationException(PartOfAValue);
         }
 
-        var deskolemizedSelection = SelectionNQuads(transformed.SkolemizedDocument, pointers);
+        var deskolemizedSelection = SelectionNQuads(transformed, pointers);
+        if (transformed.ExpandedLayout is not null
+            && SelectJsonLd(transformed.Original, pointers, transformed.ExpandedLayout) is JsonObject originalSelection)
+        {
+            var canonicalSelection = CanonicalNQuadLines(JsonSerializer.SerializeToElement(originalSelection, RdfcJson.JsonObjectTypeInfo),
+                transformed.Contexts);
+            RequireSameDataset(canonicalSelection, deskolemizedSelection);
+        }
+
         var selected = new HashSet<string>(
             BlankNodeLabels.RelabelAndSort(deskolemizedSelection, transformed.LabelMap), StringComparer.Ordinal);
 
@@ -871,7 +912,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             proofConfig = proofConfig with { Context = documentContext.Clone() };
         }
 
-        var expectedHeader = Concat(HashProofConfig(proofConfig), HashMandatory(mandatory.Matching));
+        var expectedHeader = Concat(HashProofConfig(proofConfig, transformed.Contexts), HashMandatory(mandatory.Matching));
         if (!expectedHeader.AsSpan().SequenceEqual(baseComponents.BbsHeader))
         {
             throw new ProofGenerationException(
@@ -890,7 +931,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         // The reveal document is selected from the document as given, so its blank nodes stay blank
         // and a verifier sees no skolem id.
-        var revealDocument = JsonPointer.SelectJsonLd(document, combinedPointers)
+        var revealDocument = SelectJsonLd(document, combinedPointers, transformed.ExpandedLayout)
             ?? throw new ProofGenerationException("The selective disclosure produced an empty reveal document.");
 
         // The verifier canonicalizes that reveal document and gets c14n labels; the deskolemized
@@ -956,10 +997,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     // the skolemized node it collides with (adversarial review). Checked on the canonical form, so a
     // compact IRI that only a context expands into urn:bnid: is caught as well. Verification
     // canonicalizes the reveal document as given and does not skolemize, so it does not run this.
-    private IReadOnlyList<string> RequireNoSkolemIris(JsonElement document)
+    private IReadOnlyList<string> RequireNoSkolemIris(JsonElement document, JsonLdContextCache? contexts)
     {
         var usesNamespace = false;
-        var canonical = CanonicalNQuadLines(document);
+        var canonical = CanonicalNQuadLines(document, contexts);
         foreach (var line in canonical)
         {
             BlankNodeLabels.RewriteTerms(line, iri: iri =>
@@ -979,11 +1020,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return canonical;
     }
 
-    // Skolemization works on compact JSON without the context, so it can mistake a JSON value for a
-    // node and add an @id to it, such as a @json literal or an @id map: the signed data would then
-    // carry a member the issuer never wrote (adversarial review). So on creation and derivation the
-    // document as given and the skolemized document, with skolem ids read back as blank nodes, must
-    // canonicalize to the same dataset. Verification canonicalizes the reveal document as given.
+    // Skolemization may change identifiers, but must preserve the document's RDF dataset.
+    // Check the whole document and each projected selection after reading the identifiers
+    // back as blank nodes. Verification canonicalizes the reveal document as given.
     private void RequireSameDataset(IReadOnlyList<string> document, IReadOnlyList<string> deskolemized)
     {
         string given;
@@ -1006,23 +1045,22 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private static ProofGenerationException SkolemizationWouldChange()
         => new(DataLossMessage, new JsonLdDataLossException(
-            "The JSON-LD input cannot be canonicalized without losing data: bbs-2023 skolemization would change "
-            + "it, which happens for a @json value, a container map, a top-level @graph, @nest or an aliased @id."));
+            "The JSON-LD input cannot be canonicalized without losing data: bbs-2023 skolemization would change it."));
 
     // The skolemized document's canonical N-Quads with the skolem ids read back as blank nodes: the
     // document's statements under document-order-stable input labels (_:b*), sorted.
-    private IReadOnlyList<string> DeskolemizedNQuads(JsonObject skolemized, IReadOnlyList<string> canonicalDocument)
+    private IReadOnlyList<string> DeskolemizedNQuads(JsonObject skolemized, IReadOnlyList<string> canonicalDocument,
+        JsonLdContextCache? contexts)
     {
         IReadOnlyList<string> skolemizedNQuads;
         try
         {
-            skolemizedNQuads = CanonicalNQuadLines(JsonSerializer.SerializeToElement(skolemized, RdfcJson.JsonObjectTypeInfo));
+            skolemizedNQuads = CanonicalNQuadLines(JsonSerializer.SerializeToElement(skolemized, RdfcJson.JsonObjectTypeInfo), contexts);
         }
         catch (ProofGenerationException)
         {
-            // The document itself canonicalized (canonicalDocument), so whatever stops the skolemized
-            // copy is the skolemizer's doing: the @id it added to a language map reads as a language
-            // tag, an @id added under @nest or beside an aliased @id is invalid JSON-LD, and so on.
+            // The original document canonicalized. An identifier that makes the
+            // projected layout invalid cannot be used for disclosure.
             throw SkolemizationWouldChange();
         }
 
@@ -1056,12 +1094,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
     }
 
-    private IReadOnlyList<string> CanonicalNQuadLines(JsonElement document)
+    private IReadOnlyList<string> CanonicalNQuadLines(JsonElement document, JsonLdContextCache? contexts = null)
     {
         byte[] canonical;
         try
         {
-            canonical = _canonicalizer.CanonicalizeJsonLd(document, RdfCanonicalizationHashAlgorithm.Sha256);
+            canonical = CanonicalizeJsonLd(document, contexts);
         }
         catch (JsonLdDataLossException ex)
         {
@@ -1076,20 +1114,28 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return BlankNodeLabels.SplitLines(Encoding.UTF8.GetString(canonical));
     }
 
+    private byte[] CanonicalizeJsonLd(JsonElement document, JsonLdContextCache? contexts)
+        => contexts is not null && _canonicalizer is RdfcDocumentCanonicalizer builtIn
+            ? builtIn.CanonicalizeJsonLd(document, RdfCanonicalizationHashAlgorithm.Sha256, contexts)
+            : _canonicalizer.CanonicalizeJsonLd(document, RdfCanonicalizationHashAlgorithm.Sha256);
+
     // The deskolemized N-Quads of the skolemized selection over the given pointers: the selection
     // carries the whole document's skolem ids, so its statements are the whole document's, under
     // the same input labels. Empty when the pointers select nothing.
-    private IReadOnlyList<string> SelectionNQuads(JsonObject skolemizedDocument, IReadOnlyList<string> pointers)
+    private IReadOnlyList<string> SelectionNQuads(TransformResult transformed, IReadOnlyList<string> pointers)
     {
-        var element = JsonSerializer.SerializeToElement(skolemizedDocument, RdfcJson.JsonObjectTypeInfo);
-        if (JsonPointer.SelectJsonLd(element, pointers) is not JsonObject selection)
+        var element = JsonSerializer.SerializeToElement(transformed.SkolemizedDocument, RdfcJson.JsonObjectTypeInfo);
+        if (SelectJsonLd(element, pointers, transformed.ExpandedLayout) is not JsonObject selection)
         {
             return [];
         }
 
-        var canonical = CanonicalNQuadLines(JsonSerializer.SerializeToElement(selection, RdfcJson.JsonObjectTypeInfo));
+        var canonical = CanonicalNQuadLines(JsonSerializer.SerializeToElement(selection, RdfcJson.JsonObjectTypeInfo), transformed.Contexts);
         return JsonLdSkolemizer.Deskolemize(canonical);
     }
+
+    private static JsonNode? SelectJsonLd(JsonElement document, IReadOnlyList<string> pointers, ExpandedSkolemization? layout)
+        => JsonPointer.SelectJsonLd(document, pointers, layout?.Document, layout?.OrdinaryMembers);
 
     private DataIntegrityProof BuildProofConfig(JsonElement document, DataIntegrityProof proofOptions)
     {
@@ -1106,9 +1152,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     // At creation and derivation: never issue a proof the verifier would refuse.
-    private byte[] HashProofConfig(DataIntegrityProof proofConfig)
+    private byte[] HashProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts)
     {
-        var canonical = CanonicalizeProofConfig(proofConfig);
+        var canonical = CanonicalizeProofConfig(proofConfig, contexts);
         if (ProofOptionsBinding.Mismatch(canonical, proofConfig) is { } mismatch)
         {
             throw new ProofGenerationException(mismatch);
@@ -1117,13 +1163,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return Hash.Sha256(canonical);
     }
 
-    private byte[] CanonicalizeProofConfig(DataIntegrityProof proofConfig)
+    private byte[] CanonicalizeProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts = null)
     {
         try
         {
-            return _canonicalizer.CanonicalizeJsonLd(
-                JsonSerializer.SerializeToElement(proofConfig, RdfcJson.ProofTypeInfo),
-                RdfCanonicalizationHashAlgorithm.Sha256);
+            return CanonicalizeJsonLd(JsonSerializer.SerializeToElement(proofConfig, RdfcJson.ProofTypeInfo), contexts);
         }
         catch (JsonLdDataLossException ex)
         {
