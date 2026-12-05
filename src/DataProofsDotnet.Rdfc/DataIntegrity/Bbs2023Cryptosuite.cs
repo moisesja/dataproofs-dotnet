@@ -116,7 +116,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="maxProofMessageCount">The maximum number of revealed and undisclosed BBS messages combined.</param>
     /// <param name="canonicalizer">The RDF canonicalizer, or <see langword="null"/> to use the offline default.</param>
     /// <returns>A suite configured with the requested limit.</returns>
-    /// <remarks>The suite rejects an over-limit derived proof as a verification failure.</remarks>
+    /// <remarks>The verification problem message identifies an over-limit derived proof.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
     public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
         int maxProofMessageCount, IRdfCanonicalizer? canonicalizer = null)
@@ -682,10 +682,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 components.PresentationHeader,
                 bbsHeader);
 
-            return verified
-                ? ProofVerificationResult.Success(proof)
-                : ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The BBS derived proof did not verify.", proof);
+            if (verified)
+            {
+                return ProofVerificationResult.Success(proof);
+            }
+
+            // The default provider applies its budget before native verification. Use the same
+            // revealed and undisclosed message counts to explain an over-limit result.
+            var message = _bbs is DefaultBbsCryptoProvider provider
+                && (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount > provider.MaxProofMessageCount
+                ? "The BBS derived proof exceeds the verification message limit."
+                : "The BBS derived proof did not verify.";
+            return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, message, proof);
         }
         catch (BbsUnavailableException)
         {

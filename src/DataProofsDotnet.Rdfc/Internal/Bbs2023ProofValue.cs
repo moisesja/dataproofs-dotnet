@@ -40,7 +40,10 @@ internal static class Bbs2023ProofValue
         IReadOnlyDictionary<string, string> LabelMap,
         IReadOnlyList<int> MandatoryIndexes,
         IReadOnlyList<int> SelectiveIndexes,
-        byte[] PresentationHeader);
+        byte[] PresentationHeader)
+    {
+        internal int UndisclosedMessageCount => (BbsProof.Length - BbsProofBaseLength) / BbsProofScalarLength;
+    }
 
     /// <summary>Serializes a base proof to its <c>u2V0C…</c> multibase <c>proofValue</c> (§3.3.1).</summary>
     public static string SerializeBaseProof(

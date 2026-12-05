@@ -109,12 +109,38 @@ public sealed class Bbs2023ConformanceTests
         canonicalizerCalls.Should().BePositive();
         if (!expected)
         {
-            direct.Problems.Should().ContainSingle()
-                .Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
-            throughPipeline.ProofResults.Should().ContainSingle()
-                .Which.Problems.Should().ContainSingle()
-                .Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            const string message = "The BBS derived proof exceeds the verification message limit.";
+            HasVerificationFailure(direct, message);
+            HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
         }
+    }
+
+    [BbsFact]
+    public void DerivedRevealVector_WithWrongKeyRetainsOrdinaryVerificationFailure()
+    {
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        using var unrelatedKeyPair = Fx.KeyGen.Generate(KeyType.Bls12381G2);
+        var wrongKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, unrelatedKeyPair.PublicKey);
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(14);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        var direct = suite.VerifyProof(unsecured, proof, wrongKey);
+        var throughPipeline = new DataIntegrityProofPipeline(registry).Verify(reveal, wrongKey);
+
+        const string message = "The BBS derived proof did not verify.";
+        HasVerificationFailure(direct, message);
+        throughPipeline.Verified.Should().BeFalse();
+        HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
+    }
+
+    private static void HasVerificationFailure(ProofVerificationResult result, string message)
+    {
+        result.Verified.Should().BeFalse();
+        var problem = result.Problems.Should().ContainSingle().Subject;
+        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        problem.Message.Should().Be(message);
     }
 
     [Fact]

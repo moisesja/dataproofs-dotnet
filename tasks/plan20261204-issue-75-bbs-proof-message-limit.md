@@ -33,3 +33,13 @@ Start from PR #78 at e07e6fb2dfcf11e1e67b2732a7342a297bc76ea1, on branch feat/is
 - Four-leg macOS arm64 AOT smoke passed the runtime assertions, deterministic parity comparison, cross-verification and IL scan with its self-test. The IL scan found the expected canary and known warnings.
 - Two independent static defensive passes found no blocking issues. The second pass confirmed removal of a redundant constructor test and the generated coverage report.
 - Local package install smoke was outside the changed surface. The target-main CI job tracks package smoke for the PR.
+
+### Follow-up to PR #78 review 6199837871
+
+The release condition on dependency head `62b50065cd8af59955e2ef4b261abc59c9cc8410` asks this PR to distinguish a message-budget refusal from ordinary verification failure. The merged dependency PR documents the default cap and native verification scope. The issue branch merges `main` and keeps the factory and its diagnostic in the #75 entry.
+
+With the new assertions but without the diagnostic, the 14-message W3C reveal fails the 13-limit case because it reports the generic message. Exact-limit acceptance and an ordinary wrong-key refusal both pass. The default provider retains its existing bound. The suite identifies this result only after the provider has returned false, preserving the native availability exception and earlier validation order. The undisclosed count comes from the constants already used to validate the parsed proof length. Both refusal diagnostics use `PROOF_VERIFICATION_ERROR`.
+
+The integrated release build reported zero warnings and errors. All 4,835 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,274). The three diagnostic cases passed. Changing the diagnostic comparison to include equality failed only the wrong-key case. The code and API checks, all samples, pinned JavaScript interop, and four-leg macOS arm64 AOT and IL scan passed. Independent static review found no blocker and prompted wording that scopes the diagnostic to the BBS verification stage.
+
+[PR #79](https://github.com/moisesja/dataproofs-dotnet/pull/79) now targets `main`.
