@@ -28,6 +28,7 @@ public interface IRdfCanonicalizer
     /// JSON-LD processing or canonicalization failed, or a referenced context could not be
     /// loaded (the offline loader fails closed).
     /// </exception>
+    /// <exception cref="OperationCanceledException">A caller-supplied context loader canceled the operation.</exception>
     byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256);
 
     /// <summary>

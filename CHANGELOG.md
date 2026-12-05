@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
+  suites do. The built-in RDFC canonicalizer preserves cancellation from the context loader.
+  Legacy RDFC issuance and BBS derivation propagate exceptions from a caller's canonicalizer
+  outside its typed RDF validation contract. Callers can handle these exceptions at their
+  original type, including `OperationCanceledException` during verification.
+  [Issue #66](https://github.com/moisesja/dataproofs-dotnet/issues/66)
+
 - Legacy RDFC verification now requires an explicit proof `@context` to match the
   document's when both are present. A proof without its own context still inherits the
   document context. The pipeline reads a JSON null proof context as absent. External proofs

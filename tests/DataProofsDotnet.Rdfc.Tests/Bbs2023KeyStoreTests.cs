@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -407,6 +408,50 @@ public sealed class Bbs2023KeyStoreTests
         else
         {
             (await act.Should().ThrowExactlyAsync<ProofGenerationException>()).WithMessage("*does not verify*");
+        }
+    }
+
+    [BbsFact]
+    public async Task BothBaseProofOverloads_PropagateCallerCanonicalizerFaults()
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var (recordingStore, info) = await StoreWithVectorKeyAsync();
+        using var store = recordingStore;
+        var fault = new CryptographicException("caller canonicalizer");
+        var suite = new Bbs2023Cryptosuite(new HookedCanonicalizer(() => throw fault));
+
+        var raw = await Record.ExceptionAsync(async () => _ = await suite.CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), sk, hmacKey, WindMandatory()));
+        var stored = await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory()));
+
+        Assert.Same(fault, raw);
+        Assert.Same(fault, stored);
+        Assert.Empty(store.Calls);
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeriveProof_DistinguishesCallerCanonicalizerFaultsFromBbsProviderFaults(bool failInProvider)
+    {
+        var securedBase = Fx.Json("w3c", "vc-di-bbs", "TestVectors", "addSignedSDBase.json");
+        var fault = new CryptographicException(failInProvider ? "BBS provider" : "caller canonicalizer");
+        var suite = failInProvider
+            ? new Bbs2023Cryptosuite(canonicalizer: null, new FaultingVerifyBbs(fault))
+            : new Bbs2023Cryptosuite(new HookedCanonicalizer(() => throw fault));
+
+        var thrown = Record.Exception(() => suite.DeriveProof(securedBase, [], default));
+
+        if (failInProvider)
+        {
+            var failure = Assert.IsType<ProofGenerationException>(thrown);
+            Assert.Equal("The base proof's BBS signature could not be used to derive a proof.", failure.Message);
+            Assert.Same(fault, failure.InnerException);
+        }
+        else
+        {
+            Assert.Same(fault, thrown);
         }
     }
 

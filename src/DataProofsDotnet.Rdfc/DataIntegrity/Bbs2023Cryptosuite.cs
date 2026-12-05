@@ -546,17 +546,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         RequirePointers(components.MandatoryPointers, "The base proof carries an invalid mandatory pointer.");
         RequirePointers(pointers, "A selective pointer is invalid.");
 
-        DisclosureData disclosure;
-        try
-        {
-            disclosure = CreateDisclosureData(unsecured, baseProof, components, pointers, header);
-        }
-        catch (CryptographicException ex) when (ex is not BbsUnavailableException)
-        {
-            // The base proof parsed, but its signature is not valid over its own messages, so the
-            // BBS proof cannot be generated: an invalid base document, not an unavailable library.
-            throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.", ex);
-        }
+        var disclosure = CreateDisclosureData(unsecured, baseProof, components, pointers, header);
 
         // Build the reveal document: the JSON-LD selection over the combined pointers,
         // re-secured with the derived proof carrying the same proof options.
@@ -576,12 +566,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     /// <summary>
     /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.3.5). The
-    /// pipeline calls this for any <c>bbs-2023</c> proof; a base proof presented for
-    /// verification is rejected (only derived proofs are verifiable). Invalid proofs produce
-    /// failed results, never exceptions. The reveal document, then the proof, are copied before either is read, so a
+    /// pipeline calls this for any <c>bbs-2023</c> proof. Base proofs and invalid derived proofs
+    /// return a failed result. The reveal document, then the proof, are copied before either is read, so a
     /// canonicalizer of the caller's, or a document disposed during the call, cannot change what is verified; a result
     /// reached after the copy carries the proof copy (PR #62).
     /// </summary>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public ProofVerificationResult VerifyProof(
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
@@ -698,7 +689,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 ProofProblemCodes.DataLossDetectionError,
                 "The reveal document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return ProofVerificationResult.Failure(
                 ProofProblemCodes.ProofVerificationError,
@@ -920,14 +911,24 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
 
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
-        if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, messages, baseComponents.BbsHeader))
+        byte[] bbsProof;
+        try
         {
-            throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
-        }
+            if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, messages, baseComponents.BbsHeader))
+            {
+                throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
+            }
 
-        var bbsProof = _bbs.DeriveProof(
-            baseComponents.PublicKey, baseComponents.BbsSignature, messages, selectiveIndexes,
-            presentationHeader, baseComponents.BbsHeader);
+            bbsProof = _bbs.DeriveProof(
+                baseComponents.PublicKey, baseComponents.BbsSignature, messages, selectiveIndexes,
+                presentationHeader, baseComponents.BbsHeader);
+        }
+        catch (CryptographicException ex) when (ex is not BbsUnavailableException)
+        {
+            // A BBS provider may reject the parsed base signature in either operation. Scope the
+            // mapping to those calls so a canonicalizer's exception retains its own contract.
+            throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.", ex);
+        }
 
         // The reveal document is selected from the document as given, so its blank nodes stay blank
         // and a verifier sees no skolem id.

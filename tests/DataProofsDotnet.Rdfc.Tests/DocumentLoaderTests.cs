@@ -60,6 +60,31 @@ public sealed class DocumentLoaderTests
         act.Should().Throw<RdfCanonicalizationException>();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CallerCancellationPropagatesThroughJsonLdOperations(bool skolemize)
+    {
+        var fault = new OperationCanceledException("context loader canceled");
+        var canonicalizer = new RdfcDocumentCanonicalizer(new CancelingDocumentLoader(fault));
+        using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
+
+        var thrown = Record.Exception(() =>
+        {
+            if (skolemize)
+            {
+                _ = canonicalizer.SkolemizeJsonLd(document.RootElement, canonicalizer.CreateContextCache());
+            }
+            else
+            {
+                _ = canonicalizer.CanonicalizeJsonLd(document.RootElement);
+            }
+        });
+
+        Assert.Same(fault, thrown);
+        Assert.Contains($"{nameof(CancelingDocumentLoader)}.{nameof(CancelingDocumentLoader.Load)}", thrown!.StackTrace);
+    }
+
     [Fact]
     public void CachingNetworkLoader_IsNotTheDefault()
     {
@@ -112,4 +137,9 @@ public sealed class DocumentLoaderTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => throw new HttpRequestException("network access refused by test handler");
     }
+}
+
+internal sealed class CancelingDocumentLoader(OperationCanceledException fault) : IDocumentLoader
+{
+    public LoadedContextDocument Load(Uri url) => throw fault;
 }

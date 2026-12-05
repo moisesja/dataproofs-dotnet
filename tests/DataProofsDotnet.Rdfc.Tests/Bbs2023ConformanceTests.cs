@@ -86,6 +86,44 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void VerifyProof_CallerCancellationKeepsItsOriginalInstance(bool throughPipeline, bool throughContextLoader)
+    {
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        using var cancellation = new CancellationTokenSource();
+        var fault = new OperationCanceledException("caller canceled", cancellation.Token);
+        IRdfCanonicalizer canonicalizer = throughContextLoader
+            ? new RdfcDocumentCanonicalizer(new CancelingDocumentLoader(fault))
+            : new DuringCanonicalizer(() => throw fault);
+        var suite = new Bbs2023Cryptosuite(canonicalizer);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+        var pipeline = new DataIntegrityProofPipeline(registry);
+
+        var thrown = Record.Exception(() =>
+        {
+            if (throughPipeline)
+            {
+                _ = pipeline.Verify(reveal, publicKey);
+            }
+            else
+            {
+                _ = suite.VerifyProof(unsecured, proof, publicKey);
+            }
+        });
+
+        // The verification API has no cancellation token of its own. This is the caller's
+        // original exception and token from the canonicalizer or its loader.
+        Assert.Same(fault, thrown);
+        Assert.Equal(cancellation.Token, ((OperationCanceledException)thrown!).CancellationToken);
+    }
+
+    [BbsTheory]
     [InlineData(14, true)]
     [InlineData(13, false)]
     public void DerivedRevealVector_EnforcesConfiguredMessageLimit(int limit, bool expected)
