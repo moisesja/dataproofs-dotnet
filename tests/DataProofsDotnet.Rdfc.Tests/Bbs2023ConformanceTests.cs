@@ -333,32 +333,64 @@ public sealed class Bbs2023ConformanceTests
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*expires*dateTimeStamp*");
     }
 
-    [BbsFact]
-    public void StoredBaseWithInvalidCreated_IsRefusedAtDerivation()
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public void StoredBaseWithInvalidTimestamp_IsRefusedAtDerivation(string member)
     {
-        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", "base-invalid-created.json");
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", $"base-invalid-{member}.json");
         var act = () => new Bbs2023Cryptosuite().DeriveProof(
             signedBase, Pointers("windSelective.json"), new byte[4]);
 
-        act.Should().Throw<ProofGenerationException>().WithMessage("*created*dateTimeStamp*");
+        act.Should().Throw<ProofGenerationException>().WithMessage($"*{member}*dateTimeStamp*");
     }
 
-    [BbsFact]
-    public void StoredDerivedProofWithInvalidCreated_IsRefusedBySuiteAndPipeline()
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public void StoredDerivedProofWithInvalidTimestamp_IsRefusedBySuiteAndPipeline(string member)
     {
-        var reveal = Fx.Json("constructed", "bbs-2023-input-validation", "derived-invalid-created.json");
+        var reveal = Fx.Json("constructed", "bbs-2023-input-validation", $"derived-invalid-{member}.json");
         var (proof, unsecured) = Split(reveal);
         var publicKey = VectorPublicKey(proof.VerificationMethod!);
 
         var direct = new Bbs2023Cryptosuite().VerifyProof(unsecured, proof, publicKey);
         direct.Verified.Should().BeFalse();
         direct.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
-        direct.Problems[0].Message.Should().Contain("created").And.Contain("dateTimeStamp");
+        direct.Problems[0].Message.Should().Contain(member).And.Contain("dateTimeStamp");
 
         var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
         var result = pipeline.Verify(reveal, publicKey);
         result.Verified.Should().BeFalse();
         result.ProofResults.Should().ContainSingle().Which.Problems.Should().BeEquivalentTo(direct.Problems);
+    }
+
+    [BbsFact]
+    public async Task WellFormedExpiry_AffectsPipelineVerificationTime()
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Vector("windDoc.json");
+        var options = VectorOptions() with { Expires = "2024-01-01T00:00:00Z" };
+        var baseProof = await suite.CreateBaseProofAsync(document, options, sk, hmacKey, Pointers("windMandatory.json"));
+        var secured = Fx.Mutate(document, node => node["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var reveal = suite.DeriveProof(secured, Pointers("windSelective.json"), new byte[4]);
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        pipeline.Verify(reveal, publicKey, new ProofVerificationOptions
+        {
+            VerificationTime = new DateTimeOffset(2023, 12, 31, 0, 0, 0, TimeSpan.Zero),
+        }).Verified.Should().BeTrue();
+        var expired = pipeline.Verify(reveal, publicKey, new ProofVerificationOptions
+        {
+            VerificationTime = new DateTimeOffset(2024, 1, 2, 0, 0, 0, TimeSpan.Zero),
+        });
+        expired.Verified.Should().BeFalse();
+        expired.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle()
+            .Which.Message.Should().Be("The proof has expired.");
     }
 
     [BbsFact]

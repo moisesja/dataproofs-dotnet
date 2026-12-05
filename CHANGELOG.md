@@ -21,12 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
-  verification also validate `created`. Earlier versions of this library could issue credentials
-  with an invalid `created`. Holders of affected credentials must ask their issuer for a corrected
-  credential. The shared timestamp parser uses a four-digit ASCII year, an explicit timezone, and
-  a value representable by .NET's `DateTimeOffset`. The parser now rejects trailing newlines and
-  five-digit years with a leading zero that earlier versions could accept. This also affects the existing
-  JCS timestamp checks and pipeline expiry validation.
+  verification also validate the format of both timestamps. Earlier versions of this library could
+  issue credentials with invalid timestamps. Holders of affected credentials must ask their issuer
+  for a corrected credential. The pipeline checks whether a well-formed expiry has passed. The shared
+  timestamp parser requires a four-digit ASCII year, an explicit timezone, and a value parsed by .NET's
+  `DateTimeOffset`. The parser rejects trailing newlines and five-digit years with a leading zero
+  that earlier versions could accept. This also affects the existing JCS timestamp checks and
+  pipeline expiry validation.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 - BBS issuance and derivation require RFC 6901 array indexes. Earlier versions of this library
@@ -36,9 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remain literal.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
-- `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` timestamps at issuance
-  and verification. Earlier versions of this library could issue and verify proofs with invalid
-  creation times. Holders of affected documents must ask their issuer for a corrected proof.
+- `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` and `expires` timestamps at
+  issuance and validate `created` during verification. Earlier versions of this library could issue
+  proofs with malformed timestamps and verify proofs with malformed creation times. Holders of
+  affected documents must ask their issuer for a corrected proof.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 - `PublicKeyMaterial.FromRaw` and `FromMultikey` now validate decoded keys through NetCrypto.

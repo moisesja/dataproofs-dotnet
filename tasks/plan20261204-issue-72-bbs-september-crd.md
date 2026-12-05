@@ -132,3 +132,24 @@ The IL warning canary and allowlist passed. Native linking reported two local de
 module-cache warnings. The second review round's final static pass found no blockers.
 The six published fixture comparisons and branch whitespace checks passed.
 GitHub runs package-install smoke, the hosted build matrix and CI for the pushed head.
+
+### PR #81 review, round 2 (review 6205054035 on 74a7c559804122adddfa1ae7cdf53ec6130a9817, 2026-12-05T18:14:01Z)
+
+The owner asked to address the three remaining P3 findings. The reviewer confirmed that the
+prior P2 findings were resolved. The exact reviewed head passed all 12 hosted checks.
+
+- [x] Reject malformed supplied `expires` at shared RDFC issuance and at BBS derivation
+  and direct derived-proof verification. The pipeline retains its verification-time comparison.
+- [x] Add existing-signer controls and prior-issuer BBS fixtures. Prove the new tests fail
+  for lexical-acceptance reasons before implementing the checks.
+- [x] Distinguish the EdDSA and ECDSA verification steps in FR-11 and describe the timestamp
+  profile by what `DateTimeOffset` parses.
+- [ ] Collect the whole review round, independently verify the revised boundaries, run the
+  local gates, and push the separately committed fixes for hosted CI and external review.
+
+The four targeted assertions failed on `74a7c55`, with five passing controls. Both shared
+RDFC issuers signed malformed expiry values. The BBS holder derived from the older base and
+the direct verifier accepted its disclosure. The new fixtures were issued at `fa9e0a4`;
+its pipeline already refused the malformed expiry. All ten focused candidate cases passed.
+The well-formed past-expiry control verifies directly and verifies through the pipeline
+before the specified expiry. It fails through the pipeline after the specified expiry.

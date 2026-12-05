@@ -5,8 +5,8 @@ namespace DataProofsDotnet.Internal;
 
 /// <summary>
 /// The library's XML Schema 1.1 <c>dateTimeStamp</c> profile for Data Integrity
-/// <c>created</c>/<c>expires</c>. A four-digit ASCII year and an explicit timezone are required. Values must be representable by
-/// <see cref="DateTimeOffset"/>.
+/// <c>created</c>/<c>expires</c>. A four-digit ASCII year and an explicit timezone are required.
+/// The timestamp must parse as a <see cref="DateTimeOffset"/>.
 /// </summary>
 internal static partial class XmlDateTimeStamp
 {
@@ -14,8 +14,7 @@ internal static partial class XmlDateTimeStamp
     private static partial Regex LexicalForm();
 
     /// <summary>
-    /// Parses <paramref name="value"/> as a dateTimeStamp. Returns <c>false</c> for any
-    /// value missing an explicit timezone or otherwise outside the lexical space.
+    /// Parses <paramref name="value"/> using the library's timestamp profile.
     /// </summary>
     public static bool TryParse(string? value, out DateTimeOffset result)
     {

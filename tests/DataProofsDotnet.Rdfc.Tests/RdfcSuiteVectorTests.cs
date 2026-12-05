@@ -28,17 +28,22 @@ public sealed class RdfcSuiteVectorTests
         => Fx.Json("constructed", "rdfc-timestamp-validation", $"{suite}-invalid-created.json");
 
     [Theory]
-    [InlineData(EddsaRdfc2022Cryptosuite.CryptosuiteName, KeyType.Ed25519)]
-    [InlineData(EcdsaRdfc2019Cryptosuite.CryptosuiteName, KeyType.P256)]
-    public async Task AddProof_RejectsInvalidCreated(string suite, KeyType keyType)
+    [InlineData(EddsaRdfc2022Cryptosuite.CryptosuiteName, KeyType.Ed25519, "created")]
+    [InlineData(EcdsaRdfc2019Cryptosuite.CryptosuiteName, KeyType.P256, "created")]
+    [InlineData(EddsaRdfc2022Cryptosuite.CryptosuiteName, KeyType.Ed25519, "expires")]
+    [InlineData(EcdsaRdfc2019Cryptosuite.CryptosuiteName, KeyType.P256, "expires")]
+    public async Task AddProof_RejectsInvalidTimestamp(string suite, KeyType keyType, string member)
     {
         var signed = WithHistoricalCreated(suite);
         var proof = signed.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
         var unsigned = Fx.Mutate(signed, document => document.Remove("proof"));
         using var key = Fx.KeyGen.FromPrivateKey(keyType, Enumerable.Repeat((byte)0x46, 32).ToArray());
-        var act = () => Pipeline().AddProofAsync(unsigned, proof with { ProofValue = null }, Fx.Signer(key));
+        var options = member == "created"
+            ? proof with { ProofValue = null }
+            : proof with { ProofValue = null, Created = null, Expires = "tomorrow" };
+        var act = () => Pipeline().AddProofAsync(unsigned, options, Fx.Signer(key));
 
-        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*created*dateTimeStamp*");
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage($"*{member}*dateTimeStamp*");
     }
 
     [Theory]

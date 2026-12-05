@@ -554,6 +554,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException("The base proof 'created' is not a valid dateTimeStamp.");
         }
 
+        if (baseProof.Expires is not null && !XmlDateTimeStamp.TryParse(baseProof.Expires, out _))
+        {
+            throw new ProofGenerationException("The base proof 'expires' is not a valid dateTimeStamp.");
+        }
+
         Bbs2023ProofValue.BaseProofComponents components;
         try
         {
@@ -644,6 +649,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             {
                 return ProofVerificationResult.Failure(
                     ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
+            }
+
+            if (proof.Expires is not null && !XmlDateTimeStamp.TryParse(proof.Expires, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'expires' is not a valid dateTimeStamp.", proof);
             }
 
             if (publicKey.KeyType != KeyType.Bls12381G2)

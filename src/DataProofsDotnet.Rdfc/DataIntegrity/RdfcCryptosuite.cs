@@ -116,6 +116,11 @@ internal abstract class RdfcCryptosuite : ICryptosuite
             throw new ProofGenerationException("Proof options 'created' is not a valid dateTimeStamp.");
         }
 
+        if (proofOptions.Expires is not null && !XmlDateTimeStamp.TryParse(proofOptions.Expires, out _))
+        {
+            throw new ProofGenerationException("Proof options 'expires' is not a valid dateTimeStamp.");
+        }
+
         // Per the RDFC suites' Create Proof algorithm: the proof configuration carries the
         // same @context as the unsecured document so JSON-LD processing of the config uses
         // the document's vocabulary.
