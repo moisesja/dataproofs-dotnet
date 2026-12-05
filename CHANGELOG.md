@@ -27,9 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by .NET's `DateTimeOffset`. Data Integrity timestamp checks using it reject a trailing newline.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
-- Issuance and derivation reject array indexes with a sign, a non-digit character, or a leading
-  zero in a multi-digit index. This includes invalid mandatory pointers in a previously issued
-  base proof. Reissue those bases with RFC 6901 array indexes to derive from them.
+- BBS issuance and derivation require RFC 6901 array indexes. Earlier versions of this library
+  could issue base proofs with a mandatory pointer containing a noncanonical array index such as
+  `01`. The current holder rejects such a stored base when deriving a proof. Holders of affected
+  credentials must ask their issuer to reissue with canonical array indexes. Object member names
+  remain literal.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 - `PublicKeyMaterial.FromRaw` and `FromMultikey` now validate decoded keys through NetCrypto.

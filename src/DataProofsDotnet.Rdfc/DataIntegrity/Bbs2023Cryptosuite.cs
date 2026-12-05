@@ -92,6 +92,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private const string PartOfAValue = "A JSON pointer selects part of a value, not a whole statement of the document.";
     private const string PointerMismatch = "A JSON pointer does not match the document.";
+    private const string StoredMandatoryPointerMismatch =
+        "A mandatory pointer in the base proof does not resolve under RFC 6901. "
+        + "Array indexes must be zero or ASCII decimal digits starting with a nonzero digit.";
 
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
 
@@ -803,13 +806,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The group of TransformResult.NQuads a pointer set addresses: the skolemized selection's
     // N-Quads, relabeled through the shared label map, are an exact string-subset of the whole.
-    private GroupResult Group(TransformResult transformed, IReadOnlyList<string> pointers)
+    private GroupResult Group(
+        TransformResult transformed, IReadOnlyList<string> pointers, string pointerMismatch = PointerMismatch)
     {
         // Against the document as given: a pointer to an @id that only skolemization added would select
         // here and then fail in the reveal, after a base proof that could never be derived from.
         if (!pointers.All(pointer => JsonPointer.Resolves(transformed.Document, pointer)))
         {
-            throw new ProofGenerationException(PointerMismatch);
+            throw new ProofGenerationException(pointerMismatch);
         }
 
         if (pointers.Any(pointer => JsonPointer.SelectsPartOfAValue(transformed.Document, pointer)))
@@ -872,7 +876,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         var transformed = Transform(document, baseComponents.HmacKey);
         var combinedPointers = baseComponents.MandatoryPointers.Concat(selectivePointers).ToList();
-        var mandatory = Group(transformed, baseComponents.MandatoryPointers);
+        var mandatory = Group(transformed, baseComponents.MandatoryPointers, StoredMandatoryPointerMismatch);
         var selective = Group(transformed, selectivePointers);
         var combined = Group(transformed, combinedPointers);
 

@@ -84,3 +84,10 @@ The first array is the published vector's `adjSelectiveIndexes`. The W3C editor 
 the same mismatch on 21 September in [W3C #370](https://github.com/w3c/vc-data-integrity/issues/370#issuecomment-5764705284).
 The 30 September WD uses the corrected iteration group. The 4 December WD also clarifies
 which positions that group represents. Existing BBS vector behavior is retained.
+
+
+Owner decision on 2026-12-05. Enforce the September creation-date rule at BBS verification
+and derivation. Keep RFC 6901 strict for stored mandatory pointers. The owner reported no
+legacy credentials and chose no prerelease compatibility exception for those BBS inputs.
+Treat valid proof options and canonical pointers as positive controls. Validate BBS
+`expires` at issuance and correct the shared timestamp parser's final-newline handling.

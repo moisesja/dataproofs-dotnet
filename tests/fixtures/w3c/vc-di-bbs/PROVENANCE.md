@@ -172,6 +172,11 @@ was outside this comparison.
   The [30 September WD](https://www.w3.org/TR/2026/WD-vc-data-integrity-1.1-20260930/#CreateDisclosureData)
   corrects the iteration group, and the [4 December WD](https://www.w3.org/TR/2026/WD-vc-data-integrity-1.1-20261204/#CreateDisclosureData)
   also clarifies the index description.
+- **Array pointer tokens.** DI 1.1 §4.7.13 uses a general integer conversion. The pinned
+  Digital Bazaar dependency `@digitalbazaar/di-sd-primitives` 3.3.0 uses decimal `parseInt` in
+  `parsePointer`. The suite instead follows RFC 6901 §4's array-index grammar, including in
+  mandatory pointers read from a previously issued base. This comparison covered the reference
+  parser's rule. [FR-12](../../../../dataproofs-prd.md) records the implementation policy.
 - **Baseline wire data.** The matched steps use shuffled HMAC labels, divide mandatory
   and non-mandatory statements, and concatenate `proofHash || mandatoryHash`.
   The common transform explicitly requires a digest-sized HMAC key, 32 bytes for SHA-256.

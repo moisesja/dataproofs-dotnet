@@ -360,6 +360,19 @@ public sealed class Bbs2023ConformanceTests
         result.ProofResults.Should().ContainSingle().Which.Problems.Should().BeEquivalentTo(direct.Problems);
     }
 
+    [BbsFact]
+    public void StoredBaseWithNonCanonicalMandatoryIndex_IsRefusedAtDerivation()
+    {
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", "base-legacy-array-index.json");
+        var (proof, _) = Split(signedBase);
+        Bbs2023ProofValue.ParseBaseProof(proof.ProofValue!).MandatoryPointers
+            .Should().Contain("/credentialSubject/sails/01");
+        var act = () => new Bbs2023Cryptosuite().DeriveProof(
+            signedBase, Pointers("windSelective.json"), new byte[4]);
+
+        act.Should().Throw<ProofGenerationException>().WithMessage("*mandatory pointer*RFC 6901*");
+    }
+
     [BbsTheory]
     [InlineData("01")]
     [InlineData("+1")]
