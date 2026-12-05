@@ -84,7 +84,7 @@ public sealed class PublicKeyMaterial
     /// with the identity excluded.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// The JWK is malformed or unsupported, or the native BLS validator cannot load.
+    /// The JWK is malformed or unsupported, or the native BLS validator is unavailable on the host.
     /// </exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">The EC coordinates are invalid.</exception>
     public static PublicKeyMaterial FromJsonWebKey(JsonWebKey publicKeyJwk)
@@ -100,7 +100,8 @@ public sealed class PublicKeyMaterial
             publicKeyJwk.Kty == "OKP" &&
             publicKeyJwk.Crv is "BLS12381G1" or "BLS12381G2" &&
             (ex is TypeInitializationException ? ex.GetBaseException() : ex)
-                is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+                is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
+                    or PlatformNotSupportedException)
         {
             throw new ArgumentException("The native BLS public-key validator could not load.",
                 nameof(publicKeyJwk), ex);

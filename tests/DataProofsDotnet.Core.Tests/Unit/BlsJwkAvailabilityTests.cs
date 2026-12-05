@@ -8,8 +8,12 @@ namespace DataProofsDotnet.Core.Tests.Unit;
 
 public sealed class BlsJwkAvailabilityTests
 {
-    [Fact]
-    public void FromJsonWebKey_ReportsUnavailableNativeBlsValidatorAsArgumentException()
+    [Theory]
+    [InlineData(typeof(DllNotFoundException))]
+    [InlineData(typeof(EntryPointNotFoundException))]
+    [InlineData(typeof(BadImageFormatException))]
+    [InlineData(typeof(PlatformNotSupportedException))]
+    public void FromJsonWebKey_ReportsUnavailableNativeBlsValidatorAsArgumentException(Type causeType)
     {
         var fixture = Fx.Json("w3c", "vc-di-bbs", "TestVectors", "BBSKeyMaterial.json");
         var jwk = new JsonWebKey
@@ -22,7 +26,8 @@ public sealed class BlsJwkAvailabilityTests
 
         // Load separate copies of the importing assemblies so the failed type initializer
         // stays in this test's collectible context.
-        var context = new MissingBlsLoadContext();
+        var loadFailure = (Exception)Activator.CreateInstance(causeType, "Native BLS loading failed.")!;
+        var context = new MissingBlsLoadContext(loadFailure);
         try
         {
             var assembly = context.LoadFromAssemblyPath(typeof(PublicKeyMaterial).Assembly.Location);
@@ -33,7 +38,7 @@ public sealed class BlsJwkAvailabilityTests
             var failure = Assert.IsType<ArgumentException>(invocation.InnerException);
             Assert.Equal("publicKeyJwk", failure.ParamName);
             Assert.Contains("native BLS public-key validator could not load", failure.Message);
-            Assert.IsType<DllNotFoundException>(failure.GetBaseException());
+            Assert.Same(loadFailure, failure.GetBaseException());
         }
         finally
         {
@@ -41,7 +46,7 @@ public sealed class BlsJwkAvailabilityTests
         }
     }
 
-    private sealed class MissingBlsLoadContext() : AssemblyLoadContext(isCollectible: true)
+    private sealed class MissingBlsLoadContext(Exception loadFailure) : AssemblyLoadContext(isCollectible: true)
     {
         protected override Assembly? Load(AssemblyName assemblyName)
             => assemblyName.Name is "NetCrypto" or "Nethermind.Crypto.Bls"
@@ -49,6 +54,6 @@ public sealed class BlsJwkAvailabilityTests
                 : null;
 
         protected override nint LoadUnmanagedDll(string unmanagedDllName)
-            => throw new DllNotFoundException($"Native library '{unmanagedDllName}' is unavailable in this test.");
+            => throw loadFailure;
     }
 }

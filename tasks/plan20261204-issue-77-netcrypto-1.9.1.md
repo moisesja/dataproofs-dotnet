@@ -80,3 +80,24 @@ test project. JavaScript interoperability, dependency hygiene, public API and sa
 all 16 samples passed. The four-leg macOS arm64 AOT gate matched 29 deterministic values, passed all
 four cross-verifications, and reported only known IL warnings. Native linking reported two local
 debug module cache warnings. The static reviewer rechecked the revised filter and isolated test.
+
+### PR #78 re-review of 62b5006
+
+Review 6199837871 found no blocking finding in its pass and requested a separate review before
+merge. Its release conditions remain PR #79 (verifier configuration and a distinct over-limit
+diagnostic) and PR #82 (empty disclosure support and corresponding error messages).
+
+| Finding | Disposition |
+|---|---|
+| P3-9, future feature in the security entry | The security entry describes the dependency upgrade and verified immediate workaround. PR #79 owns the settings announcement. |
+| P3-10, behavior test coverage | The assembly-version assertion checks dependency rollback. PR #79 exercises small configured message-count boundaries with a genuine W3C derived proof and is receiving a distinct over-limit message. PR #80 contains invalid-key and valid-fixture public-key factory regressions. The vector and interoperability checks exercise ordinary disclosures. |
+| P3-11, unsupported platform and exception coverage | The dependency's pinned native resolver throws `PlatformNotSupportedException` outside its Windows, Linux, and macOS branches. Handle it at the same BLS OKP import boundary, preserving the original cause. Parameterize the isolated-load regression for missing DLL, entry point, invalid image, and unsupported platform. [Nethermind.Crypto.Bls 1.0.5 resolver](https://github.com/nethermindeth/bls-bindings/blob/a53533fc0112f16a453f744c39cb12cecf953784/src/Nethermind.Crypto.Bls/Bls.cs#L26-L47) |
+| P3-12, affected release range | Each of the 13 published Rdfc release tags through 2.1.0 declares a NetCrypto pin below 1.8.0. The changelog names that complete default-restore range and identifies 2.0.0 and 2.1.0 as the tested override cases. |
+
+With the previous import filter, three availability cases passed and the unsupported-platform
+case failed with the escaping `TypeInitializationException`. All four passed with the updated
+filter. All 17 focused availability and key-import tests passed. The full Release build completed
+with zero warnings and errors, and the full suite passed 4,831 tests with zero failures or skips.
+Independent static review confirmed the backend behavior, the isolated tests, and the release range.
+Pinned JavaScript interoperability, the four-leg macOS arm64 AOT check, dependency hygiene, the
+public API check, sample coverage, and all 16 sample apps also passed.

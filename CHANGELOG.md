@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - **Upgraded NetCrypto to 1.9.1.** The BBS verification defects fixed in NetCrypto 1.8.0 could
-  cause verifiers to accept invalid derived proofs. Published `DataProofsDotnet.Rdfc` versions that
-  resolve NetCrypto before 1.8.0 are affected, including the default restores for 2.0.0 and 2.1.0.
+  cause verifiers to accept invalid derived proofs. Default restores of every published
+  `DataProofsDotnet.Rdfc` release through 2.1.0 resolve an affected NetCrypto version before 1.8.0.
   The 1.9.1 upgrade also validates BLS public keys at JWK import and includes private-key
   handling fixes. [NetCrypto 1.8.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.8.0)
   [NetCrypto 1.9.1 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.1)
@@ -19,22 +19,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Before 2.2.0 is available**, add `<PackageReference Include="NetCrypto" Version="1.9.1" />`
     to the verifier project. With Central Package Management, put the NetCrypto version in
     `Directory.Packages.props` and the unversioned reference in the verifier project. Check that
-    restore resolves 1.9.1 or later. The direct override was checked
-    against the published `DataProofsDotnet.Rdfc` 2.0.0 and 2.1.0 packages.
+    restore resolves 1.9.1 or later. Compatibility with the direct override was tested on the
+    published `DataProofsDotnet.Rdfc` 2.0.0 and 2.1.0 packages.
   - **BBS verification compatibility.** The default BBS provider refuses derived proofs covering
     more than 4,096 BBS messages in total, counting both revealed and undisclosed messages. This
     applies to presentations derived from credentials issued before or after the upgrade. Issuers
     using the raw-key path can still create such credentials. NetCrypto's reference
     `CapableInMemoryKeyStore` already caps signing at 4,096 messages. With the direct dependency
     override on 2.0.0 or 2.1.0, keep non-mandatory statements at or below 4,096 for the default verifier.
-    The 2.2.0 configuration change gives verifiers a way to set a different budget. NetCrypto also
-    requires strictly ascending disclosed message indexes. The 2.0.0 and 2.1.0 derivation paths
-    already emitted them in that order.
-    [Issue #75](https://github.com/moisesja/dataproofs-dotnet/issues/75)
+    NetCrypto also requires strictly ascending disclosed message indexes. The 2.0.0 and 2.1.0
+    derivation paths already emitted them in that order.
   - **BLS JWK import.** `PublicKeyMaterial.FromJsonWebKey` now requires the canonical compressed
     encoding of a non-identity point in the prime-order subgroup. Import reports an
-    `ArgumentException` if the native BLS validator cannot load. Equivalent validation for raw and
-    Multikey imports is tracked separately.
+    `ArgumentException` if the native BLS validator is unavailable on the host. Equivalent validation
+    for raw and Multikey imports is tracked separately.
     [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
   - The dependency upgrade alone retains this library's issuance and derivation checks for
     all-mandatory credentials and mandatory-only disclosures, respectively.
