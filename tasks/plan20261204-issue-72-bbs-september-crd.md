@@ -162,3 +162,31 @@ interoperability passed. Four local arm64 Native AOT legs passed parity, cross-v
 the BLS resolver probes, and the IL warning checks. Native linking reported two local debug
 module-cache warnings. Independent static review confirmed the snapshot, failure, and
 configured-time boundaries without a blocking finding.
+
+### PR #81 review, round 2 follow-up (review 6205170480, 2026-12-05T18:29:49Z)
+
+GitHub attaches the review to `dc3f526`. The review body scopes its verdict to
+`74a7c55` and reports a replay of the expiry fixes on `dc3f526`. The replay
+confirmed both RDFC issuers and both BBS boundaries reject malformed expiry.
+
+- [x] Make the stored mandatory-pointer diagnostic describe the resolution failure.
+  Test a previously issued noncanonical array index and a canonical pointer to an absent member.
+- [x] Make the release note explicit about third-party timestamps without an offset.
+- [x] Exercise JCS creation-time parsing and pipeline expiry parsing through the existing
+  malformed-timestamp test. Existing callers retain the shared parser.
+- [ ] Collect all review surfaces, independently check the scope, run the build and full tests,
+  and deliver the additive patch.
+
+The review's Legacy `Ed25519Signature2020` observation is outside the approved BBS and shared
+RDFC scope.
+
+
+Both stored-pointer assertions failed on `dc3f526` because of the extra array-index sentence.
+The fixture issued at `fa9e0a4` and the published W3C base missing its canonical `/issuer`
+member both require the same resolution diagnostic. The Core theory's four inputs passed;
+the suffix-newline cases assert the timestamp error itself. Its configured verification
+time follows the malformed expiry date, so trimming the newline in the pipeline would
+produce an elapsed-expiry error instead.
+
+The two diagnostic regressions and the published-base derivation control passed after the
+wording change. The follow-up reply records full build and test results for its exact head.

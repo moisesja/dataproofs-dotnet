@@ -403,7 +403,20 @@ public sealed class Bbs2023ConformanceTests
         var act = () => new Bbs2023Cryptosuite().DeriveProof(
             signedBase, Pointers("windSelective.json"), new byte[4]);
 
-        act.Should().Throw<ProofGenerationException>().WithMessage("*mandatory pointer*RFC 6901*");
+        act.Should().Throw<ProofGenerationException>()
+            .WithMessage("A mandatory pointer in the base proof does not resolve under RFC 6901.");
+    }
+
+    [BbsFact]
+    public void StoredBaseWithMissingMandatoryMember_ReportsResolutionFailure()
+    {
+        var signedBase = Vector("addSignedSDBase.json");
+        var document = Fx.Mutate(signedBase, node => node.Remove("issuer"));
+        var act = () => new Bbs2023Cryptosuite().DeriveProof(
+            document, Pointers("windSelective.json"), new byte[4]);
+
+        act.Should().Throw<ProofGenerationException>()
+            .WithMessage("A mandatory pointer in the base proof does not resolve under RFC 6901.");
     }
 
     [BbsTheory]
