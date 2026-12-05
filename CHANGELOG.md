@@ -11,7 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added `Bbs2023Cryptosuite.CreateWithProofMessageLimit` so verifiers can set the maximum number of
   revealed and undisclosed BBS messages covered by a derived proof. Register the configured suite
-  with `CryptosuiteRegistry.Register` to use it through the verification pipeline.
+  last with `CryptosuiteRegistry.Register` for pipeline use. With an available provider, the suite
+  refuses over-limit proofs before calling the verifier and reports the count and limit under
+  `PROOF_VERIFICATION_ERROR`. If the provider is unavailable at this stage, `BbsUnavailableException`
+  propagates. Setting `int.MaxValue` disables the message-count budget. The 1 MiB `proofValue`
+  character limit and any separate canonicalization and application admission limits still apply.
   [Issue #75](https://github.com/moisesja/dataproofs-dotnet/issues/75)
 
 ### Fixed
@@ -26,7 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Imports reject invalid EC points and malformed, non-subgroup, or identity BLS12-381 points as
   `ArgumentException` with the factory's parameter name. Earlier versions could export some of those
   invalid keys as Multikeys. The importer now refuses those Multikeys, so regenerate or replace the
-  key. Valid keys retain their canonical encoding. BLS import requires NetCrypto’s native point validator.
+  key. Valid keys retain their canonical encoding. Raw, Multikey, and JWK imports of BLS keys
+  require NetCrypto's separate native point validator. Its package ships native libraries for
+  `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`. Loader, linkage, platform, or
+  duplicate-resolver failures raise `BlsPublicKeyValidationUnavailableException` and retain the
+  original exception chain. Resolver-based Data Integrity verification identifies that exception
+  in its `PROOF_VERIFICATION_ERROR` diagnostic. `Bbs2023Cryptosuite.IsAvailable` probes the separate BBS
+  provider. Default BLS key generation also uses the native BLS binding. [Issue #71](https://github.com/moisesja/dataproofs-dotnet/issues/71) tracks machine-readable
+  verification reasons. Point validation adds work at import. Resolvers can reuse validated `PublicKeyMaterial` while the
+  resolved key remains current.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Changed
@@ -38,13 +50,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Upgraded [NetCrypto to 1.9.1](https://www.nuget.org/packages/NetCrypto/1.9.1) for its BBS
-  verification, BLS verification, and private-key handling fixes. The default BBS provider now
-  rejects derived proofs whose revealed and undisclosed BBS messages total more than 4,096.
-  This can affect presentations derived from large credentials issued by earlier versions.
-  BLS public JWKs must use the canonical compressed encoding of a non-identity point in the
-  prime-order subgroup.
+- **Upgraded NetCrypto to 1.9.1.** The BBS verification defects fixed in NetCrypto 1.8.0 could
+  cause verifiers to accept invalid derived proofs. Default restores of every published
+  `DataProofsDotnet.Rdfc` release through 2.1.0 resolve an affected NetCrypto version before 1.8.0.
+  The 1.9.1 upgrade also validates BLS public keys at JWK import and includes private-key
+  handling fixes. [NetCrypto 1.8.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.8.0)
+  [NetCrypto 1.9.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.0)
+  [NetCrypto 1.9.1 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.1)
   [Issue #77](https://github.com/moisesja/dataproofs-dotnet/issues/77)
+  - **Before 2.2.0 is available**, add `<PackageReference Include="NetCrypto" Version="1.9.1" />`
+    to the verifier project. With Central Package Management, put the NetCrypto version in
+    `Directory.Packages.props` and the unversioned reference in the verifier project. Check that
+    restore resolves 1.9.1 or later. Compatibility with the direct override was tested on the
+    published `DataProofsDotnet.Rdfc` 2.0.0 and 2.1.0 packages.
+  - **BBS verification compatibility.** The default BBS provider refuses derived proofs covering
+    more than 4,096 BBS messages in total, counting both revealed and undisclosed messages. This
+    applies to presentations derived from credentials issued before or after the upgrade. Issuers
+    using the raw-key path can still create such credentials. NetCrypto's reference
+    `CapableInMemoryKeyStore` already caps signing at 4,096 messages. With the direct dependency
+    override on 2.0.0 or 2.1.0, keep non-mandatory statements at or below 4,096 for the default verifier.
+    NetCrypto also requires strictly ascending disclosed message indexes. The 2.0.0 and 2.1.0
+    derivation paths already emitted them in that order.
+  - **BLS JWK import.** `PublicKeyMaterial.FromJsonWebKey` now requires the canonical compressed
+    encoding of a non-identity point in the prime-order subgroup. See the public-key import fix
+    above for the native runtime requirement and host failure diagnostic.
+    [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
+  - The dependency upgrade alone retains this library's issuance and derivation checks for
+    all-mandatory credentials and mandatory-only disclosures, respectively.
+    [Issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)
 
 ## [2.1.0] - 2026-11-22
 

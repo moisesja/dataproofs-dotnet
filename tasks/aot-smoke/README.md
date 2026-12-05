@@ -42,7 +42,8 @@ a call does not compile. An exception escaping a path is reported as a failed ex
 ```
 AotSmoke emit <report.json>                run every path, self-verify each output, write the report
 AotSmoke verify <report.json>              verify another run's outputs with the same keys
-AotSmoke compare <a.json> <b.json> [...]   the deterministic sections must be identical
+AotSmoke compare <a.json> <b.json> [...]    the deterministic sections must be identical
+AotSmoke bls-resolver-conflict            check the native resolver diagnostic in a separate process
 ```
 
 Exit code `0` means success, `1` means a failed expectation (printed as `FAILED: …`), and `2` means
@@ -74,6 +75,7 @@ dotnet "$S/noreflect/AotSmoke.dll" emit "$S/trimmed.json"
 dotnet run tasks/aot-smoke/file-based-app/aot-smoke.cs --no-cache -c Release -- emit "$S/filebased.json"   # --no-cache: otherwise edits to the referenced project are not rebuilt
 dotnet publish tasks/aot-smoke -c Release -r osx-arm64 -p:PublishAot=true -o "$S/aot" > "$S/publish.log"   # needs clang; use your RID
 "$S/aot/AotSmoke" emit "$S/aot.json"
+dotnet "$S/jit/AotSmoke.dll" bls-resolver-conflict && "$S/aot/AotSmoke" bls-resolver-conflict
 dotnet "$S/jit/AotSmoke.dll" compare "$S/jit.json" "$S/trimmed.json" "$S/filebased.json" "$S/aot.json"
 "$S/aot/AotSmoke" verify "$S/jit.json" && dotnet "$S/jit/AotSmoke.dll" verify "$S/aot.json"
 bash tasks/aot-smoke/scan-il-warnings.sh --self-test && bash tasks/aot-smoke/scan-il-warnings.sh "$S/publish.log"
