@@ -114,6 +114,8 @@ Forbidden everywhere: `net-did` packages, `jose-jwt`, SdJwt.Net (runtime), NSec,
 
 **FR-8 — Multikey and JWK key intake.** Helpers to accept verification material as `Multikey` (NetCid) or `JsonWebKey`, normalizing to the key representations NetCrypto providers consume. No other key envelope types appear in public APIs. `PublicKeyMaterial` validates raw and Multikey key bytes through NetCrypto before returning them, including canonical length, NIST and secp256k1 curve membership, and BLS12-381 compressed point decoding, prime-order subgroup membership, and identity rejection. Ed25519 and X25519 are checked for canonical length. BLS key import requires NetCrypto’s native point validator. Invalid raw bytes or Multikey input produce `ArgumentException` with the factory parameter name. JWK import continues to use NetCrypto’s JWK converter.
 
+`PublicKeyMaterial.FromJsonWebKey` requires `x` to decode to exactly 32 bytes for Ed25519 and X25519 and reports an invalid width as `ArgumentException`.
+
 ---
 
 ## 4. Functional requirements — Rdfc (RDF canonicalization family)

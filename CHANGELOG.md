@@ -58,6 +58,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Replace or reissue affected external documents with valid CBOR.
   [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
 
+- Core JWK import throws `ArgumentException` when an Ed25519 or X25519 public key's
+  `x` field does not decode to exactly 32 bytes. Replace wrong-width JWKs with a
+  valid public key, including ones that earlier Core versions imported and exported
+  at the wrong width. JWKs exported from valid keys remain compatible.
+  [Issue #94](https://github.com/moisesja/dataproofs-dotnet/issues/94)
+
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
   suites do. The built-in RDFC canonicalizer preserves cancellation from the context loader.
   Legacy RDFC issuance and BBS derivation propagate exceptions from a caller's canonicalizer

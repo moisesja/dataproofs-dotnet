@@ -77,6 +77,7 @@ public sealed class PublicKeyMaterial
     /// <summary>
     /// Creates key material from a public <see cref="JsonWebKey"/> (the single
     /// Microsoft.IdentityModel.Tokens type admitted by this library's API surface).
+    /// Ed25519 and X25519 public keys must decode to exactly 32 bytes.
     /// EC coordinates are validated on-curve and normalized to compressed SEC1 form.
     /// BLS keys are validated as canonical compressed points in the prime-order subgroup,
     /// with the identity excluded.
@@ -89,6 +90,11 @@ public sealed class PublicKeyMaterial
         ArgumentNullException.ThrowIfNull(publicKeyJwk);
 
         var (keyType, publicKey) = JwkConverter.ExtractPublicKey(publicKeyJwk);
+        if (keyType is KeyType.Ed25519 or KeyType.X25519)
+        {
+            ValidateCanonicalKeyLength(keyType, publicKey.Length, nameof(publicKeyJwk));
+        }
+
         return new PublicKeyMaterial(keyType, publicKey);
     }
 
@@ -101,11 +107,7 @@ public sealed class PublicKeyMaterial
     private static PublicKeyMaterial FromCanonicalKey(KeyType keyType, ReadOnlySpan<byte> keyBytes, string parameterName)
     {
         // Reject the wrong length before NetCrypto copies the supplied buffer.
-        if (!keyType.IsValidKeyLength(keyBytes.Length))
-        {
-            throw new ArgumentException(
-                $"Invalid public key length {keyBytes.Length} for key type {keyType}.", parameterName);
-        }
+        ValidateCanonicalKeyLength(keyType, keyBytes.Length, parameterName);
 
         try
         {
@@ -115,6 +117,15 @@ public sealed class PublicKeyMaterial
         catch (ArgumentException ex)
         {
             throw new ArgumentException($"The bytes are not a valid {keyType} public key.", parameterName, ex);
+        }
+    }
+
+    private static void ValidateCanonicalKeyLength(KeyType keyType, int length, string parameterName)
+    {
+        if (!keyType.IsValidKeyLength(length))
+        {
+            throw new ArgumentException(
+                $"Invalid public key length {length} for key type {keyType}.", parameterName);
         }
     }
 }
