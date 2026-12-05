@@ -80,14 +80,32 @@ public sealed class PublicKeyMaterial
     /// Creates key material from a public <see cref="JsonWebKey"/> (the single
     /// Microsoft.IdentityModel.Tokens type admitted by this library's API surface).
     /// EC coordinates are validated on-curve and normalized to compressed SEC1 form.
+    /// BLS public keys are validated as canonical compressed points in the prime-order subgroup,
+    /// with the identity excluded.
     /// </summary>
-    /// <exception cref="ArgumentException">The JWK is malformed or unsupported.</exception>
+    /// <exception cref="ArgumentException">
+    /// The JWK is malformed or unsupported, or the native BLS validator is unavailable on the host.
+    /// </exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The EC coordinates are invalid.</exception>
     public static PublicKeyMaterial FromJsonWebKey(JsonWebKey publicKeyJwk)
     {
         ArgumentNullException.ThrowIfNull(publicKeyJwk);
 
-        var (keyType, publicKey) = JwkConverter.ExtractPublicKey(publicKeyJwk);
-        return new PublicKeyMaterial(keyType, publicKey);
+        try
+        {
+            var (keyType, publicKey) = JwkConverter.ExtractPublicKey(publicKeyJwk);
+            return new PublicKeyMaterial(keyType, publicKey);
+        }
+        catch (Exception ex) when (
+            publicKeyJwk.Kty == "OKP" &&
+            publicKeyJwk.Crv is "BLS12381G1" or "BLS12381G2" &&
+            (ex is TypeInitializationException ? ex.GetBaseException() : ex)
+                is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
+                    or PlatformNotSupportedException)
+        {
+            throw new ArgumentException("The native BLS public-key validator could not load.",
+                nameof(publicKeyJwk), ex);
+        }
     }
 
     /// <summary>Encodes this key as a W3C Multikey <c>publicKeyMultibase</c> string.</summary>
