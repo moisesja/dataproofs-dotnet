@@ -219,6 +219,14 @@ preceding proof graphs are unsupported by BBS derivation.
 
 **FR-19 — COSE_Sign1, CWT, and VC-JOSE-COSE (COSE half).** `COSE_Sign1` signing/verification per RFC 9052 with the same v1 algorithm set as FR-13 (mapped to COSE algorithm identifiers); CWT claims per RFC 8392; the COSE half of VC-JOSE-COSE. All CBOR via `System.Formats.Cbor`; signing via NetCrypto.
 
+Decode COSE header maps and CWT claims maps with strict CBOR validation.
+Text strings must contain valid UTF-8, including inside skipped values
+(RFC 8949 §§3.1, 3.2.3 and 5.3.1). Malformed header CBOR fails verification with
+`MalformedMessage`. After signature verification, malformed CBOR in the CWT
+claims set yields `MalformedClaims`. The decode-only APIs report malformed input with
+`CoseException`. Readers accept valid noncanonical encodings in supported shapes.
+Generic COSE payloads are byte strings.
+
 ---
 
 ## 7. Functional requirements — composition, examples, hygiene
