@@ -65,7 +65,31 @@ open. The adversarial pass on this round was still running at posting time.
 - DI 1.1 drafts of 2 September and 4 December diffed on the baseline-path sections; vc-di-eddsa and
   vc-di-ecdsa Recommendations read for §3.2.2 and §3.2.5.
 
-**Adversarial pass:** pending; outcome recorded below when it lands.
+**Adversarial pass:** finished after the re-review was posted. Follow-up posted as a COMMENT review:
+https://github.com/moisesja/dataproofs-dotnet/pull/81#pullrequestreview-6205170480
+
+- No P1 or P2. It reached the two `expires` gaps independently and contradicted nothing.
+- New, re-run by me on `74a7c55` and on base:
+  - The stored-pointer message claims an array-index fault for any stored mandatory pointer that
+    does not resolve. With the unmodified W3C base and `issuer` removed from the holder's copy,
+    `DeriveProof` throws the RFC 6901 array-index message; base threw the generic one. P3.
+  - A reveal with `created: "2023-08-15T23:36:38"` (no offset) verified on base and fails on the head.
+    Allowed by DI 1.1 §2.1, which also says a processor MAY consume such values. Note for the release
+    entry, not a defect.
+- Cited as "reported", not re-run: every guard added in the round has a killing test; two mutants
+  survive for the CHANGELOG sentence about JCS and pipeline expiry (trailing newline); 1.2 million
+  candidate differential against an XSD reference accepts no non-XSD value; fixtures re-issue byte for
+  byte on `fa9e0a4` (ECDSA differs only in its signature); the `created` check cannot be skipped; the
+  resolver runs before the suite's `created` check; Legacy `Ed25519Signature2020` still issues and
+  verifies `created: "yesterday"` (outside the PR).
+
+**Head moved before the follow-up was posted.** The PR is now at
+`dc3f5262960cb4dc9cb8c43cb1d967369606ed97` (`cef6ae9` "Validate expiry format at BBS and RDFC proof
+boundaries", `dc3f526`), with author comment 7443157009 answering the three P3 items. The follow-up
+says it covers `74a7c55` and that the "ready" verdict does not extend to `dc3f526`. Probe replay on
+`dc3f526` (not a review): the `expires` gaps are closed at RDFC issuance, bbs derivation and bbs
+verification; the stored-pointer message item is still open. CI on `dc3f526` was 4 passed, 8 pending.
+A review of `dc3f526` would be the third round, which calls for the whole-PR pass before "ready".
 
 **Limits:** full suite, AOT legs, samples and the JavaScript harness not run locally. Legacy suites'
 `created` handling not checked. Second round, so no whole-PR pass.
