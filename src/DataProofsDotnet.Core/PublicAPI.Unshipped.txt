@@ -7,6 +7,7 @@ const DataProofsDotnet.DataIntegrity.ProofProblemCodes.DataLossDetectionError = 
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidChallengeError = "INVALID_CHALLENGE_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidDomainError = "INVALID_DOMAIN_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidVerificationMethod = "INVALID_VERIFICATION_METHOD" -> string!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.PresentationHeaderMismatch = "PRESENTATION_HEADER_MISMATCH" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofExpired = "PROOF_EXPIRED" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofGenerationError = "PROOF_GENERATION_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofTransformationError = "PROOF_TRANSFORMATION_ERROR" -> string!
@@ -105,6 +106,8 @@ DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedChallenge.get ->
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedChallenge.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedDomain.get -> string?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedDomain.init -> void
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader.get -> System.ReadOnlyMemory<byte>?
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose.get -> string?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
@@ -112,6 +115,8 @@ DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts.init -> vo
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime.get -> System.DateTimeOffset?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader.get -> System.ReadOnlyMemory<byte>?
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems.get -> System.Collections.Generic.IReadOnlyList<DataProofsDotnet.DataIntegrity.ProofProblem!>!
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Proof.get -> DataProofsDotnet.DataIntegrity.DataIntegrityProof?

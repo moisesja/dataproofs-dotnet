@@ -9,6 +9,13 @@ public sealed record ProofVerificationResult
     /// <summary>The proof this result refers to, when it could be parsed.</summary>
     public DataIntegrityProof? Proof { get; init; }
 
+    /// <summary>
+    /// The authenticated presentation header supplied by the verifying cryptosuite.
+    /// A verified <c>bbs-2023</c> derived proof can carry an empty header. Failed BBS results
+    /// and results from suites that furnish no header have a <see langword="null"/> value.
+    /// </summary>
+    public ReadOnlyMemory<byte>? PresentationHeader { get; init; }
+
     /// <summary>The problems that caused verification to fail; empty on success.</summary>
     public IReadOnlyList<ProofProblem> Problems { get; init; } = [];
 

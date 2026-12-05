@@ -577,6 +577,31 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
         PublicKeyMaterial publicKey)
+        => VerifyProofCore(unsecuredDocument, proof, publicKey, default, requireHeader: false);
+
+    /// <summary>
+    /// Verifies a <c>bbs-2023</c> derived proof and requires the given presentation
+    /// header bytes. Pass an empty span to require an empty header.
+    /// </summary>
+    /// <param name="unsecuredDocument">The disclosed document without the proof.</param>
+    /// <param name="proof">The derived proof to verify.</param>
+    /// <param name="publicKey">The issuer's BBS public key.</param>
+    /// <param name="expectedPresentationHeader">The verifier's expected header bytes.</param>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
+    public ProofVerificationResult VerifyProof(
+        JsonElement unsecuredDocument,
+        DataIntegrityProof proof,
+        PublicKeyMaterial publicKey,
+        ReadOnlySpan<byte> expectedPresentationHeader)
+        => VerifyProofCore(unsecuredDocument, proof, publicKey, expectedPresentationHeader, requireHeader: true);
+
+    private ProofVerificationResult VerifyProofCore(
+        JsonElement unsecuredDocument,
+        DataIntegrityProof proof,
+        PublicKeyMaterial publicKey,
+        ReadOnlySpan<byte> expectedPresentationHeader,
+        bool requireHeader)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(publicKey);
@@ -595,6 +620,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // copies find is a failed result, below, as every other fault is; a result reached after them carries the
             // proof copy.
             unsecuredDocument = JsonInputCheck.CloneUndisposed(unsecuredDocument);
+            var expectedHeader = requireHeader ? expectedPresentationHeader.ToArray() : null;
             proof = JsonInputCheck.OwnedCopy(proof);
 
             if (!string.Equals(proof.Type, DataIntegrityProof.DataIntegrityProofType, StringComparison.Ordinal)
@@ -665,7 +691,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 bbsHeader);
 
             return verified
-                ? ProofVerificationResult.Success(proof)
+                ? PresentationHeaderVerification.Require(new ProofVerificationResult
+                {
+                    Verified = true,
+                    Proof = proof,
+                    PresentationHeader = components.PresentationHeader,
+                }, expectedHeader)
                 : ProofVerificationResult.FailureWithReason(
                     ProofProblemCodes.ProofVerificationError, "The BBS derived proof did not verify.", proof,
                     ProofProblemCodes.CryptographicVerificationFailed);
