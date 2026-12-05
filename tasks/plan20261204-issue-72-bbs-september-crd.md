@@ -58,3 +58,29 @@ through one method. Existing pointer resolution and selection share `JsonPointer
   12 known warnings and its canary. The platform linker reported two missing debug module cache
   entries. Package-install smoke was left to hosted CI since this diff changes no dependencies or
   package version. Hosted CI and external review are handled by the milestone orchestrator.
+
+### PR #81 review, round 1 (review 6204674113 on b09c70701e1ee5e0408b5ffcef3f79686f9020a2, 2026-12-05T17:28:02Z)
+
+PR #81 now targets main after PR #80 merged. At the reviewed merge commit, 4,908 local tests
+passed, without failures or skips, and all 12 hosted checks passed. Native AOT and JIT parity,
+BLS loader-configuration checks, API and dependency scans, all 16 samples and the pinned
+JavaScript verifier also passed. The local linker reported two debug module-cache warnings.
+
+- [ ] Correct the algorithm comparison. Trace September's date rule at BBS verification, the
+  selective-index conflict with the contemporaneous Data Integrity WD, and the later W3C
+  correction. Set an explicit scope for the shared primitives compared and correct stale citations.
+- [ ] Record the decisions on verification and derivation of earlier BBS proofs with invalid
+  creation times, and on stored mandatory-pointer compatibility. Test each selected boundary.
+- [ ] Check rejection of malformed expiry at BBS issuance, the shared parser's end anchor, and
+  the scope of the other RDFC timestamp contracts.
+- [ ] Preserve the pushed history and separate any new behavior changes by concern.
+- [ ] Account for the full review round, re-run gates and static review, and update the PR summary.
+
+The 2 September 2026 Working Draft of VC Data Integrity 1.1 was current when the September
+BBS CRD was published. Its selective-index instruction conflicts with the BBS examples.
+Applying the two algorithms to `derivedGroupIndexes.json` gives `[3,4,5,8,9,10]` for
+non-mandatory message positions and `[0,1,3,4,5,6,7,11,12,13]` for combined positions.
+The first array is the published vector's `adjSelectiveIndexes`. The W3C editor identified
+the same mismatch on 21 September in [W3C #370](https://github.com/w3c/vc-data-integrity/issues/370#issuecomment-5764705284).
+The 30 September WD uses the corrected iteration group. The 4 December WD also clarifies
+which positions that group represents. Existing BBS vector behavior is retained.

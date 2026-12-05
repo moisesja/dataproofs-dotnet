@@ -145,18 +145,37 @@ derived document, and hash data match the committed JSON. The tests assert the e
 `proofValue`, derive from the published signed base, and verify both the imported derived vector
 and a fresh derivation. The fixture bytes are retained.
 
-The September CRD §§3.3.1, 3.3.3, and 3.3.5 move proof configuration, transformation, hashing,
-disclosure, and verify-data preparation into
-[VC Data Integrity 1.1](https://www.w3.org/TR/2026/WD-vc-data-integrity-1.1-20260902/)
-§§4.2.4.2 and 4.4.1–4.4.4. The April draft used its own steps and referred to DI-ECDSA for the
-shared JSON-LD algorithms. For the baseline, the compared steps preserve shuffled HMAC labels,
-the separation of mandatory and non-mandatory N-Quads, `proofHash || mandatoryHash`, relative indexes,
-and proof verification against the disclosed messages and presentation header. The September
-serialization steps (§§3.2.1 and 3.2.3) retain the three-byte headers and the five CBOR components
-of each baseline proof. The common proof-configuration procedure names separate configuration
-and invalid-date errors, and retains the requirement to reject invalid creation dates. The unchanged
-vector bytes cover the wire behavior of the baseline examples, with the implementation constraints
-listed in FR-12.
+The September CRD §§3.3.1, 3.3.3, and 3.3.5 delegate proof configuration, transformation,
+hashing, disclosure, and verify-data preparation to VC Data Integrity 1.1 §§4.2.4.2 and 4.4.1–4.4.4.
+The comparison uses the [2 September 2026 Working Draft](https://www.w3.org/TR/2026/WD-vc-data-integrity-1.1-20260902/),
+the published edition current when the BBS CRD was issued. The April draft used its own
+steps and referred to DI-ECDSA for shared JSON-LD algorithms. The comparison covered the
+listed common steps and the baseline BBS serialization, parsing, and cryptographic inputs.
+From DI 1.1 §4.7 it checked label-map compression and decompression (§§4.7.6–4.7.7)
+and the array-index interpretation in `jsonPointerToPaths` (§4.7.13). A full diff of
+the §4.7 primitives against DI-ECDSA, including skolemization and JSON-LD selection,
+was outside this comparison.
+
+- **Proof configuration.** April §3.3.8 step 1 hashes the proof configuration at verification.
+  September §3.3.5 delegates to DI 1.1 §4.4.4, whose step 1 uses the canonical proof
+  configuration from §4.2.4.2. Step 3 of §4.2.4.2 requires an invalid `created` value
+  to raise `INVALID_PROOF_DATETIME`. This adds a date check on the verification path.
+- **Selective indexes.** April §3.3.3 computes positions in the non-mandatory message list.
+  Step 11 of the 2 September DI 1.1 WD §4.4.3 iterates the combined disclosure. September
+  BBS §3.3.4 still passes the resulting indexes to BBS proof generation over the
+  non-mandatory messages. The published A.2 vector uses non-mandatory positions
+  `[3,4,5,8,9,10]`. Iterating the combined disclosure gives `[0,1,3,4,5,6,7,11,12,13]`
+  on the same inputs. The implementation follows the April procedure and the September
+  vector. The W3C editor [recorded the mismatch](https://github.com/w3c/vc-data-integrity/issues/370#issuecomment-5764705284).
+  The [30 September WD](https://www.w3.org/TR/2026/WD-vc-data-integrity-1.1-20260930/#CreateDisclosureData)
+  corrects the iteration group, and the [4 December WD](https://www.w3.org/TR/2026/WD-vc-data-integrity-1.1-20261204/#CreateDisclosureData)
+  also clarifies the index description.
+- **Baseline wire data.** The matched steps use shuffled HMAC labels, divide mandatory
+  and non-mandatory statements, and concatenate `proofHash || mandatoryHash`.
+  The common transform explicitly requires a digest-sized HMAC key, 32 bytes for SHA-256.
+  September §§3.2.1–3.2.4 retain the three-byte headers and the five CBOR components
+  for baseline base and derived proofs. The fixture bytes cover the wire behavior of the
+  baseline examples. FR-12 lists implementation constraints.
 
 ## Retrieval dates
 
