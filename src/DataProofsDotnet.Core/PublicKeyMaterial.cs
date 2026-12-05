@@ -38,8 +38,9 @@ public sealed class PublicKeyMaterial
     /// Creates key material from raw public key bytes in the canonical encoding for
     /// <paramref name="keyType"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The bytes are not a valid public key for the key type.</exception>
-    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
+    /// <exception cref="ArgumentException">
+    /// The bytes are not a valid public key for the key type, or the native BLS validator could not load.
+    /// </exception>
     public static PublicKeyMaterial FromRaw(KeyType keyType, ReadOnlySpan<byte> keyBytes)
         => FromCanonicalKey(keyType, keyBytes, nameof(keyBytes));
 
@@ -48,8 +49,9 @@ public sealed class PublicKeyMaterial
     /// (base58-btc multibase of a multicodec-prefixed raw key), decoded via NetCid
     /// and checked by NetCrypto.
     /// </summary>
-    /// <exception cref="ArgumentException">The value is not a valid Multikey.</exception>
-    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
+    /// <exception cref="ArgumentException">
+    /// The value is not a valid Multikey, or the native BLS validator could not load.
+    /// </exception>
     public static PublicKeyMaterial FromMultikey(string publicKeyMultibase)
     {
         ArgumentException.ThrowIfNullOrEmpty(publicKeyMultibase);
@@ -115,6 +117,13 @@ public sealed class PublicKeyMaterial
         catch (ArgumentException ex)
         {
             throw new ArgumentException($"The bytes are not a valid {keyType} public key.", parameterName, ex);
+        }
+        catch (Exception ex) when (
+            keyType is KeyType.Bls12381G1 or KeyType.Bls12381G2 &&
+            (ex is TypeInitializationException ? ex.GetBaseException() : ex)
+                is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            throw new ArgumentException("The native BLS public-key validator could not load.", parameterName, ex);
         }
     }
 }

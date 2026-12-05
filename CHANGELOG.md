@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ArgumentException` with the factory's parameter name. Earlier versions could export some of those
   invalid keys as Multikeys. The importer now refuses those Multikeys, so regenerate or replace the
   key. Valid keys retain their canonical encoding. BLS import requires NetCrypto’s native point validator.
+  If that validator cannot load, both factories throw `ArgumentException` with the factory's
+  parameter name and preserve the load failure as the underlying cause.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Security

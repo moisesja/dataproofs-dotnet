@@ -68,3 +68,30 @@ for an off-curve EC JWK and an `ArgumentException` for invalid compressed BLS by
 - Independent static pass: no implementation finding. Clarified previously exportable
   invalid Multikeys, length-only Ed25519/X25519 intake, and backend initialization failures.
   A second pass confirmed those dispositions and the documented import contracts.
+
+### Compatibility follow-up from PR #78 review 6199714591
+
+Finding P2-4 in the upstream dependency PR identified a native BLS initialization
+failure at JWK import. The new raw and Multikey import paths in PR #80 reached the
+same validator. A copied macOS arm64 runtime on PR #80 head `1ee0e053` imported
+an existing W3C G2 fixture through both factories when blst was present. Omission of
+the copied blst library alone made both factories emit a `TypeInitializationException`
+with a `DllNotFoundException` root. The committed isolated Multikey test reproduced
+the leaked exception on the reviewed branch.
+
+The shared raw and Multikey import maps BLS native load/linkage faults to
+`ArgumentException` using the current factory parameter. An unloaded library, missing
+entry point, or invalid native image qualifies, including when wrapped by type
+initialization. The original exception and its underlying cause remain available.
+The repair leaves the JWK-specific mapping in PR #78.
+
+The same clean-room probe on the repair retained successful 96-byte imports with blst
+and reported `ArgumentException` with `keyBytes` or `publicKeyMultibase` and
+`DllNotFoundException` as the root without it. The focused suite passed 26 tests
+and the full Release suite passed 4,842, with zero skips or build warnings. Dependency
+hygiene, API surface, sample coverage, all 16 samples, and the JavaScript
+interoperability check passed. The independent static pass confirmed the fault filter
+and parameter mapping. The linked-library failure paths beyond a missing library
+were verified by source inspection.
+Native AOT also passed all four macOS arm64 legs, deterministic parity, cross-verification,
+and the IL allowlist scan. CI and external review remain the remote merge gates.
