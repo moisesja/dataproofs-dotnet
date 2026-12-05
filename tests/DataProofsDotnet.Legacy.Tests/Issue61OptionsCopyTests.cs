@@ -27,41 +27,60 @@ public abstract class Issue61LegacyOptionsCopyTestsBase : Issue61OptionsCopyTest
     };
 }
 
-public sealed class Issue61Ed25519Signature2020JcsOptionsCopyTests : Issue61LegacyOptionsCopyTestsBase
+public abstract class Issue61LegacyJcsOptionsCopyTestsBase : Issue61LegacyOptionsCopyTestsBase
+{
+    [Fact]
+    public Task ThroughThePipeline_LegacyJcsRefusesProofChains() => AssertPipelineRefusesChainAsync();
+}
+
+public abstract class Issue61LegacyRdfcOptionsCopyTestsBase : Issue61LegacyOptionsCopyTestsBase
+{
+    protected abstract ICryptosuite CreateSuite(Action during);
+
+    [Theory]
+    [MemberData(nameof(PreviousProofForms))]
+    public Task ThroughThePipeline_ACallerThatTriesToRewriteItsPreviousProof_GetsTheProofItAskedFor(string form)
+        => AssertPreviousProofSnapshotAsync(form);
+
+    [Theory]
+    [MemberData(nameof(RewritingProofCases))]
+    public Task VerifyProof_IsAboutTheDocumentAsGiven_WhateverTheCallersCanonicalizerDoes(bool documentHasContext, bool tampered)
+        => AssertVerifyProofSnapshotsDocumentAsync(CreateSuite, documentHasContext, tampered);
+}
+
+public sealed class Issue61Ed25519Signature2020JcsOptionsCopyTests : Issue61LegacyJcsOptionsCopyTestsBase
 {
     protected override ICryptosuite Suite { get; } = new Ed25519Signature2020Cryptosuite(LegacyCanonicalization.Jcs);
 
     protected override ISigner Signer { get; } = Fx.Signer(Fx.SeedKey(0x21));
 
-    // The JCS variant has no representation for a proof chain (LegacyCryptosuiteBase).
-    protected override bool SecuresAProofChain => false;
+    [Fact]
+    public void OwnedCopy_SnapshotsOptionsWithoutContextOrExtensions()
+        => AssertOptionsWithoutJsonAreCopied(Internal.JsonInputCheck.OwnedCopy);
 }
 
-public sealed class Issue61Ed25519Signature2020RdfcOptionsCopyTests : Issue61LegacyOptionsCopyTestsBase
+public sealed class Issue61Ed25519Signature2020RdfcOptionsCopyTests : Issue61LegacyRdfcOptionsCopyTestsBase
 {
     protected override ICryptosuite Suite { get; } = new Ed25519Signature2020Cryptosuite(LegacyCanonicalization.Rdfc);
 
-    protected override ICryptosuite? SuiteWhoseCanonicalizerRuns(Action during)
+    protected override ICryptosuite CreateSuite(Action during)
         => new Ed25519Signature2020Cryptosuite(LegacyCanonicalization.Rdfc, new DuringCanonicalizer(during));
 
     protected override ISigner Signer { get; } = Fx.Signer(Fx.SeedKey(0x21));
 }
 
-public sealed class Issue61EcdsaSecp256r1Signature2019JcsOptionsCopyTests : Issue61LegacyOptionsCopyTestsBase
+public sealed class Issue61EcdsaSecp256r1Signature2019JcsOptionsCopyTests : Issue61LegacyJcsOptionsCopyTestsBase
 {
     protected override ICryptosuite Suite { get; } = new EcdsaSecp256r1Signature2019Cryptosuite(LegacyCanonicalization.Jcs);
 
     protected override ISigner Signer { get; } = Fx.Signer(Fx.SeedKey(0x21, KeyType.P256));
-
-    // The JCS variant has no representation for a proof chain (LegacyCryptosuiteBase).
-    protected override bool SecuresAProofChain => false;
 }
 
-public sealed class Issue61EcdsaSecp256r1Signature2019RdfcOptionsCopyTests : Issue61LegacyOptionsCopyTestsBase
+public sealed class Issue61EcdsaSecp256r1Signature2019RdfcOptionsCopyTests : Issue61LegacyRdfcOptionsCopyTestsBase
 {
     protected override ICryptosuite Suite { get; } = new EcdsaSecp256r1Signature2019Cryptosuite(LegacyCanonicalization.Rdfc);
 
-    protected override ICryptosuite? SuiteWhoseCanonicalizerRuns(Action during)
+    protected override ICryptosuite CreateSuite(Action during)
         => new EcdsaSecp256r1Signature2019Cryptosuite(LegacyCanonicalization.Rdfc, new DuringCanonicalizer(during));
 
     protected override ISigner Signer { get; } = Fx.Signer(Fx.SeedKey(0x21, KeyType.P256));
