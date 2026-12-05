@@ -42,7 +42,7 @@ through the same provider. The predecessor's `PrepareBaseProof` and
 - [x] Lift the legacy requirements and document the boundary.
 - [x] Run the pinned JavaScript reference check, BBS key-store filter, full suite and applicable gates.
 - [x] Complete static defensive review and audit the public claims.
-- [ ] Open stacked PR and hand off external review.
+- [x] Open stacked PR and hand off external review.
 
 ## Review
 
@@ -70,3 +70,23 @@ Independent static review confirmed shared guard placement and both reference
 cases. It found a duplicate test owner for an imported key and an imprecise
 sample precondition. Both were corrected. The independent final pass on the
 updated tests had no findings.
+
+
+### Main integration — 2026-12-05
+
+[PR #82](https://github.com/moisesja/dataproofs-dotnet/pull/82) now targets main.
+Merged the owner's PR #81 merge at `799a66871eb21a27b3a73d17c698f05d511fa0bf`.
+The only conflict was in FR-12. The resolution keeps the merged September
+specification, timestamp boundaries, and stored mandatory-pointer diagnostic
+and replaces the prior disclosure limitations with the behavior in #70.
+The diff from that main commit covers the original 13 issue paths.
+Independent defensive static review found no integration defect.
+
+The integrated Release build passed with zero warnings and zero errors.
+All 4,940 tests passed with zero skips. Counts by project were Core 791,
+Rdfc 1,327, Legacy 603, Jose 2,071, Cose 129, DependencyInjection 11,
+and ApiSurface 8. The targeted key-store gates passed 4 Core and 129 Rdfc
+tests. Dependency and API checks, sample coverage, and all 16 sample runs
+passed. The JavaScript verifier accepted all four disclosures and rejected
+each modified issuer value. All four macOS arm64 AOT and JIT parity modes,
+both BLS host-resolver checks, and the IL scan passed.

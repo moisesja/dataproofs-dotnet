@@ -40,7 +40,10 @@ internal static class Bbs2023ProofValue
         IReadOnlyDictionary<string, string> LabelMap,
         IReadOnlyList<int> MandatoryIndexes,
         IReadOnlyList<int> SelectiveIndexes,
-        byte[] PresentationHeader);
+        byte[] PresentationHeader)
+    {
+        internal int UndisclosedMessageCount => (BbsProof.Length - BbsProofBaseLength) / BbsProofScalarLength;
+    }
 
     /// <summary>Serializes a base proof to its <c>u2V0C…</c> multibase <c>proofValue</c> (§3.2.1).</summary>
     public static string SerializeBaseProof(
@@ -78,9 +81,8 @@ internal static class Bbs2023ProofValue
 
     public const int HmacKeyLength = 32;
 
-    // NetCid's default decode limit is 4,096 characters, which a derived proof passes at about 87
-    // undisclosed statements. BBS verification grows with the proof, so a limit stays: this one
-    // holds about 22,000.
+    // This is the wire-size limit for base and derived proofs. The default NetCrypto BBS provider
+    // separately limits the combined count of revealed and undisclosed messages during verification.
     public const int MaxProofValueLength = 1024 * 1024;
 
     // A BBS proof for BLS12-381-SHA-256 is three G1 points and four scalars (272 bytes) plus one

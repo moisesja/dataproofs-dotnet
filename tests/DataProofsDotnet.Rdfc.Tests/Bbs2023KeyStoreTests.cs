@@ -184,18 +184,39 @@ public sealed class Bbs2023KeyStoreTests
         store.Tokens.Should().HaveCount(2).And.OnlyContain(token => token == cts.Token);
     }
 
-    [BbsFact]
-    public async Task InvalidCreated_IsRefusedBeforeTheStoreIsCalled()
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public async Task InvalidTimestamp_IsRefusedBeforeTheStoreIsCalled(string property)
     {
         var (_, hmacKey) = KeyMaterial();
         var (recordingStore, info) = await StoreWithVectorKeyAsync();
         using var store = recordingStore;
-        var options = BaseOptions() with { Created = "yesterday" };
+        var options = property == "created"
+            ? BaseOptions() with { Created = "yesterday" }
+            : BaseOptions() with { Expires = "tomorrow" };
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
             WindDoc(), options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
 
-        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*created*dateTimeStamp*");
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage($"*{property}*dateTimeStamp*");
+        store.Calls.Should().BeEmpty();
+    }
+
+    [BbsTheory]
+    [InlineData("01")]
+    [InlineData("1\0")]
+    public async Task NonCanonicalMandatoryArrayIndex_IsRefusedBeforeTheStoreIsCalled(string index)
+    {
+        var (_, hmacKey) = KeyMaterial();
+        var (recordingStore, info) = await StoreWithVectorKeyAsync();
+        using var store = recordingStore;
+        string[] mandatory = ["/issuer", $"/credentialSubject/sails/{index}"];
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*pointer does not match*");
         store.Calls.Should().BeEmpty();
     }
 

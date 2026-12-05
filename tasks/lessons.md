@@ -5,6 +5,35 @@ Rules that recur in this log are promoted to project skills in `.claude/skills/`
 `dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
 the skill in the same change.
 
+## 2026-12-05 — Apply the prerelease BBS input policy to #81
+
+The owner said there were no legacy credentials and requested strict timestamp checks and
+RFC 6901 array indexes for this BBS prerelease work, including derivation from previously
+issued bases. Record the difference between library compatibility and deployed credentials.
+Use an actual earlier issuer fixture to show the holder-side accept-set change and name the
+issuer's reissue path. Revisit any backward-compatibility policy when the project goes to
+production. Keep this decision scoped to these BBS boundaries.
+
+## 2026-12-04 — Verify claims from the actual stacked PR head
+
+PR #80 described alignment with a prerequisite repair that was absent from its branch and
+overstated the invalid-key exception contract across factories. Before publishing or updating
+a stacked PR, compare its current head to the prerequisite’s required commit and verify
+each named public boundary on that head. Bring prerequisite fixes into the stack before
+claiming their behavior. Keep distinct controls for invalid input and host failures.
+Follow that distinction through the consumer pipeline when it reduces exception
+details to a type name. Test each key type and encoding named by a validation change.
+When classification depends on runtime exception metadata, verify that metadata in
+the native binary. A sample coverage count can reflect text rather than execution.
+
+## 2026-12-04 — Make security dependency upgrades fail on downgrade
+
+PR #78's existing BBS tests passed with both dependency versions. For an upgrade that carries a
+security fix, add a test for the changed contract or the minimum loaded dependency version. Run it
+against the old and new versions and record both verdicts separately from compatibility results.
+Check public import contracts when an upgrade introduces a native requirement. Test both a valid
+key on the normal host and the same key with the native library unavailable in an isolated loader.
+
 ## 2026-11-20 — Finish and publish a bounded PR review promptly
 
 The user twice requested faster completion, then explicitly demanded publication. Once concrete findings are independently reproduced, prioritize posting them over broadening exploratory probes. If the connector lacks write access, promptly use the authenticated CLI; sandboxed keychain failures can appear as invalid credentials, so verify outside the sandbox before declaring authentication blocked.

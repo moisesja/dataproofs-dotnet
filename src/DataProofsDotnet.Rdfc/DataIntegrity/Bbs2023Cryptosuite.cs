@@ -92,6 +92,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private const string PartOfAValue = "A JSON pointer selects part of a value, not a whole statement of the document.";
     private const string PointerMismatch = "A JSON pointer does not match the document.";
+    private const string StoredMandatoryPointerMismatch =
+        "A mandatory pointer in the base proof does not resolve to a selectable value.";
 
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
 
@@ -113,11 +115,21 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
     }
 
-    /// <summary>Creates a suite with a custom limit on the BBS messages covered by a derived proof.</summary>
-    /// <param name="maxProofMessageCount">The maximum number of revealed and undisclosed BBS messages combined.</param>
+    /// <summary>Creates a suite with a custom message limit for native verification of derived BBS proofs.</summary>
+    /// <param name="maxProofMessageCount">
+    /// The maximum count of non-mandatory N-Quads in the issued credential, including the BBS messages
+    /// revealed in the derived proof and those that remain undisclosed.
+    /// </param>
     /// <param name="canonicalizer">The RDF canonicalizer, or <see langword="null"/> to use the offline default.</param>
     /// <returns>A suite configured with the requested limit.</returns>
-    /// <remarks>The suite rejects an over-limit derived proof as a verification failure.</remarks>
+    /// <remarks>
+    /// The limit applies separately to native verification of each derived proof. Zero permits only
+    /// proofs covering zero BBS messages. <see cref="int.MaxValue"/> disables the message-count budget.
+    /// The 1 MiB <c>proofValue</c> character limit and any separate document-processing or application
+    /// admission limits still apply. With an available BBS provider, an over-limit result reports the
+    /// total message count and the configured limit before calling the verifier. If the provider is
+    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
     public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
         int maxProofMessageCount, IRdfCanonicalizer? canonicalizer = null)
@@ -129,13 +141,17 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         });
     }
 
-    // Lets tests substitute the BBS provider, an unavailable one for instance (PR #60 review). It is
-    // internal, so reflection-based activation still has a single public candidate (PR #39).
-    internal Bbs2023Cryptosuite(IRdfCanonicalizer? canonicalizer, IBbsCryptoProvider bbs)
+    // Tests can substitute a BBS provider and supply a limit for it. The default provider owns
+    // its limit. Reflection-based activation still has a single public candidate (PR #39).
+    internal Bbs2023Cryptosuite(
+        IRdfCanonicalizer? canonicalizer, IBbsCryptoProvider bbs, int? proofMessageLimit = null)
     {
         _canonicalizer = canonicalizer ?? new RdfcDocumentCanonicalizer();
         _bbs = bbs;
+        ProofMessageLimit = (bbs as DefaultBbsCryptoProvider)?.MaxProofMessageCount ?? proofMessageLimit;
     }
+
+    internal int? ProofMessageLimit { get; }
 
     /// <inheritdoc />
     public string Name => CryptosuiteName;
@@ -143,7 +159,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Whether the BBS native library is usable on this host. When <c>false</c>, the
     /// lifecycle methods throw <see cref="BbsUnavailableException"/>; registration and
-    /// construction still succeed (AC-6).
+    /// construction still succeed (AC-6). Importing BLS public keys through
+    /// <see cref="PublicKeyMaterial"/> and generating BLS keys through the default
+    /// key generator use a separate native BLS binding.
     /// </summary>
     public bool IsAvailable => _bbs.IsAvailable;
 
@@ -527,6 +545,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         securedBaseDocument = JsonInputCheck.RequireValid(securedBaseDocument, "The secured base document");
 
         var (baseProof, unsecured) = SplitProof(securedBaseDocument);
+        if (baseProof.Created is not null && !XmlDateTimeStamp.TryParse(baseProof.Created, out _))
+        {
+            throw new ProofGenerationException("The base proof 'created' is not a valid dateTimeStamp.");
+        }
+
+        if (baseProof.Expires is not null && !XmlDateTimeStamp.TryParse(baseProof.Expires, out _))
+        {
+            throw new ProofGenerationException("The base proof 'expires' is not a valid dateTimeStamp.");
+        }
+
         Bbs2023ProofValue.BaseProofComponents components;
         try
         {
@@ -613,6 +641,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     $"The proof type/cryptosuite is not supported by the {Name} cryptosuite.", proof);
             }
 
+            if (proof.Created is not null && !XmlDateTimeStamp.TryParse(proof.Created, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
+            }
+
+            if (proof.Expires is not null && !XmlDateTimeStamp.TryParse(proof.Expires, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'expires' is not a valid dateTimeStamp.", proof);
+            }
+
             if (publicKey.KeyType != KeyType.Bls12381G2)
             {
                 return ProofVerificationResult.Failure(
@@ -668,12 +708,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             }
 
             var bbsHeader = Concat(Hash.Sha256(canonicalProofConfig), HashMandatory(disclosed.Mandatory));
+            var keyBytes = publicKey.KeyBytes.Span;
+            var messageCount = (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount;
+            if (CheckProofMessageLimit(messageCount, proof) is { } overLimit)
+            {
+                return overLimit;
+            }
 
             // The revealed non-mandatory N-Quads are the disclosed BBS messages, at the selective
             // indexes of the issuer's non-mandatory message list.
             var revealedMessages = disclosed.NonMandatory.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
             var verified = _bbs.VerifyProof(
-                publicKey.KeyBytes.Span,
+                keyBytes,
                 components.BbsProof,
                 revealedMessages,
                 components.SelectiveIndexes,
@@ -703,6 +749,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 ProofProblemCodes.ProofVerificationError,
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
+    }
+
+    internal ProofVerificationResult? CheckProofMessageLimit(long messageCount, DataIntegrityProof proof)
+    {
+        // An unavailable provider still reports its own capability error.
+        return ProofMessageLimit is int limit && messageCount > limit && _bbs.IsAvailable
+            ? ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, FormattableString.Invariant(
+                $"The BBS derived proof has a message count of {messageCount}, exceeding the verification limit of {limit}."), proof)
+            : null;
     }
 
     // ---- spec sub-algorithms (canonicalizeAndGroup family + DI-ECDSA primitives) ----
@@ -758,13 +813,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The group of TransformResult.NQuads a pointer set addresses: the skolemized selection's
     // N-Quads, relabeled through the shared label map, are an exact string-subset of the whole.
-    private GroupResult Group(TransformResult transformed, IReadOnlyList<string> pointers)
+    private GroupResult Group(
+        TransformResult transformed, IReadOnlyList<string> pointers, string pointerMismatch = PointerMismatch)
     {
         // Against the document as given: a pointer to an @id that only skolemization added would select
         // here and then fail in the reveal, after a base proof that could never be derived from.
         if (!pointers.All(pointer => JsonPointer.Resolves(transformed.Document, pointer)))
         {
-            throw new ProofGenerationException(PointerMismatch);
+            throw new ProofGenerationException(pointerMismatch);
         }
 
         if (pointers.Any(pointer => JsonPointer.SelectsPartOfAValue(transformed.Document, pointer)))
@@ -827,7 +883,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         var transformed = Transform(document, baseComponents.HmacKey);
         var combinedPointers = baseComponents.MandatoryPointers.Concat(selectivePointers).ToList();
-        var mandatory = Group(transformed, baseComponents.MandatoryPointers);
+        var mandatory = Group(transformed, baseComponents.MandatoryPointers, StoredMandatoryPointerMismatch);
         var selective = Group(transformed, selectivePointers);
         var combined = Group(transformed, combinedPointers);
 
@@ -1243,6 +1299,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (proofOptions.Created is not null && !XmlDateTimeStamp.TryParse(proofOptions.Created, out _))
         {
             throw new ProofGenerationException("Proof options 'created' is not a valid dateTimeStamp.");
+        }
+
+        if (proofOptions.Expires is not null && !XmlDateTimeStamp.TryParse(proofOptions.Expires, out _))
+        {
+            throw new ProofGenerationException("Proof options 'expires' is not a valid dateTimeStamp.");
         }
     }
 

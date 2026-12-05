@@ -6,7 +6,7 @@ The owner asked to run the issue-fix workflow for milestone 2.2.0 and approved t
 
 0. Target milestone 2.2.0. The dependency upgrade is the first PR from `origin/main` at `c4e1ff6fbef1c72f1cb3bab505cc7bcb80584c24`, on `fix/issue-77-netcrypto-1.9.1`.
 1. Upgrade the shared `Directory.Packages.props` pin. The published 1.9.1 package is cached from NuGet, and the upstream tag is `4718506`. Its package manifest has the same transitive dependency pins as 1.7.1.
-2. Use the existing suite, lifecycle, key-store, and interop assertions. The committed W3C base vector encodes a 96-byte compressed G2 public key and an 80-byte BBS signature whose G1 point is compressed. The derived vector carries three compressed G1 points. The existing derived-vector test verifies the original and rejects a modified mandatory value. A new duplicate proof test would cover the same behavior.
+2. Use the existing suite, lifecycle, key-store, and interop assertions. The committed W3C base vector encodes a 96-byte compressed G2 public key and an 80-byte BBS signature whose G1 point is compressed. The derived vector carries three compressed G1 points. The existing derived-vector test verifies the original and rejects a modified mandatory value. That test establishes compatibility. A separate runtime version assertion guards the security dependency floor.
 3. Treat follow-on configuration, raw key import validation, and empty-disclosure support as their own milestone issues (#75, #76, and #70).
 
 ## Checklist
@@ -16,7 +16,8 @@ The owner asked to run the issue-fix workflow for milestone 2.2.0 and approved t
 - [x] Confirm restore resolves 1.9.1 and the release build and full test suite pass.
 - [x] Run the pinned JavaScript interoperability check and package and AOT verification.
 - [x] Complete an independent static defensive review and audit public claims.
-- [ ] Open a PR, check CI, and wait for the external reviewer.
+- [x] Open PR #78 and verify initial CI and external review on `e07e6fb`.
+- [ ] Verify the review repair and obtain external approval on the updated head.
 
 ## Review
 
@@ -27,3 +28,76 @@ The owner asked to run the issue-fix workflow for milestone 2.2.0 and approved t
 - Dependency hygiene, API-surface scan, and sample coverage passed. All 16 samples ran successfully.
 - The four-leg macOS arm64 AOT gate matched 29 deterministic values. All cross-verifications and the IL warning scan passed. Native linking reported two local debug module cache warnings.
 - The independent static review caught stale FR-12 language about the BBS message budget and the reason for the empty-shape guards. It also identified the historical dependency note and stricter BLS JWK import behavior. The documentation now reflects those facts. A second pass found no merge blockers. The provider and JWK claims are supported by the tagged implementation and the package's API documentation.
+
+### PR #78 round 1
+
+Review 6199656622 on `e07e6fb2dfcf11e1e67b2732a7342a297bc76ea1` requested changes after all 12 GitHub checks passed.
+
+| Finding | Disposition |
+|---|---|
+| P2-1, missing downgrade regression | Add a test of the NetCrypto assembly actually loaded. Reverting the pin to 1.7.1 gives the intended test failure. Issue #76's stacked tests already cover rejection of invalid BLS JWKs. |
+| P2-2, default verification limit and issuer output | Document the effect on credentials issued on either side of the upgrade. Issue #75 (PR #79) provides verifier configuration and is scheduled for 2.2.0. Preserve issuer behavior in this dependency change. |
+| P2-3, upgrade-window guidance | Identify the affected NetCrypto range, describe the verification impact, and document the direct override. The milestone orchestrator tested published Rdfc 2.0.0 and 2.1.0 with NetCrypto 1.9.1 using their BBS samples and cached official packages. Restore used an offline, audit-disabled configuration for those compatibility checks. Note the provider's ascending-index requirement and the order this library produces. |
+| P3-1, service work budget | Describe what the native proof-message limit bounds and what the service must budget separately. |
+| P3-2, empty-shape guards | Mark the refusals as this library's checks during the dependency upgrade. PR #82 implements issue #70 separately. |
+| P3-3, JWK import scope | Name `FromJsonWebKey` and link the raw and Multikey work in #76. Preserve the existing exception contract. |
+| P3-4, commit history | Add this review response as a separate explanatory commit. |
+
+The version floor test reported the expected failure with loaded assembly version 1.7.1.0. It
+passed after restoring 1.9.1. The Release build completed with zero warnings and errors, and 4,827
+tests passed with zero failures or skips. The second static review checked the test and release
+guidance, and the changelog now distinguishes the fixed limit on the incumbent packages from
+the planned verifier configuration in 2.2.0.
+
+### PR #78 follow-up review on the original head
+
+Review 6199714591 also names `e07e6fb`. We checked its open claims against the round-one repair at
+`369cd20`.
+
+| Finding | Disposition |
+|---|---|
+| P2-4, BLS JWK native availability | Catch native linkage failures at the BLS OKP import boundary. Report an `ArgumentException` for `publicKeyJwk` and retain the cause. The filter covers direct and type-initializer-wrapped linkage failures and leaves other JWK errors alone. The JOSE conversion accepts 32-byte OKP keys, so valid 48- and 96-byte BLS keys cannot reach native validation through that path. Issue #76 tracks the equivalent raw and Multikey boundaries. |
+| P3-5, disclosed-index ordering | Keep the strict ascending-index requirement in the changelog. The v2.0.0 and v2.1.0 derivation source emits that order, and ordinary BBS conformance and interoperability tests cover normal output. |
+| P3-6, proof message budget | FR-12 scopes the cap to native derived-proof verification and describes request and concurrency budgets. The limit comment now distinguishes wire size from a message count. |
+| P3-7, empty shapes | FR-12 attributes the retained guards specifically to issuance of all-mandatory documents and derivation of mandatory-only disclosures. |
+| P3-8, BLS scope | Describe BLS JWK public-key validation separately from BBS proof verification. The changelog scopes the BLS change to public-key import. |
+| P2-2 follow-up, issuer budget | Document the reference key-store's pre-existing signing limit and the difference from the raw-key overload. Issue #75 remains the verifier configuration for 2.2.0. |
+
+The Core regression test uses a separate collectible assembly context so it can simulate a
+missing native library without affecting other tests. It failed with the previous
+`TypeInitializationException` on the pre-repair source and passed with the repair. An independent
+published consumer using the same valid W3C public key confirmed the result on macOS arm64 using a
+temporary native-library copy. P-256 import succeeded with and without the copy present, BLS import
+succeeded with it present, and the reported failure preserved `DllNotFoundException` as its root cause.
+
+The independent static review identified that a linkage error may occur after type initialization
+and corroborated the JOSE boundary. The filter now includes direct linkage errors as well as the
+wrapped missing-library failure exercised by the regression test.
+
+The Release build completed with zero warnings and errors. The repaired head passed 4,828 tests
+with zero failures or skips. The 297-test BBS run uses `FullyQualifiedName~Bbs2023` against the Rdfc
+test project. JavaScript interoperability, dependency hygiene, public API and sample coverage, and
+all 16 samples passed. The four-leg macOS arm64 AOT gate matched 29 deterministic values, passed all
+four cross-verifications, and reported only known IL warnings. Native linking reported two local
+debug module cache warnings. The static reviewer rechecked the revised filter and isolated test.
+
+### PR #78 re-review of 62b5006
+
+Review 6199837871 found no blocking finding in its pass and requested a separate review before
+merge. Its release conditions remain PR #79 (verifier configuration and a distinct over-limit
+diagnostic) and PR #82 (empty disclosure support and corresponding error messages).
+
+| Finding | Disposition |
+|---|---|
+| P3-9, future feature in the security entry | The security entry describes the dependency upgrade and verified immediate workaround. PR #79 owns the settings announcement. |
+| P3-10, behavior test coverage | The assembly-version assertion checks dependency rollback. PR #79 exercises small configured message-count boundaries with a genuine W3C derived proof and is receiving a distinct over-limit message. PR #80 contains invalid-key and valid-fixture public-key factory regressions. The vector and interoperability checks exercise ordinary disclosures. |
+| P3-11, unsupported platform and exception coverage | The dependency's pinned native resolver throws `PlatformNotSupportedException` outside its Windows, Linux, and macOS branches. Handle it at the same BLS OKP import boundary, preserving the original cause. Parameterize the isolated-load regression for missing DLL, entry point, invalid image, and unsupported platform. [Nethermind.Crypto.Bls 1.0.5 resolver](https://github.com/nethermindeth/bls-bindings/blob/a53533fc0112f16a453f744c39cb12cecf953784/src/Nethermind.Crypto.Bls/Bls.cs#L26-L47) |
+| P3-12, affected release range | Each of the 13 published Rdfc release tags through 2.1.0 declares a NetCrypto pin below 1.8.0. The changelog names that complete default-restore range and identifies 2.0.0 and 2.1.0 as the tested override cases. |
+
+With the previous import filter, three availability cases passed and the unsupported-platform
+case failed with the escaping `TypeInitializationException`. All four passed with the updated
+filter. All 17 focused availability and key-import tests passed. The full Release build completed
+with zero warnings and errors, and the full suite passed 4,831 tests with zero failures or skips.
+Independent static review confirmed the backend behavior, the isolated tests, and the release range.
+Pinned JavaScript interoperability, the four-leg macOS arm64 AOT check, dependency hygiene, the
+public API check, sample coverage, and all 16 sample apps also passed.
