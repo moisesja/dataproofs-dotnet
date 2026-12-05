@@ -203,7 +203,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// (<c>""</c>) selects the whole document.</param>
     /// <param name="cancellationToken">Cancels the signing operation.</param>
     /// <returns>The completed base proof including its <c>u2V0C…</c> <c>proofValue</c>.</returns>
-    /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid for this suite.</exception>
+    /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid
+    /// for this suite, or a mandatory pointer selects only part of a value.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "Owner's choice (issue #44): the two overloads' required parameters differ in number and type, so no call binds to both.")]
@@ -318,11 +319,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="alias"/> is empty or
     /// <paramref name="instanceId"/> is the default value; or the store refuses the alias, the instance
-    /// id or the size of the request (including an empty message list or exceeding its message-count
-    /// or <see cref="KeyStoreCapability.MaxInputBytes"/> bounds).</exception>
+    /// id or a request exceeding its message-count or <see cref="KeyStoreCapability.MaxInputBytes"/>
+    /// bounds.</exception>
     /// <exception cref="ProofGenerationException">The options, document or pointers are invalid for
-    /// this suite; the stored key is not a BLS12-381-G2 key; or the store's signature does not verify
-    /// under the key's public key.</exception>
+    /// this suite, or a mandatory pointer selects only part of a value. Also thrown when the stored
+    /// key is not a BLS12-381-G2 key or the store's signature does not verify under its public key.</exception>
     /// <exception cref="KeyNotFoundException"><paramref name="alias"/> holds no key in the store, or a
     /// key instance other than <paramref name="instanceId"/>.</exception>
     /// <exception cref="KeyStoreException">The store does not offer BBS signing for the key

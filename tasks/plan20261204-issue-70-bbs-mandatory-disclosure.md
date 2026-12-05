@@ -134,3 +134,42 @@ JavaScript interoperability check, all four macOS arm64 AOT/JIT parity
 modes, both BLS host-resolver checks, and the IL scan. Native linking
 reported local debug module-cache warnings. The package-install gate
 runs in hosted CI.
+
+### PR #82 review round 2 — 2026-12-05
+
+Reviews 6205599029 and 6205691611 both assessed
+`01eeb636bf39d4cf29d5a82f7104bbf9f7b400fa`. The final review held its
+ready verdict and raised N1 through N6. [Re-review](https://github.com/moisesja/dataproofs-dotnet/pull/82#pullrequestreview-6205599029),
+[follow-up](https://github.com/moisesja/dataproofs-dotnet/pull/82#pullrequestreview-6205691611).
+
+- N1 and N3. A dated note closes the historical limitation for the
+  forthcoming 2.2.0 release. The upgrade entry names the verified published
+  versions, 2.0.0 and 2.1.0. The local 2.0.0 probe used the actual released
+  package and both NetCrypto 1.7.1 and 1.9.1. Both holder flows were refused
+  and both new disclosure shapes verified through the suite and pipeline.
+  The isolated 2.0.0 restore reported the released CBOR dependency's audit
+  warning.
+- N2. Removing a statement while retaining the original mandatory indexes
+  now asserts the exact index-range diagnostic. Changing the issuer on a
+  well-shaped reveal still asserts the BBS verification diagnostic. No proof
+  encoding is changed by these assertions.
+- N4 and N6. The XML treats an empty message list as a supported BBS signing
+  request under NetCrypto 1.9.1. Both issuance overloads explicitly document
+  the exception for a mandatory pointer selecting part of a value and keep
+  the whole-document pointer example.
+- N5. A delegating holder provider records the base signature check for both
+  shapes and confirms that a legitimately issued base paired with a changed
+  issuer is rejected before any BBS call. Unmodified signed presentations
+  verify with matching purpose, domain, challenge, and time. Mismatches are
+  rejected through their specific pipeline diagnostics. A test-only
+  canonicalizer that loses the domain statement also triggers the proof
+  configuration binding diagnostic directly and through the pipeline.
+
+The focused suite passed 10 tests with zero skips. The changes under
+`src/` are XML comments only.
+Independent defensive review confirmed the diagnostic and coverage claims.
+The final Release build passed with zero warnings and errors. All 4,946
+tests passed with zero skips, including 1,333 Rdfc tests. The targeted
+key-store filters passed 4 Core and 131 Rdfc tests. Dependency, API, sample
+coverage, all 16 samples, four JavaScript disclosures, four macOS arm64
+AOT/JIT modes, both BLS host-resolver checks, and the IL scan passed.

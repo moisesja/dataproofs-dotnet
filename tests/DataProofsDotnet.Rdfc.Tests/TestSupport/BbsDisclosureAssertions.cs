@@ -25,7 +25,8 @@ internal static class BbsDisclosureAssertions
         Check(Fx.Mutate(reveal, node => node["issuer"] = "https://vc.example/another-issuer"),
             issuerKey, false, "the issuer value changed", verificationFailed);
         Check(Fx.Mutate(reveal, node => node["credentialSubject"]!.AsObject().Remove("sailNumber")),
-            issuerKey, false, "a mandatory statement is missing");
+            issuerKey, false, "the unchanged mandatory indexes exceed the shortened document",
+            "The derived proof's mandatory indexes do not address the reveal document.");
         Check(reveal, unrelatedKey, false, "the presentation was issued under another key", verificationFailed);
 
         void Check(JsonElement document, PublicKeyMaterial key, bool expected, string because,

@@ -562,6 +562,36 @@ public sealed class Bbs2023ConformanceTests
         new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey).Verified.Should().BeTrue();
     }
 
+    [BbsTheory]
+    [InlineData(false, 14)]
+    [InlineData(true, 0)]
+    public async Task DeriveWithoutSelectiveDisclosure_ChecksHeaderAndVerifiesBaseSignature(
+        bool allMandatory, int messageCount)
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var issuer = new Bbs2023Cryptosuite();
+        var document = Vector("windDoc.json");
+        string[] mandatory = allMandatory ? [""] : Pointers("windMandatory.json");
+        var baseProof = await issuer.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, mandatory);
+        var secured = Fx.Mutate(document, node =>
+            node["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var provider = new RecordingHolderProvider();
+        var holder = new Bbs2023Cryptosuite(canonicalizer: null, provider);
+
+        var differentIssuer = Fx.Mutate(secured, node => node["issuer"] = "https://vc.example/another-issuer");
+        var deriveFromMismatchedDocument = () => holder.DeriveProof(differentIssuer, [], new byte[4]);
+        deriveFromMismatchedDocument.Should().Throw<ProofGenerationException>().WithMessage(
+            "The base proof's BBS header does not match the document and proof configuration:*");
+        provider.VerifiedMessageCounts.Should().BeEmpty();
+        provider.DeriveCalls.Should().Be(0);
+
+        var reveal = holder.DeriveProof(secured, [], new byte[4]);
+        var (proof, _) = Split(reveal);
+        Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!).SelectiveIndexes.Should().BeEmpty();
+        provider.VerifiedMessageCounts.Should().Equal(messageCount);
+        provider.DeriveCalls.Should().Be(1);
+    }
+
     [BbsFact]
     public async Task DocumentWithoutRdfStatements_IsRefused()
     {
@@ -589,6 +619,37 @@ public sealed class Bbs2023ConformanceTests
 
         result.Verified.Should().BeFalse();
         result.Problems.Should().ContainSingle().Which.Message.Should().Contain("label map does not cover");
+    }
+
+    private sealed class RecordingHolderProvider : IBbsCryptoProvider
+    {
+        private readonly DefaultBbsCryptoProvider _provider = new();
+
+        public BbsCiphersuite Ciphersuite => _provider.Ciphersuite;
+        public bool IsAvailable => _provider.IsAvailable;
+        public List<int> VerifiedMessageCounts { get; } = [];
+        public int DeriveCalls { get; private set; }
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => _provider.Sign(privateKey, messages, header);
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages,
+            ReadOnlySpan<byte> header = default)
+        {
+            VerifiedMessageCounts.Add(messages.Count);
+            return _provider.Verify(publicKey, signature, messages, header);
+        }
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+        {
+            DeriveCalls++;
+            return _provider.DeriveProof(publicKey, signature, messages, revealedIndices, presentationHeader, header);
+        }
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader, ReadOnlySpan<byte> header = default)
+            => _provider.VerifyProof(publicKey, proof, revealedMessages, revealedIndices, presentationHeader, header);
     }
 
     private sealed class RecordingProofVerifier(bool isAvailable) : IBbsCryptoProvider
