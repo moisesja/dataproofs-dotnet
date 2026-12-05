@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remain literal.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
+- `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` timestamps at issuance
+  and verification. Earlier versions of this library could issue and verify proofs with invalid
+  creation times. Holders of affected documents must ask their issuer for a corrected proof.
+  [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
+
 - `PublicKeyMaterial.FromRaw` and `FromMultikey` now validate decoded keys through NetCrypto.
   Imports reject invalid EC points and malformed, non-subgroup, or identity BLS12-381 points as
   `ArgumentException` with the factory's parameter name. Earlier versions could export some of those

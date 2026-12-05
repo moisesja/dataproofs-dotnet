@@ -91,3 +91,9 @@ and derivation. Keep RFC 6901 strict for stored mandatory pointers. The owner re
 legacy credentials and chose no prerelease compatibility exception for those BBS inputs.
 Treat valid proof options and canonical pointers as positive controls. Validate BBS
 `expires` at issuance and correct the shared timestamp parser's final-newline handling.
+
+
+The same creation-time gap in `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` is in scope for this
+review round. Both 1.0 Recommendations require the date check in §3.2.5 step 3. Use the shared
+suite and timestamp validator, maintain its proof-copy boundary and existing error types, and
+limit the new validation in those suites to `created`. Keep that change independently revertible.

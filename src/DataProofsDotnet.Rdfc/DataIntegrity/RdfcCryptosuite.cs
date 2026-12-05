@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DataProofsDotnet;
 using DataProofsDotnet.DataIntegrity;
+using DataProofsDotnet.Internal;
 using DataProofsDotnet.Rdfc.Internal;
 using NetCid;
 using NetCrypto;
@@ -110,6 +111,11 @@ internal abstract class RdfcCryptosuite : ICryptosuite
             throw new ProofGenerationException("Proof options must declare a verificationMethod.");
         }
 
+        if (proofOptions.Created is not null && !XmlDateTimeStamp.TryParse(proofOptions.Created, out _))
+        {
+            throw new ProofGenerationException("Proof options 'created' is not a valid dateTimeStamp.");
+        }
+
         // Per the RDFC suites' Create Proof algorithm: the proof configuration carries the
         // same @context as the unsecured document so JSON-LD processing of the config uses
         // the document's vocabulary.
@@ -197,6 +203,12 @@ internal abstract class RdfcCryptosuite : ICryptosuite
                 return ProofVerificationResult.Failure(
                     ProofProblemCodes.ProofVerificationError,
                     $"The proof type/cryptosuite is not supported by the {Name} cryptosuite.", proof);
+            }
+
+            if (proof.Created is not null && !XmlDateTimeStamp.TryParse(proof.Created, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
             }
 
             if (!IsSupportedKeyType(publicKey.KeyType))
