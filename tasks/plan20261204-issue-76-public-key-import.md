@@ -249,3 +249,34 @@ The reviewed head passes the new duplicate-resolver smoke command under JIT for 
 three factories. Its osx-arm64 Native AOT run fails at the first factory with
 `TypeInitializationException`. The nameless-wrapper Core control also fails on that
 head, with the other 61 focused Core checks green.
+
+The fixed standalone mode passed all three factory calls in each of separate
+CoreCLR and macOS arm64 Native AOT processes. Both named and nameless initializer
+chains classify the wrapped `InvalidOperationException`. A direct
+`InvalidOperationException` or a wrapped input `ArgumentException` remains outside
+the classifier. Root faults are retained through the original exception chain.
+The ordinary four-leg AOT parity run and its IL warning gate also passed.
+
+| Scratch control | Result |
+| --- | --- |
+| Drop G1 native-fault handling through raw and Multikey | 2 Core tests fail. |
+| Refuse all X25519 imports | The positive three-factory X25519 test fails. |
+| Drop the resolver diagnostic's type name | The non-skippable Core test fails. |
+
+The JWK properties are plain accessors on the pinned dependency, and extraction
+has no pre-read callback. The four captured fields share one owned object for
+extraction and classification. Valid round-trips for all supported key groups
+exercise those fields. A deterministic assertion for replacing that object with
+the caller input would require a production seam or dependency-specific loader
+timing. The snapshot identity is established by static review. Non-BLS inputs
+do not enter the native BLS validator in this version. The narrow factory guards
+keep that scope explicit, and direct unrelated exception controls preserve the
+classifier boundary.
+
+All 4,891 solution tests passed with zero skips, including 63 focused Core checks
+and the W3C resolver integration. The warnings-as-errors Release build, dependency
+and API gates, 16 samples, and pinned JavaScript interop passed. The coverage report
+has 631 members covered by samples and 3 justified allowlist entries. Independent
+static review confirmed the classifier, gates, tests, and both ordinary capability
+boundaries. Local Native AOT verification ran on macOS arm64 and emitted the
+known module-cache debug note. GitHub runs the new smoke mode on Linux in AC-12.
