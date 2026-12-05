@@ -60,3 +60,14 @@ The integrated release build reported zero warnings and errors. All 4,835 tests 
 The new tests on `8bc09cb` fail the three diagnostic assertions and pass three controls. In a scratch copy of the repair, swapping the diagnostic numbers fails those same three assertions. Registering the default suite after the configured suite fails two low-budget cases and passes the exact-limit and maximum-limit cases. All scratch inputs are small, valid proofs or a wrong-key verification control.
 
 The Release build passed with zero warnings and errors. All 4,838 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,277). Dependency and API checks, coverage with zero uncovered members, all 16 samples, JavaScript BBS interoperability, and four-leg macOS arm64 AOT with the IL scan passed.
+
+### PR #79 re-review 6200617663 on 2673d04 (2026-12-04 23:50 ET)
+
+[Re-review findings](https://github.com/moisesja/dataproofs-dotnet/pull/79#pullrequestreview-6200617663)
+
+| Finding | Evidence and disposition |
+| --- | --- |
+| P3-5 | A single internal getter reads the selected provider's actual budget. The verification diagnostic uses that getter. Configuration tests assert 5,000 and `int.MaxValue` directly. Both fail when the provider assignment clamps to 4,096, while the other seven focused cases pass. The published re-review separately reports runtime verification at the default boundary. |
+| P3-7 | Count-neutral text states the actual count and limit in invariant decimal. A locally issued and derived one-message proof verifies with the default suite and reports count 1 under a zero budget. The existing W3C tests assert the same wording with count 14. With the old wording, those three assertions fail and the two acceptance controls pass. |
+
+Independent static review found no blockers. The Release build reported zero warnings and errors. All 4,840 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,279). Dependency and API checks, all 16 samples, JavaScript BBS interoperability, and four-leg macOS arm64 AOT with the IL scan passed.

@@ -112,7 +112,7 @@ public sealed class Bbs2023ConformanceTests
         if (!expected)
         {
             var message = FormattableString.Invariant(
-                $"The BBS derived proof covers 14 messages, exceeding the verification message limit of {limit}.");
+                $"The BBS derived proof has a message count of 14, exceeding the verification limit of {limit}.");
             HasVerificationFailure(direct, message);
             HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
         }
@@ -124,14 +124,24 @@ public sealed class Bbs2023ConformanceTests
         var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
         var (sk, hmacKey) = KeyMaterial();
 
-        var secured = await SecuredWindDocAsync(suite, sk, hmacKey);
-        var reveal = suite.DeriveProof(secured, Pointers("windSelective.json"), Convert.FromHexString("113377aa"));
+        using var document = JsonDocument.Parse(
+            """
+            {
+              "@context": ["https://www.w3.org/ns/credentials/v2", {"claim": "https://example.org/claim"}],
+              "id": "urn:example:credential",
+              "claim": "value"
+            }
+            """);
+        var baseProof = await suite.CreateBaseProofAsync(document.RootElement, VectorOptions(), sk, hmacKey, []);
+        var secured = Fx.Mutate(document.RootElement,
+            node => node["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var reveal = suite.DeriveProof(secured, [""], Convert.FromHexString("113377aa"));
         var (proof, unsecured) = Split(reveal);
         var publicKey = VectorPublicKey(proof.VerificationMethod!);
 
         new Bbs2023Cryptosuite().VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
         HasVerificationFailure(suite.VerifyProof(unsecured, proof, publicKey),
-            "The BBS derived proof covers 14 messages, exceeding the verification message limit of 0.");
+            "The BBS derived proof has a message count of 1, exceeding the verification limit of 0.");
     }
 
     [BbsFact]
@@ -161,6 +171,12 @@ public sealed class Bbs2023ConformanceTests
         problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
         problem.Message.Should().Be(message);
     }
+
+    [Theory]
+    [InlineData(5000)]
+    [InlineData(int.MaxValue)]
+    public void CreateWithProofMessageLimit_PreservesLimitsAboveTheDefault(int limit)
+        => Bbs2023Cryptosuite.CreateWithProofMessageLimit(limit).ProofMessageLimit.Should().Be(limit);
 
     [Fact]
     public void CreateWithProofMessageLimit_RejectsNegativeLimit()

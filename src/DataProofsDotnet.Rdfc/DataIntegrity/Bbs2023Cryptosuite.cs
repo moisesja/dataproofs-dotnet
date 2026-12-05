@@ -143,6 +143,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         _bbs = bbs;
     }
 
+    internal int? ProofMessageLimit => (_bbs as DefaultBbsCryptoProvider)?.MaxProofMessageCount;
+
     /// <inheritdoc />
     public string Name => CryptosuiteName;
 
@@ -697,9 +699,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // The default provider applies its budget before native verification. Use the same
             // revealed and undisclosed message counts to explain an over-limit result.
             var messageCount = (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount;
-            var message = _bbs is DefaultBbsCryptoProvider provider && messageCount > provider.MaxProofMessageCount
+            var message = ProofMessageLimit is int limit && messageCount > limit
                 ? FormattableString.Invariant(
-                    $"The BBS derived proof covers {messageCount} messages, exceeding the verification message limit of {provider.MaxProofMessageCount}.")
+                    $"The BBS derived proof has a message count of {messageCount}, exceeding the verification limit of {limit}.")
                 : "The BBS derived proof did not verify.";
             return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, message, proof);
         }
