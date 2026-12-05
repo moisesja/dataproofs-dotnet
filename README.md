@@ -95,7 +95,8 @@ N-Quads in an issued credential in your profile. Those N-Quads are the BBS messa
 the messages a presentation reveals and those it withholds. The default suite uses a limit of
 4,096. The budget applies to native verification of each derived proof. Bound the number of
 proofs separately when accepting proof sets. Zero permits only proofs covering zero BBS messages.
-Use `int.MaxValue` to disable the provider budget.
+Use `int.MaxValue` to disable the message-count budget. The 1 MiB `proofValue` character limit
+still applies, along with any separate canonicalization and application admission limits.
 
 ```csharp
 var registry = RdfcCryptosuiteRegistration.CreateWithRdfcSuites();
@@ -107,10 +108,11 @@ The last registration for a cryptosuite name wins. Register the configured suite
 registration for `bbs-2023`. In a dependency-injection setup, call `builder.Registry.Register(...)`
 after any `builder.AddBbs2023()`.
 
-When a presentation reaches BBS verification and exceeds the limit, the suite refuses it before
-calling the proof verifier. The `PROOF_VERIFICATION_ERROR` message gives the count computed from
-the submitted proof and the configured limit. This refusal occurs before the proof's authenticity
-has been checked. For request and document processing limits, see the
+With an available BBS provider, the suite refuses an over-limit proof before calling the proof
+verifier. The `PROOF_VERIFICATION_ERROR` message gives the count computed from the submitted proof
+and the configured limit before the proof's authenticity is checked. If a proof reaches this
+stage with an unavailable provider, `BbsUnavailableException` propagates. For request and document
+processing limits, see the
 [BBS service admission example](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/README.md).
 
 ## Native AOT and trimming

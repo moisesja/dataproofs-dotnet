@@ -121,8 +121,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <returns>A suite configured with the requested limit.</returns>
     /// <remarks>
     /// The limit applies separately to native verification of each derived proof. Zero permits only
-    /// proofs covering zero BBS messages. <see cref="int.MaxValue"/> disables this provider budget. An over-limit
-    /// verification problem includes the total message count and the configured limit.
+    /// proofs covering zero BBS messages. <see cref="int.MaxValue"/> disables the message-count budget.
+    /// The 1 MiB <c>proofValue</c> character limit and any separate document-processing or application
+    /// admission limits still apply. With an available BBS provider, an over-limit result reports the
+    /// total message count and the configured limit before calling the verifier. If the provider is
+    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
     public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
@@ -683,9 +686,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             var bbsHeader = Concat(Hash.Sha256(canonicalProofConfig), HashMandatory(disclosed.Mandatory));
             var keyBytes = publicKey.KeyBytes.Span;
             var messageCount = (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount;
-            // Keep provider key-length errors on their existing path.
-            if (keyBytes.Length == Bbs2023ProofValue.BbsPublicKeyLength
-                && CheckProofMessageLimit(messageCount, proof) is { } overLimit)
+            if (CheckProofMessageLimit(messageCount, proof) is { } overLimit)
             {
                 return overLimit;
             }

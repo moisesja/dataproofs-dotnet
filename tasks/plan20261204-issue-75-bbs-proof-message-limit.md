@@ -86,3 +86,17 @@ Independent static review found no blockers. The Release build reported zero war
 The reviewer reports separate timing measurements on the preceding head. The local controls used small valid proofs and direct numeric calls to the budget check. Static review found no blockers and confirmed the ordering of structural validation, proof-option binding, and unavailable-provider errors.
 
 The Release build reported zero warnings and errors. All 4,844 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,283). Dependency and API checks, all 16 samples, JavaScript BBS interoperability and four-leg macOS arm64 AOT with the IL scan passed.
+
+### PR #79 whole-PR review 6203430580 on 1ba9e11 (2026-12-05 08:47 ET)
+
+[Review findings](https://github.com/moisesja/dataproofs-dotnet/pull/79#pullrequestreview-6203430580)
+
+| Finding | Evidence and disposition |
+| --- | --- |
+| P3-11 | The legitimate 14-message W3C proof is returned with equivalent parsed fields in both the direct and pipeline over-budget results. A scratch omission of the proof argument fails the limit-0 and limit-13 cases with the two acceptance controls passing. In a second scratch run, skipping the first assertion exposes the same failures independently in the pipeline assertion. |
+| P3-12 | `PublicKeyMaterial` has a private constructor. The raw factory calls NetCrypto v1.9.1's `IsValidKeyLength`, the JWK path calls its BLS G2 validator, and the Multikey path uses NetCid v1.6.0's `Multikey.TryDecode`, which checks the multicodec width. All three require 96 bytes for G2. The suite checks the G2 key type before verifying. Removed the redundant width condition. |
+| P3-13 | README, XML, PRD, changelog and PR description qualify the preflight by provider availability. The existing unavailable-provider control still passes. Registration guidance specifies that the configured suite is registered last. The docs retain the 1 MiB `proofValue` character limit and separate application and canonicalization limits when the message-count budget is disabled. |
+
+Issue #92 remains separately scoped per the [owner's comment](https://github.com/moisesja/dataproofs-dotnet/pull/79#issuecomment-7432411533).
+
+Independent static verification found no blockers. The Release build reported zero warnings and errors. All 4,844 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,283). Dependency and API checks, all 16 samples, JavaScript BBS interoperability, and four-leg macOS arm64 Native AOT and IL checks passed.

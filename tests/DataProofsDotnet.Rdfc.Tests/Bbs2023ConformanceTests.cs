@@ -113,8 +113,11 @@ public sealed class Bbs2023ConformanceTests
         {
             var message = FormattableString.Invariant(
                 $"The BBS derived proof has a message count of 14, exceeding the verification limit of {limit}.");
+            var pipelineProof = throughPipeline.ProofResults.Should().ContainSingle().Subject;
             HasVerificationFailure(direct, message);
-            HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
+            HasVerificationFailure(pipelineProof, message);
+            direct.Proof.Should().BeEquivalentTo(proof);
+            pipelineProof.Proof.Should().BeEquivalentTo(proof);
         }
     }
 
