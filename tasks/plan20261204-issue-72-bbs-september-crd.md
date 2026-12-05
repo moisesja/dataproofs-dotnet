@@ -1,6 +1,6 @@
 # Plan — Issue #72
 
-Branch `fix/issue-72-bbs-september-crd`, stacked on PR #80 at
+Branch `fix/issue-72-bbs-september-crd`, initially stacked on PR #80 at
 `1ee0e0533e6804a53e2218f48c4060f982f289be`. Main at start is
 `c4e1ff6fbef1c72f1cb3bab505cc7bcb80584c24`. The owner approved the milestone workflow.
 
@@ -74,7 +74,7 @@ JavaScript verifier also passed. The local linker reported two debug module-cach
 - [x] Check rejection of malformed expiry at BBS issuance, the shared parser's end anchor, and
   the scope of the other RDFC timestamp contracts.
 - [x] Preserve the pushed history and separate any new behavior changes by concern.
-- [ ] Account for the full review round, re-run gates and static review, and update the PR summary.
+- [x] Account for the full review round, complete static review, and re-run the local gates.
 
 The 2 September 2026 Working Draft of VC Data Integrity 1.1 was current when the September
 BBS CRD was published. Its selective-index instruction conflicts with the BBS examples.
@@ -122,3 +122,13 @@ A plan wording change limits the pointer claim to RFC 6901 array indexes.
   no calls. The invariant numeric parser keeps the intended semantics after the explicit ASCII filter.
 - Malformed `~` escapes predate this PR and are outside the array-index correction. The parser’s
   handling of escape syntax remains a separate scope decision.
+
+The final code at `4874409` passed the Release warnings-as-errors build and 4,927 tests
+with no failures or skips (API 8, DI 11, COSE 129, JOSE 2,071, Core 788, Legacy 603,
+RDFC 1,317). Dependency hygiene, API surface, sample coverage, all 16 samples and
+JavaScript BBS interoperability passed. All four local arm64 Native AOT parity legs
+passed their runtime and cross-verification checks, including the BLS resolver probes.
+The IL warning canary and allowlist passed. Native linking reported two local debug
+module-cache warnings. The second review round's final static pass found no blockers.
+The six published fixture comparisons and branch whitespace checks passed.
+GitHub runs package-install smoke, the hosted build matrix and CI for the pushed head.

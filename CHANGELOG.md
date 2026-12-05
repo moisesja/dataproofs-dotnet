@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with an invalid `created`. Holders of affected credentials must ask their issuer for a corrected
   credential. The shared timestamp parser uses a four-digit ASCII year, an explicit timezone, and
   a value representable by .NET's `DateTimeOffset`. The parser now rejects trailing newlines and
-  five-digit years with a leading zero that earlier versions could accept.
+  five-digit years with a leading zero that earlier versions could accept. This also affects the existing
+  JCS timestamp checks and pipeline expiry validation.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 - BBS issuance and derivation require RFC 6901 array indexes. Earlier versions of this library
