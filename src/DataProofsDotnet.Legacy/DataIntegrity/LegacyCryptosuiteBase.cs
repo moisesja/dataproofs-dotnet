@@ -228,7 +228,7 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
                 ? BuildRdfcSigningInput(unsecuredDocument, wireProof, keyType, out mismatch)
                 : BuildJcsSigningInput(unsecuredDocument, proofConfig);
         }
-        catch (JcsFormatException ex)
+        catch (JcsFormatException ex) when (_canonicalization == LegacyCanonicalization.Jcs)
         {
             throw new ProofGenerationException(
                 "The document or proof configuration could not be JCS-canonicalized.", ex);
@@ -244,7 +244,8 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
             throw new ProofGenerationException(
                 "The document or proof configuration could not be RDFC-canonicalized.", ex);
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (_canonicalization == LegacyCanonicalization.Jcs
+            && ex is (JsonException or ArgumentException or InvalidOperationException))
         {
             // The separately valid document/configuration can exceed the JSON depth limit when
             // JCS nests the configuration under "proof". Map only transformation faults here;
