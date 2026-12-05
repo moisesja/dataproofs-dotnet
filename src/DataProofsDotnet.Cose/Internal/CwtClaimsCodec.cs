@@ -78,7 +78,7 @@ internal static class CwtClaimsCodec
         byte[]? cwtId = null;
         try
         {
-            var reader = new CborReader(encodedClaimsSet, CborConformanceMode.Lax);
+            var reader = new CborReader(encodedClaimsSet, CborConformanceMode.Strict);
             reader.ReadStartMap();
             while (reader.PeekState() != CborReaderState.EndMap)
             {

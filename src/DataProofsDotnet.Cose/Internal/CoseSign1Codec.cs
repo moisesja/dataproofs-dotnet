@@ -17,8 +17,8 @@ internal enum CoseTagAcceptance
 /// <summary>
 /// All COSE_Sign1 CBOR encoding/decoding (RFC 9052 §4.2/§4.4). CBOR stays strictly internal:
 /// no <c>System.Formats.Cbor</c> type appears in any public signature (AC-7). Emission uses
-/// canonical CBOR (deterministic encoding, NFR-5); decoding is lax to accept messages from
-/// other conformant implementations.
+/// canonical CBOR (deterministic encoding, NFR-5). Strict decoding validates CBOR text
+/// while permitting valid noncanonical wire encodings from other implementations.
 /// </summary>
 internal static class CoseSign1Codec
 {
@@ -46,7 +46,7 @@ internal static class CoseSign1Codec
         failure = null;
         try
         {
-            var reader = new CborReader(data, CborConformanceMode.Lax);
+            var reader = new CborReader(data, CborConformanceMode.Strict);
             var tags = new List<ulong>();
             while (reader.PeekState() == CborReaderState.Tag)
             {
@@ -192,7 +192,7 @@ internal static class CoseSign1Codec
             return; // zero-length byte string ⇒ no protected headers (RFC 9052 §3)
         }
 
-        var reader = new CborReader(protectedBytes, CborConformanceMode.Lax);
+        var reader = new CborReader(protectedBytes, CborConformanceMode.Strict);
         ParseHeaderMap(reader, bag, isProtected: true);
         if (reader.BytesRemaining > 0)
         {
