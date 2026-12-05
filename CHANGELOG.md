@@ -104,6 +104,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from valid keys carry a 32-byte `x` and remain accepted.
   [Issue #94](https://github.com/moisesja/dataproofs-dotnet/issues/94)
 
+- JOSE `JwkConversion.FromMultikey` reports invalid EC points as `MalformedJoseException`.
+  It also rejects BLS12-381 G1 and G2 Multikeys, including keys that earlier versions could
+  export as a JOSE `Jwk`. For validated BLS conversion, use Core's
+  `PublicKeyMaterial.FromMultikey(value).ToJsonWebKey()` to obtain a `JsonWebKey`.
+  [Issue #93](https://github.com/moisesja/dataproofs-dotnet/issues/93)
+
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
   suites do. The built-in RDFC canonicalizer preserves a cancellation that the context loader
   throws itself, unless its `InnerException` is a `TimeoutException`, the shape of an
