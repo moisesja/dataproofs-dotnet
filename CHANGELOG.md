@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- Upgraded [NetCrypto to 1.9.1](https://www.nuget.org/packages/NetCrypto/1.9.1) for its BBS
+  verification, BLS verification, and private-key handling fixes. The default BBS provider now
+  rejects derived proofs whose revealed and undisclosed BBS messages total more than 4,096.
+  This can affect presentations derived from large credentials issued by earlier versions.
+  BLS public JWKs must use the canonical compressed encoding of a non-identity point in the
+  prime-order subgroup.
+  [Issue #77](https://github.com/moisesja/dataproofs-dotnet/issues/77)
+
 ## [2.1.0] - 2026-11-22
 
 **This is a minor release.** The public API only adds, in `DataProofsDotnet.Jose` and `DataProofsDotnet.Rdfc`:

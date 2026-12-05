@@ -4,14 +4,14 @@
 **Upstream issue:** [moisesja/crypto-dotnet#2](https://github.com/moisesja/crypto-dotnet/issues/2) (first available in 1.0.0-preview.2, GA in 1.0.0)
 **Affects:** `DataProofsDotnet.Rdfc` — `bbs-2023` cryptosuite (FR-12)
 **Severity:** Critical (security guarantee — now enforced)
-**Current pin:** NetCrypto 1.0.0
+**Pin at resolution:** NetCrypto 1.0.0
 **Filed:** 2026-06-13 · **Resolved:** 2026-06-13
 
 ## Resolution
 
 NetCrypto added the BBS `header` parameter to `IBbsCryptoProvider`
 (`Sign`/`Verify`/`DeriveProof`/`VerifyProof`) — first available in 1.0.0-preview.2, GA in 1.0.0;
-this project pins 1.0.0. `Bbs2023Cryptosuite` now binds
+this project pinned 1.0.0 at resolution. `Bbs2023Cryptosuite` now binds
 `bbsHeader = SHA-256(proofConfig) ‖ SHA-256(mandatory N-Quads)` at sign and derive, and
 **recomputes it at verify from the revealed mandatory messages** (never from the holder-controlled
 derived proofValue). A holder that drops or alters a mandatory statement changes the recomputed
