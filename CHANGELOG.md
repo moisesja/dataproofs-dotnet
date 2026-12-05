@@ -70,6 +70,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- COSE protected and unprotected headers and CWT claims reject invalid UTF-8
+  in CBOR text, including text in skipped values. Verification reports
+  `MalformedMessage` for headers and `MalformedClaims` for CWT claims.
+  Strict decoding also rejects duplicate encoded map keys and invalid CBOR
+  simple-value encodings. Valid noncanonical encodings remain accepted where
+  supported. The signing APIs emit the same wire format.
+  Replace or reissue affected external documents with valid CBOR.
+  [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
+
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
   suites do. The built-in RDFC canonicalizer preserves a cancellation that the context loader
   throws itself, unless its `InnerException` is a `TimeoutException`, the shape of an
