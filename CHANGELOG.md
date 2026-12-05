@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `CryptosuiteRegistry.Register` to use it through the verification pipeline.
   [Issue #75](https://github.com/moisesja/dataproofs-dotnet/issues/75)
 
+### Fixed
+
+- `PublicKeyMaterial.FromRaw` and `FromMultikey` now validate decoded keys through NetCrypto.
+  Imports reject invalid EC points and malformed, non-subgroup, or identity BLS12-381 points as
+  `ArgumentException` with the factory's parameter name. Earlier versions could export some of those
+  invalid keys as Multikeys. The importer now refuses those Multikeys, so regenerate or replace the
+  key. Valid keys retain their canonical encoding. BLS import requires NetCrypto’s native point validator.
+  [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
+
 ### Security
 
 - Upgraded [NetCrypto to 1.9.1](https://www.nuget.org/packages/NetCrypto/1.9.1) for its BBS

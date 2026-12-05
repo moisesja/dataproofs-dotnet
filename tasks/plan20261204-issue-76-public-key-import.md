@@ -1,0 +1,70 @@
+# Plan — issue #76: Validate raw and Multikey public-key imports
+
+Branch `fix/issue-76-public-key-import`. This stacks on PR #79 at
+`e3c7af729aafa6bc1717b5da6e4b2eb92ffcc8ba`, with origin/main initially
+at `c4e1ff6fbef1c72f1cb3bab505cc7bcb80584c24`. The owner approved the
+milestone plan on 2026-12-04.
+
+## Intent and evidence
+
+The issue asks raw and Multikey imports to reject invalid keys using NetCrypto and to
+report the factory's argument name. On the predecessor, raw checks only length and
+Multikey delegates wire shape to
+[NetCid 1.6.0](https://github.com/moisesja/net-cid/blob/v1.6.0/NetCid/Multikey.cs).
+Its decoder already checks length and the SEC1 prefix. The NetCrypto 1.9.1
+[`DefaultKeyGenerator.FromPublicKey`](https://github.com/moisesja/crypto-dotnet/blob/v1.9.1/src/NetCrypto/DefaultKeyGenerator.cs)
+validates its own copy for length, EC curve membership, and compressed BLS point decoding,
+subgroup membership, and identity rejection. Its public-key reference returns a defensive
+copy. [NIST SP 800-56A Rev. 3 §5.6.2.3.3](https://doi.org/10.6028/NIST.SP.800-56Ar3)
+requires checking that a candidate ECC public key is on its curve in step 3. The import
+check runs before callers can use the resulting key in key agreement.
+
+[`JwkConverter.ExtractPublicKey`](https://github.com/moisesja/crypto-dotnet/blob/v1.9.1/src/NetCrypto/JwkConverter.cs)
+checks EC coordinates and BLS points. It already reports a `CryptographicException`
+for an off-curve EC JWK and an `ArgumentException` for invalid compressed BLS bytes.
+
+## Decisions
+
+0. Target the 2.2.0 milestone (strike if wrong). Keep release versioning and publishing
+   with the separate release procedure.
+1. Use a shared private import through `DefaultKeyGenerator.FromPublicKey` for raw
+   and Multikey. Precheck key length to bound copies and keep the raw method's error
+   message. Retain the owned validated bytes from NetCrypto. Duplicating EC/BLS point
+   checks would drift from the dependency, and an EC-only helper would omit BLS.
+2. Keep the existing JWK import and its exception behavior. Assert the same relevant
+   acceptance boundaries in tests. Only raw and Multikey need their argument errors
+   mapped to the local factory parameter.
+3. Use the W3C published BLS G2 Multikey and the existing W3C P-256 fixture as
+   positive controls. Use small invalid-key inputs confined to the factory tests.
+
+## Checklist
+
+- [x] Confirm issue, current predecessor, normative requirement, and provider behavior.
+- [x] Add raw, Multikey and JWK coverage. Run the focused tests on the unmodified source.
+- [x] Enforce the import boundary and update XML docs, FR-8 and changelog.
+- [x] Prove the focused tests and a positive-control check. Run full local gates.
+- [x] Independently review the diff and audit documentation claims.
+- [ ] Open the stacked PR and hand off review monitoring.
+
+## Review
+
+- The focused suite on predecessor `e3c7af7` reported 4 failures and 21 passes. Both raw and
+  Multikey accepted the off-curve EC point and the BLS identity. The wrong-length Multikey
+  was already refused through NetCid, and the JWK and valid fixture controls already passed.
+- With the fix the focused suite reports 25 passes. A separate scratch control that refused
+  P-256 and BLS G2 unconditionally failed both positive fixture rows.
+- Release solution build with warnings as errors: zero warnings and errors. Full test counts
+  (all pass, none skipped): API surface 7, DI 11, Cose 129, Jose 2,071, Core 747, Legacy 603,
+  and Rdfc 1,273, for 4,841 in total. The initial sandbox VSTest run could not bind its local
+  socket. The focused and full results come from the successful socket-enabled runs.
+- AC-6 and AC-7 passed. AC-9 covered 631 of 633 public members with the two pre-existing
+  exclusions allowlisted. All 16 samples ran successfully.
+- Pinned JavaScript BBS interop verified both .NET disclosures and rejected the modified
+  sample. Four macOS arm64 AOT legs ran with 54 checks per emit, 29 byte-identical
+  deterministic values, 34 checks per cross-verification, and a clean IL scan after the
+  scanner self-test. The linker reported a local module-cache debug-information note.
+- This issue changes neither package dependencies nor packaging. AC-10 runs on the final
+  main-targeted PR.
+- Independent static pass: no implementation finding. Clarified previously exportable
+  invalid Multikeys, length-only Ed25519/X25519 intake, and backend initialization failures.
+  A second pass confirmed those dispositions and the documented import contracts.

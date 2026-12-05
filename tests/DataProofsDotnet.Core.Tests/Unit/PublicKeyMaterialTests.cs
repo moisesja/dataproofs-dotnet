@@ -1,6 +1,9 @@
+using System.Security.Cryptography;
 using DataProofsDotnet;
 using DataProofsDotnet.Core.Tests.TestSupport;
 using FluentAssertions;
+using Microsoft.IdentityModel.Tokens;
+using NetCid;
 using NetCrypto;
 using Xunit;
 
@@ -57,13 +60,111 @@ public class PublicKeyMaterialTests
         raw.ToMultikey().Should().Be(EddsaFixtureMultikey());
     }
 
+    [Theory]
+    [InlineData(KeyType.Ed25519, 31)]
+    [InlineData(KeyType.P256, 32)]
+    [InlineData(KeyType.Bls12381G2, 95)]
+    public void FromRaw_RejectsInvalidLengths(KeyType keyType, int length)
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(keyType, new byte[length]))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes");
+
     [Fact]
-    public void FromRaw_RejectsInvalidLengths()
+    public void FromRaw_RejectsOffCurveEcPoint()
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(KeyType.P256, OffCurveP256()))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes");
+
+    [Fact]
+    public void FromMultikey_RejectsOffCurveEcPoint()
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromMultikey(
+                Multikey.Encode(KeyType.P256.GetMulticodec(), OffCurveP256())))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("publicKeyMultibase");
+
+    [Fact]
+    public void FromJsonWebKey_RejectsOffCurveEcPoint()
     {
-        FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(KeyType.Ed25519, new byte[31]))
-            .Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(KeyType.P256, new byte[32]))
-            .Should().Throw<ArgumentException>();
+        var jwk = new JsonWebKey
+        {
+            Kty = "EC",
+            Crv = "P-256",
+            X = Base64UrlEncoder.Encode(OffCurveP256()[1..]),
+            Y = Base64UrlEncoder.Encode(new byte[32]),
+        };
+
+        FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(jwk))
+            .Should().ThrowExactly<CryptographicException>();
+    }
+
+    [Fact]
+    public void FromRaw_RejectsBlsIdentity()
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, BlsG2Identity()))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes");
+
+    [Theory]
+    [InlineData(95)]
+    [InlineData(96)]
+    public void FromMultikey_RejectsWrongLengthOrIdentityBlsKey(int length)
+    {
+        var keyBytes = BlsG2Identity()[..length];
+        var multikey = Multibase.Encode(
+            Multicodec.Prefix(Multicodec.Bls12381G2Pub, keyBytes), MultibaseEncoding.Base58Btc);
+
+        FluentActions.Invoking(() => PublicKeyMaterial.FromMultikey(multikey))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("publicKeyMultibase");
+    }
+
+    [Theory]
+    [InlineData(95)]
+    [InlineData(96)]
+    public void FromJsonWebKey_RejectsWrongLengthOrIdentityBlsKey(int length)
+    {
+        var jwk = new JsonWebKey
+        {
+            Kty = "OKP",
+            Crv = "BLS12381G2",
+            X = Base64UrlEncoder.Encode(BlsG2Identity()[..length]),
+        };
+
+        FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(jwk))
+            .Should().ThrowExactly<ArgumentException>();
+    }
+
+    [Theory]
+    [InlineData(KeyType.P256)]
+    [InlineData(KeyType.Bls12381G2)]
+    public void AllFactories_KeepTheCanonicalW3cFixtureKey(KeyType keyType)
+    {
+        var multikey = keyType == KeyType.P256
+            ? P256FixtureMultikey()
+            : Fx.Json("w3c", "vc-di-bbs", "spec-examples", "bls12-381-g2-public-key-multikey.json")
+                .GetProperty("publicKeyMultibase").GetString()!;
+        Multikey.TryDecode(multikey, out _, out var keyBytes).Should().BeTrue();
+
+        var fromMultikey = PublicKeyMaterial.FromMultikey(multikey);
+        var fromRaw = PublicKeyMaterial.FromRaw(keyType, keyBytes);
+        var fromJwk = PublicKeyMaterial.FromJsonWebKey(JwkConverter.ToPublicJwk(keyType, keyBytes!));
+
+        foreach (var key in new[] { fromMultikey, fromRaw, fromJwk })
+        {
+            key.KeyType.Should().Be(keyType);
+            key.KeyBytes.ToArray().Should().Equal(keyBytes!);
+            key.ToMultikey().Should().Be(multikey);
+        }
+    }
+
+    private static byte[] OffCurveP256()
+    {
+        // There is no P-256 point with x = 1.
+        var bytes = new byte[33];
+        bytes[0] = 0x02;
+        bytes[^1] = 0x01;
+        return bytes;
+    }
+
+    private static byte[] BlsG2Identity()
+    {
+        var bytes = new byte[96];
+        bytes[0] = 0xC0; // Compressed point at infinity.
+        return bytes;
     }
 
     [Theory]

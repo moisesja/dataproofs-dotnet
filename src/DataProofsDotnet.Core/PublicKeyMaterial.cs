@@ -12,10 +12,14 @@ namespace DataProofsDotnet;
 /// <remarks>
 /// Byte conventions match NetCrypto/NetCid: raw 32 bytes for Ed25519/X25519, SEC1
 /// compressed points for the NIST and secp256k1 curves (33/49/67 bytes), and compressed
-/// G1/G2 points for BLS12-381. Instances are immutable and thread-safe.
+/// G1/G2 points for BLS12-381. NetCrypto checks canonical lengths, validates the
+/// NIST and secp256k1 points on their curves, and validates BLS12-381 points using its
+/// native point validator. Instances are immutable and thread-safe.
 /// </remarks>
 public sealed class PublicKeyMaterial
 {
+    private static readonly DefaultKeyGenerator KeyGenerator = new();
+
     private readonly byte[] _keyBytes;
 
     private PublicKeyMaterial(KeyType keyType, byte[] keyBytes)
@@ -34,24 +38,18 @@ public sealed class PublicKeyMaterial
     /// Creates key material from raw public key bytes in the canonical encoding for
     /// <paramref name="keyType"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The key length is invalid for the key type.</exception>
+    /// <exception cref="ArgumentException">The bytes are not a valid public key for the key type.</exception>
+    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
     public static PublicKeyMaterial FromRaw(KeyType keyType, ReadOnlySpan<byte> keyBytes)
-    {
-        if (!keyType.IsValidKeyLength(keyBytes.Length))
-        {
-            throw new ArgumentException(
-                $"Invalid public key length {keyBytes.Length} for key type {keyType}.",
-                nameof(keyBytes));
-        }
-
-        return new PublicKeyMaterial(keyType, keyBytes.ToArray());
-    }
+        => FromCanonicalKey(keyType, keyBytes, nameof(keyBytes));
 
     /// <summary>
     /// Creates key material from a W3C Multikey <c>publicKeyMultibase</c> string
-    /// (base58-btc multibase of a multicodec-prefixed raw key), decoded via NetCid.
+    /// (base58-btc multibase of a multicodec-prefixed raw key), decoded via NetCid
+    /// and checked by NetCrypto.
     /// </summary>
     /// <exception cref="ArgumentException">The value is not a valid Multikey.</exception>
+    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
     public static PublicKeyMaterial FromMultikey(string publicKeyMultibase)
     {
         ArgumentException.ThrowIfNullOrEmpty(publicKeyMultibase);
@@ -73,15 +71,19 @@ public sealed class PublicKeyMaterial
                 nameof(publicKeyMultibase), ex);
         }
 
-        return new PublicKeyMaterial(keyType, rawKey);
+        return FromCanonicalKey(keyType, rawKey, nameof(publicKeyMultibase));
     }
 
     /// <summary>
     /// Creates key material from a public <see cref="JsonWebKey"/> (the single
     /// Microsoft.IdentityModel.Tokens type admitted by this library's API surface).
     /// EC coordinates are validated on-curve and normalized to compressed SEC1 form.
+    /// BLS keys are validated as canonical compressed points in the prime-order subgroup,
+    /// with the identity excluded.
     /// </summary>
-    /// <exception cref="ArgumentException">The JWK is malformed or unsupported.</exception>
+    /// <exception cref="ArgumentException">The JWK is malformed or unsupported, or its BLS key is invalid.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The EC JWK has invalid coordinates.</exception>
+    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
     public static PublicKeyMaterial FromJsonWebKey(JsonWebKey publicKeyJwk)
     {
         ArgumentNullException.ThrowIfNull(publicKeyJwk);
@@ -95,4 +97,24 @@ public sealed class PublicKeyMaterial
 
     /// <summary>Converts this key to a public <see cref="JsonWebKey"/>.</summary>
     public JsonWebKey ToJsonWebKey() => JwkConverter.ToPublicJwk(KeyType, _keyBytes);
+
+    private static PublicKeyMaterial FromCanonicalKey(KeyType keyType, ReadOnlySpan<byte> keyBytes, string parameterName)
+    {
+        // Reject the wrong length before NetCrypto copies the supplied buffer.
+        if (!keyType.IsValidKeyLength(keyBytes.Length))
+        {
+            throw new ArgumentException(
+                $"Invalid public key length {keyBytes.Length} for key type {keyType}.", parameterName);
+        }
+
+        try
+        {
+            var validated = KeyGenerator.FromPublicKey(keyType, keyBytes);
+            return new PublicKeyMaterial(keyType, validated.PublicKey);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ArgumentException($"The bytes are not a valid {keyType} public key.", parameterName, ex);
+        }
+    }
 }
