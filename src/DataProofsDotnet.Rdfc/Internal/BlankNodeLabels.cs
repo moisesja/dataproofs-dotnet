@@ -13,7 +13,7 @@ namespace DataProofsDotnet.Rdfc.Internal;
 /// After RDFC-1.0 the canonical blank-node labels (<c>c14n0</c>, <c>c14n1</c>, …) leak
 /// document structure. <c>bbs-2023</c> replaces them with labels derived from an HMAC of
 /// the canonical label, keyed by a per-credential secret, then assigns sequential
-/// <c>b*</c> labels by the sorted order of those HMAC digests (spec §3.2.1
+/// <c>b*</c> labels by the sorted order of those HMAC digests (VC Data Integrity 1.1 §4.7.4
 /// <c>createShuffledIdLabelMapFunction</c>). The HMAC is composed over NetCrypto's SHA-256
 /// (<see cref="HmacSha256"/>); base64url-no-pad encoding routes through NetCid. No
 /// <c>System.Security.Cryptography</c> primitive is used.

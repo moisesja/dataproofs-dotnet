@@ -5,6 +5,15 @@ Rules that recur in this log are promoted to project skills in `.claude/skills/`
 `dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
 the skill in the same change.
 
+## 2026-12-05 — Apply the prerelease BBS input policy to #81
+
+The owner said there were no legacy credentials and requested strict timestamp checks and
+RFC 6901 array indexes for this BBS prerelease work, including derivation from previously
+issued bases. Record the difference between library compatibility and deployed credentials.
+Use an actual earlier issuer fixture to show the holder-side accept-set change and name the
+issuer's reissue path. Revisit any backward-compatibility policy when the project goes to
+production. Keep this decision scoped to these BBS boundaries.
+
 ## 2026-12-04 — Verify claims from the actual stacked PR head
 
 PR #80 described alignment with a prerequisite repair that was absent from its branch and

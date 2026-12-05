@@ -104,6 +104,30 @@ public sealed class Bbs2023ReviewRegressionTests
     }
 
     [Theory]
+    [InlineData("0", true)]
+    [InlineData("1", true)]
+    [InlineData("01", false)]
+    [InlineData("+1", false)]
+    [InlineData("-0", false)]
+    [InlineData(" 1", false)]
+    [InlineData("1\0", false)]
+    [InlineData("１", false)]
+    [InlineData("2147483648", false)]
+    public void JsonPointer_AppliesArrayIndexGrammarOnlyToArrays(string token, bool validIndex)
+    {
+        var document = new JsonObject
+        {
+            ["items"] = new JsonArray("zero", "one"),
+            ["object"] = new JsonObject { [token] = "object property" },
+        };
+        var element = JsonSerializer.SerializeToElement(document);
+
+        JsonPointer.Resolves(document, $"/items/{token}").Should().Be(validIndex);
+        JsonPointer.SelectJsonLd(element, [$"/object/{token}"])!["object"]![token]!
+            .GetValue<string>().Should().Be("object property");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void OverlappingSelections_PreserveCopiedArraysAndDensifyOnlySelectionHoles(bool parentFirst)

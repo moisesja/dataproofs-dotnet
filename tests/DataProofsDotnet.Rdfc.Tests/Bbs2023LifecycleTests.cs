@@ -12,22 +12,19 @@ namespace DataProofsDotnet.Rdfc.Tests;
 
 /// <summary>
 /// AC-1 (step 4): the <c>bbs-2023</c> selective-disclosure lifecycle (FR-12) against the
-/// vendored W3C <c>vc-di-bbs</c> fixtures (CRD 2026-04-07).
+/// vendored W3C <c>vc-di-bbs</c> fixtures (CRD 2026-09-10).
 /// </summary>
 /// <remarks>
 /// The mandatory group is bound conformantly through the BBS signature <c>header</c>
 /// (<c>bbsHeader = SHA-256(proofConfig) ‖ SHA-256(mandatory N-Quads)</c>, NetCrypto ≥
 /// 1.0.0), recomputed at verify from the revealed mandatory messages (see
 /// <see cref="Bbs2023Cryptosuite"/> remarks and
-/// <see cref="Verify_MandatoryStatementReclassifiedAsSelective_FailsClosed"/>). The suite's
-/// <c>proofValue</c> bytes remain not byte-interchangeable with the W3C reference vectors because
-/// the blank-node relabeling keys the HMAC on document-order-stable skolem ids rather than
-/// canonical <c>c14n*</c> labels, so these tests exercise the full live lifecycle — issuer base
-/// proof → holder derive (per selective-pointer set) → verifier verify-derived — plus the
-/// documented negatives, while the proofValue framing (multibase + CBOR headers) is checked
-/// against the fixtures structurally. The BBS native library is present on CI/dev here, so the
-/// live tests run; absent it, they skip and the capability-behavior test (registration succeeds,
-/// use throws) carries the contract.
+/// <see cref="Verify_MandatoryStatementReclassifiedAsSelective_FailsClosed"/>).
+/// These tests exercise base issuance, derivation, and verification. The separate conformance tests
+/// compare the deterministic base proof against the published bytes and derive a fresh randomized
+/// proof from the published signed base.
+/// The BBS native library is present on CI/dev here, so the live tests run. Without it the live
+/// tests skip and the capability-behavior test covers registration and use.
 /// </remarks>
 public sealed class Bbs2023LifecycleTests
 {

@@ -6,7 +6,7 @@ namespace DataProofsDotnet.Rdfc.Internal;
 
 /// <summary>
 /// CBOR serialization of the <c>bbs-2023</c> multi-component <c>proofValue</c> (FR-12,
-/// spec §3.3.1–3.3.7). Internal only: no CBOR type appears in any public signature (AC-7).
+/// spec §3.2.1–3.2.4). Internal only: no CBOR type appears in any public signature (AC-7).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,7 +14,7 @@ namespace DataProofsDotnet.Rdfc.Internal;
 /// <c>proofValue</c>. The wire form is <c>"u"</c> (multibase base64url-no-pad) followed by a
 /// three-byte header (<c>0xd9 0x5d 0x02</c> base / <c>0xd9 0x5d 0x03</c> derived) and a
 /// definite-length CBOR array of the components, with no CBOR tags on the components
-/// themselves (spec §3.3.1). The header is carried as raw bytes — it is not a CBOR tag —
+/// themselves (spec §3.2.1). The header is carried as raw bytes — it is not a CBOR tag —
 /// so encoding writes only the array after the literal header bytes.
 /// </para>
 /// <para>Stateless; each call uses a fresh writer/reader.</para>
@@ -45,7 +45,7 @@ internal static class Bbs2023ProofValue
         internal int UndisclosedMessageCount => (BbsProof.Length - BbsProofBaseLength) / BbsProofScalarLength;
     }
 
-    /// <summary>Serializes a base proof to its <c>u2V0C…</c> multibase <c>proofValue</c> (§3.3.1).</summary>
+    /// <summary>Serializes a base proof to its <c>u2V0C…</c> multibase <c>proofValue</c> (§3.2.1).</summary>
     public static string SerializeBaseProof(
         ReadOnlySpan<byte> bbsSignature,
         ReadOnlySpan<byte> bbsHeader,
@@ -91,7 +91,7 @@ internal static class Bbs2023ProofValue
 
     private const int BbsProofScalarLength = 32;
 
-    /// <summary>Parses a <c>u2V0C…</c> base proof <c>proofValue</c> (§3.3.2).</summary>
+    /// <summary>Parses a <c>u2V0C…</c> base proof <c>proofValue</c> (§3.2.2).</summary>
     public static BaseProofComponents ParseBaseProof(string proofValue)
     {
         var payload = DecodeHeadered(proofValue, BaseHeader, "base");
@@ -128,7 +128,7 @@ internal static class Bbs2023ProofValue
         return new BaseProofComponents(bbsSignature, bbsHeader, publicKey, hmacKey, mandatoryPointers);
     }
 
-    /// <summary>Serializes a derived proof to its <c>u2V0D…</c> multibase <c>proofValue</c> (§3.3.6).</summary>
+    /// <summary>Serializes a derived proof to its <c>u2V0D…</c> multibase <c>proofValue</c> (§3.2.3).</summary>
     public static string SerializeDerivedProof(
         ReadOnlySpan<byte> bbsProof,
         IReadOnlyDictionary<string, string> labelMap,
@@ -152,7 +152,7 @@ internal static class Bbs2023ProofValue
         return Encode(DerivedHeader, writer.Encode());
     }
 
-    /// <summary>Parses a <c>u2V0D…</c> derived proof <c>proofValue</c> (§3.3.7).</summary>
+    /// <summary>Parses a <c>u2V0D…</c> derived proof <c>proofValue</c> (§3.2.4).</summary>
     public static DerivedProofComponents ParseDerivedProof(string proofValue)
     {
         var payload = DecodeHeadered(proofValue, DerivedHeader, "derived");
@@ -181,9 +181,9 @@ internal static class Bbs2023ProofValue
         return new DerivedProofComponents(bbsProof, labelMap, mandatoryIndexes, selectiveIndexes, presentationHeader);
     }
 
-    // --- compression helpers (spec §3.3.4 / §3.3.5) ---
+    // --- compression helpers (VC Data Integrity 1.1 §4.7.6 / §4.7.7) ---
 
-    // compressLabelMap (§3.3.4): the map from the reveal document's canonical labels ("c14n<int>")
+    // compressLabelMap (§4.7.6): the map from the reveal document's canonical labels ("c14n<int>")
     // to the HMAC-shuffled labels ("b<int>") becomes a CBOR map of the integer suffixes.
     private static void WriteCompressedLabelMap(CborWriter writer, IReadOnlyDictionary<string, string> labelMap)
     {
@@ -203,7 +203,7 @@ internal static class Bbs2023ProofValue
         writer.WriteEndMap();
     }
 
-    // decompressLabelMap (§3.3.5): keys are the reveal document's canonical labels ("c14n<int>"),
+    // decompressLabelMap (§4.7.7): keys are the reveal document's canonical labels ("c14n<int>"),
     // values the HMAC-shuffled labels ("b<int>"), as the reference writes and reads them.
     private static IReadOnlyDictionary<string, string> ReadCompressedLabelMap(CborReader reader)
     {

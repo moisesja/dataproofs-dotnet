@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DataProofsDotnet;
 using DataProofsDotnet.DataIntegrity;
+using DataProofsDotnet.Internal;
 using DataProofsDotnet.Rdfc.Internal;
 using NetCrypto;
 
@@ -13,7 +14,7 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 
 /// <summary>
 /// The <c>bbs-2023</c> selective-disclosure cryptosuite of Data Integrity BBS Cryptosuites
-/// v1.0 (FR-12; CRD snapshot 2026-04-07). Unlike the deterministic-signature RDFC suites,
+/// v1.0 (FR-12; CRD snapshot 2026-09-10). Unlike the deterministic-signature RDFC suites,
 /// <c>bbs-2023</c> has a three-stage lifecycle that does not fit a plain sign/verify
 /// <see cref="ICryptosuite"/>:
 /// <list type="number">
@@ -91,6 +92,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private const string PartOfAValue = "A JSON pointer selects part of a value, not a whole statement of the document.";
     private const string PointerMismatch = "A JSON pointer does not match the document.";
+    private const string StoredMandatoryPointerMismatch =
+        "A mandatory pointer in the base proof does not resolve to a selectable value.";
 
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
 
@@ -179,7 +182,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     /// <summary>
     /// Creates a <c>bbs-2023</c> <b>base proof</b> over <paramref name="unsecuredDocument"/>
-    /// (issuer side, spec §3.4.1). The mandatory N-Quad group is addressed by
+    /// (issuer side, spec §3.3.1). The mandatory N-Quad group is addressed by
     /// <paramref name="mandatoryPointers"/>; everything else is selectively disclosable by a
     /// holder via <see cref="DeriveProof"/>.
     /// </summary>
@@ -256,7 +259,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     /// <summary>
     /// Creates a <c>bbs-2023</c> <b>base proof</b> over <paramref name="unsecuredDocument"/>
-    /// (issuer side, spec §3.4.1) with a BLS12-381-G2 key that stays in
+    /// (issuer side, spec §3.3.1) with a BLS12-381-G2 key that stays in
     /// <paramref name="keyStore"/>: the store produces the BBS signature
     /// (<see cref="ICapableKeyStore.SignBbsAsync"/>) and reports the public key, and no private-key
     /// bytes pass through this overload (issue #44). Everything else is as in the
@@ -504,7 +507,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     /// <summary>
-    /// Derives a <c>bbs-2023</c> reveal document (holder side, spec §3.4.6): from a document
+    /// Derives a <c>bbs-2023</c> reveal document (holder side, spec §3.3.3): from a document
     /// carrying a base proof, discloses the mandatory group plus the values addressed by
     /// <paramref name="selectivePointers"/>, replacing the base proof with a derived proof.
     /// </summary>
@@ -545,6 +548,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         securedBaseDocument = JsonInputCheck.RequireValid(securedBaseDocument, "The secured base document");
 
         var (baseProof, unsecured) = SplitProof(securedBaseDocument);
+        if (baseProof.Created is not null && !XmlDateTimeStamp.TryParse(baseProof.Created, out _))
+        {
+            throw new ProofGenerationException("The base proof 'created' is not a valid dateTimeStamp.");
+        }
+
+        if (baseProof.Expires is not null && !XmlDateTimeStamp.TryParse(baseProof.Expires, out _))
+        {
+            throw new ProofGenerationException("The base proof 'expires' is not a valid dateTimeStamp.");
+        }
+
         Bbs2023ProofValue.BaseProofComponents components;
         try
         {
@@ -592,7 +605,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     /// <summary>
-    /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.4.8). The
+    /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.3.5). The
     /// pipeline calls this for any <c>bbs-2023</c> proof; a base proof presented for
     /// verification is rejected (only derived proofs are verifiable). Invalid proofs produce
     /// failed results, never exceptions. The reveal document, then the proof, are copied before either is read, so a
@@ -629,6 +642,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 return ProofVerificationResult.Failure(
                     ProofProblemCodes.ProofVerificationError,
                     $"The proof type/cryptosuite is not supported by the {Name} cryptosuite.", proof);
+            }
+
+            if (proof.Created is not null && !XmlDateTimeStamp.TryParse(proof.Created, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
+            }
+
+            if (proof.Expires is not null && !XmlDateTimeStamp.TryParse(proof.Expires, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'expires' is not a valid dateTimeStamp.", proof);
             }
 
             if (publicKey.KeyType != KeyType.Bls12381G2)
@@ -791,13 +816,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The group of TransformResult.NQuads a pointer set addresses: the skolemized selection's
     // N-Quads, relabeled through the shared label map, are an exact string-subset of the whole.
-    private GroupResult Group(TransformResult transformed, IReadOnlyList<string> pointers)
+    private GroupResult Group(
+        TransformResult transformed, IReadOnlyList<string> pointers, string pointerMismatch = PointerMismatch)
     {
         // Against the document as given: a pointer to an @id that only skolemization added would select
         // here and then fail in the reveal, after a base proof that could never be derived from.
         if (!pointers.All(pointer => JsonPointer.Resolves(transformed.Document, pointer)))
         {
-            throw new ProofGenerationException(PointerMismatch);
+            throw new ProofGenerationException(pointerMismatch);
         }
 
         if (pointers.Any(pointer => JsonPointer.SelectsPartOfAValue(transformed.Document, pointer)))
@@ -860,7 +886,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         var transformed = Transform(document, baseComponents.HmacKey);
         var combinedPointers = baseComponents.MandatoryPointers.Concat(selectivePointers).ToList();
-        var mandatory = Group(transformed, baseComponents.MandatoryPointers);
+        var mandatory = Group(transformed, baseComponents.MandatoryPointers, StoredMandatoryPointerMismatch);
         var selective = Group(transformed, selectivePointers);
         var combined = Group(transformed, combinedPointers);
 
@@ -1276,6 +1302,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (string.IsNullOrEmpty(proofOptions.VerificationMethod))
         {
             throw new ProofGenerationException("Proof options must declare a verificationMethod.");
+        }
+
+        if (proofOptions.Created is not null && !XmlDateTimeStamp.TryParse(proofOptions.Created, out _))
+        {
+            throw new ProofGenerationException("Proof options 'created' is not a valid dateTimeStamp.");
+        }
+
+        if (proofOptions.Expires is not null && !XmlDateTimeStamp.TryParse(proofOptions.Expires, out _))
+        {
+            throw new ProofGenerationException("Proof options 'expires' is not a valid dateTimeStamp.");
         }
     }
 

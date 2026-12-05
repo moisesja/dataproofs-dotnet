@@ -240,15 +240,23 @@ public class PipelineErrorPathTests
         unexpired.Verified.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task Verify_MalformedTimestamps_FailWithoutThrowing()
+    [Theory]
+    [InlineData("expires", "not-a-date")]
+    [InlineData("created", "2026-01-01T00:00:00")]
+    [InlineData("expires", "2026-01-01T00:00:00Z\n")]
+    [InlineData("created", "2026-01-01T00:00:00Z\n")]
+    public async Task Verify_MalformedTimestamps_FailWithoutThrowing(string member, string timestamp)
     {
         var signed = await SignedWith(ValidOptions());
-        var badExpires = Fx.Mutate(signed, n => ((JsonObject)n["proof"]!)["expires"] = "not-a-date");
-        var badCreated = Fx.Mutate(signed, n => ((JsonObject)n["proof"]!)["created"] = "2026-01-01T00:00:00");
+        var malformed = Fx.Mutate(signed, document => ((JsonObject)document["proof"]!)[member] = timestamp);
+        var result = Pipeline.Verify(malformed, Ed25519Key, new ProofVerificationOptions
+        {
+            VerificationTime = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero),
+        });
 
-        Pipeline.Verify(badExpires, Ed25519Key).Verified.Should().BeFalse();
-        Pipeline.Verify(badCreated, Ed25519Key).Verified.Should().BeFalse();
+        result.Verified.Should().BeFalse();
+        result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle()
+            .Which.Message.Should().Be($"The proof '{member}' is not a valid dateTimeStamp.");
     }
 
     // -------------------------------------------------- proofValue and @context

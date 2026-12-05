@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -233,9 +234,23 @@ internal static class JsonPointer
     private static JsonNode? Step(JsonNode? node, string token) => node switch
     {
         JsonObject obj => obj.TryGetPropertyValue(token, out var value) ? value : null,
-        JsonArray array when int.TryParse(token, out var index) && index >= 0 && index < array.Count => array[index],
+        JsonArray array when TryParseArrayIndex(token, out var index) && index < array.Count => array[index],
         _ => null,
     };
+
+    private static bool TryParseArrayIndex(string token, out int index)
+    {
+        index = 0;
+
+        // RFC 6901 §4 permits a single zero or ASCII digits with a nonzero first digit.
+        if (token.Length == 0 || (token.Length > 1 && token[0] == '0')
+            || token.AsSpan().ContainsAnyExceptInRange('0', '9'))
+        {
+            return false;
+        }
+
+        return int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out index);
+    }
 
     private static JsonNode GetOrCreateChild(JsonNode selectionCursor, string token, JsonNode sourceChild,
         Dictionary<JsonArray, HashSet<int>> sparseArrays)
@@ -253,7 +268,7 @@ internal static class JsonPointer
                 return created;
 
             case JsonArray array:
-                var index = int.Parse(token);
+                var index = int.Parse(token, NumberStyles.None, CultureInfo.InvariantCulture);
                 if (sparseArrays.TryGetValue(array, out var populated)) populated.Add(index);
                 while (array.Count <= index)
                 {
@@ -283,7 +298,7 @@ internal static class JsonPointer
                 obj[token] = value;
                 break;
             case JsonArray array:
-                var index = int.Parse(token);
+                var index = int.Parse(token, NumberStyles.None, CultureInfo.InvariantCulture);
                 if (sparseArrays.TryGetValue(array, out var populated)) populated.Add(index);
                 while (array.Count <= index)
                 {
