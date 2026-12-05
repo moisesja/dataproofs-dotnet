@@ -138,9 +138,21 @@ try
     // Development-only cross-stack check: export public artifacts, never private signing material.
     if (args is ["--interop-output", var outputPath])
     {
+        JsonElement mandatoryOnlyReveal = suite.DeriveProof(securedBase, [], presentationHeader);
+
+        // The empty JSON Pointer selects the whole document as mandatory.
+        JsonElement allMandatoryDocument = Unsigned();
+        DataIntegrityProof allMandatoryBase = await suite.CreateBaseProofAsync(
+            allMandatoryDocument, baseOptions, keyStore, issuerAlias, issuerKey.InstanceId!.Value,
+            RandomNumberGenerator.GetBytes(32), [""]);
+        JsonElement allMandatoryReveal = suite.DeriveProof(
+            Embed(allMandatoryDocument, allMandatoryBase), [], presentationHeader);
+
         var export = new JsonObject
         {
             ["reveals"] = new JsonArray(JsonNode.Parse(reveal.GetRawText()), JsonNode.Parse(reveal2.GetRawText())),
+            ["mandatoryOnlyReveal"] = JsonNode.Parse(mandatoryOnlyReveal.GetRawText()),
+            ["allMandatoryReveal"] = JsonNode.Parse(allMandatoryReveal.GetRawText()),
             ["publicKeyMultibase"] = issuerKey.MultibasePublicKey,
             ["verificationMethod"] = baseOptions.VerificationMethod,
             ["controller"] = $"did:key:{issuerKey.MultibasePublicKey}",

@@ -67,10 +67,8 @@ public sealed class Bbs2023LifecycleTests
         return suite.VerifyProof(JsonSerializer.SerializeToElement(unsecured, DataProofsJsonOptions.Default), derivedProof, pk);
     }
 
-    // The fixture's selective set plus additional baseline-feature selective subsets, so each
-    // distinct selective-disclosure pointer set is derived-then-verified. Each selects at least one
-    // non-mandatory statement: the BBS provider cannot derive a proof that discloses no message, so a
-    // mandatory-only disclosure is refused (Bbs2023ConformanceTests).
+    // The fixture's selective set plus additional baseline-feature selective subsets.
+    // Bbs2023ConformanceTests separately verifies a mandatory-only disclosure.
     public static TheoryData<string[]> SelectivePointerSets()
     {
         var data = new TheoryData<string[]>();

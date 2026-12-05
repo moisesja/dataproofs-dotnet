@@ -22,7 +22,6 @@ namespace DataProofsDotnet.Rdfc.Tests;
 public sealed class Bbs2023ConformanceTests
 {
     private const string Vectors = "TestVectors";
-    private const string V2 = "https://www.w3.org/ns/credentials/v2";
 
     private static JsonElement Vector(string name) => Fx.Json("w3c", "vc-di-bbs", Vectors, name);
 
@@ -282,33 +281,64 @@ public sealed class Bbs2023ConformanceTests
             .WithInnerException<JsonLdDataLossException>().WithMessage("*skolemization would change it*");
     }
 
-    [BbsFact]
-    public async Task MandatoryOnlyDisclosure_IsRefused()
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MandatoryOnlyDisclosure_Verifies(bool repeatMandatoryPointer)
     {
-        // The spec allows a disclosure of mandatory statements alone (no BBS message disclosed); the
-        // BBS provider needs at least one revealed index (NetCrypto 1.7.1), so it is refused with a
-        // message that says what to do. The same holds when the selection repeats mandatory pointers.
         var (sk, hmacKey) = KeyMaterial();
         var suite = new Bbs2023Cryptosuite();
         var secured = await SecuredWindDocAsync(suite, sk, hmacKey);
+        string[] selective = repeatMandatoryPointer ? ["/credentialSubject/sails/1"] : [];
 
-        foreach (var selective in new[] { Array.Empty<string>(), new[] { "/credentialSubject/sails/1" } })
-        {
-            var act = () => suite.DeriveProof(secured, selective, Convert.FromHexString("113377aa"));
-            act.Should().Throw<ProofGenerationException>().WithMessage("A mandatory-only disclosure is not supported*");
-        }
+        var reveal = suite.DeriveProof(secured, selective, Convert.FromHexString("113377aa"));
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+
+        var components = Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!);
+        components.SelectiveIndexes.Should().BeEmpty();
+        components.MandatoryIndexes.Should().NotBeEmpty();
+        var boards = unsecured.GetProperty("credentialSubject").GetProperty("boards");
+        boards.GetArrayLength().Should().Be(1);
+        boards[0].GetProperty("year").GetInt32().Should().Be(2022);
+        boards[0].TryGetProperty("boardName", out _).Should().BeFalse();
+        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
+            .Verify(reveal, publicKey).Verified.Should().BeTrue();
     }
 
     [BbsFact]
-    public async Task AllMandatoryDocument_IsRefused()
+    public async Task AllMandatoryDocument_IssuesDerivesAndVerifies()
     {
-        // Every statement mandatory leaves no BBS message, which the provider cannot sign.
         var (sk, hmacKey) = KeyMaterial();
-        var document = JsonDocument.Parse("{\"@context\":[\"" + V2 + "\"],\"id\":\"urn:uuid:all-mandatory\",\"type\":\"VerifiableCredential\",\"issuer\":\"did:example:issuer\"}").RootElement.Clone();
+        var document = Vector("windDoc.json");
+        var suite = new Bbs2023Cryptosuite();
+        var baseProof = await suite.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, [""]);
+        var secured = Fx.Mutate(document, value =>
+            value["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
 
-        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, ["/issuer", "/type"]);
+        var reveal = suite.DeriveProof(secured, [], Convert.FromHexString("113377aa"));
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
 
-        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("bbs-2023 needs at least one non-mandatory statement*");
+        JsonNode.DeepEquals(JsonNode.Parse(unsecured.GetRawText()), JsonNode.Parse(document.GetRawText()))
+            .Should().BeTrue();
+        var components = Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!);
+        components.SelectiveIndexes.Should().BeEmpty();
+        components.MandatoryIndexes.Should().NotBeEmpty();
+        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
+            .Verify(reveal, publicKey).Verified.Should().BeTrue();
+    }
+
+    [BbsFact]
+    public async Task DocumentWithoutRdfStatements_IsRefused()
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var document = JsonSerializer.Deserialize<JsonElement>("""{"@context":"https://www.w3.org/ns/credentials/v2"}""");
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, []);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("bbs-2023 needs at least one statement.");
     }
 
     [BbsFact]

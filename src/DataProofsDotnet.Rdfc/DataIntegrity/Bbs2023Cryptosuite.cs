@@ -438,25 +438,22 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         var transformed = Transform(request.Document, request.HmacKey);
         var mandatory = Group(transformed, request.MandatoryPointers);
 
+        if (transformed.NQuads.Count == 0)
+        {
+            throw new ProofGenerationException("bbs-2023 needs at least one statement.");
+        }
+
         var proofHash = HashProofConfig(proofConfig);
         var mandatoryHash = HashMandatory(mandatory.Matching);
         var bbsHeader = Concat(proofHash, mandatoryHash);
 
-        // The BBS messages are the non-mandatory N-Quads (spec createBaseProofValue step 2). The
+        // The BBS messages are the non-mandatory N-Quads (§3.3.2 step 3). The
         // mandatory group is bound through the BBS signature header instead:
         // bbsHeader = SHA-256(proofConfig) ‖ SHA-256(mandatory N-Quads). The verifier recomputes
         // this header from the revealed mandatory N-Quads, so a holder that drops or alters a
         // mandatory statement produces a header that no longer matches the one committed by the
         // proof, and verification fails.
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
-        if (messages.Count == 0)
-        {
-            // The BBS provider cannot sign an empty message list (NetCrypto 1.7.1), so a document whose
-            // every statement is mandatory cannot be secured with bbs-2023 here.
-            throw new ProofGenerationException(
-                "bbs-2023 needs at least one non-mandatory statement: the BBS provider cannot sign an empty message list.");
-        }
-
         return new BaseProofInput(proofConfig, messages, bbsHeader);
     }
 
@@ -834,6 +831,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         var selective = Group(transformed, selectivePointers);
         var combined = Group(transformed, combinedPointers);
 
+        // Mandatory statements can make up the entire reveal.
+        if (combined.Matching.Count == 0)
+        {
+            throw new ProofGenerationException("The selective disclosure reveals no statements.");
+        }
+
         // Mandatory indexes, relative to the revealed N-Quads (the combined group's matches, ascending).
         var mandatorySet = new HashSet<int>(mandatory.MatchingIndexes);
         var mandatoryIndexes = new List<int>();
@@ -854,17 +857,6 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             {
                 selectiveIndexes.Add(relative);
             }
-        }
-
-        // A selection that is empty or matches nothing discloses no BBS message. Without mandatory
-        // statements that reveals nothing at all (PR #35 review). With them it is the spec's
-        // mandatory-only disclosure, which the BBS provider cannot produce: it needs at least one
-        // revealed index (NetCrypto 1.7.1). Both are reported as the documented exception.
-        if (selectiveIndexes.Count == 0)
-        {
-            throw new ProofGenerationException(mandatory.Matching.Count == 0
-                ? "The selective disclosure reveals no statements."
-                : "A mandatory-only disclosure is not supported: the BBS provider needs at least one disclosed message, so select at least one non-mandatory statement.");
         }
 
         // The derived proof commits to the same BBS header the issuer bound at sign time

@@ -9,8 +9,10 @@ npm test
 ```
 
 The script runs the current .NET BBS sample, writes only public proof/key artifacts into a fresh
-temporary directory, and verifies two different disclosures with the pinned JavaScript stack.
-It also requires tampering of a mandatory value to fail. Context resolution is entirely local;
+temporary directory, and verifies four disclosures with the pinned JavaScript stack. Two reveal
+different optional claims, one reveals only the mandatory statements, and one comes from a
+credential whose every statement was mandatory. Changing a mandatory issuer value must make
+verification fail in each case. Context resolution is entirely local;
 unrecognized retrievals fail. Missing native BBS fails the check instead of silently skipping it.
 
 The checked-in lockfile pins the development-only oracle dependencies; they are not runtime NuGet
