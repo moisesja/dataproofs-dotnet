@@ -5,6 +5,12 @@ Rules that recur in this log are promoted to project skills in `.claude/skills/`
 `dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
 the skill in the same change.
 
+## 2026-12-04 — Make security dependency upgrades fail on downgrade
+
+PR #78's existing BBS tests passed with both dependency versions. For an upgrade that carries a
+security fix, add a test for the changed contract or the minimum loaded dependency version. Run it
+against the old and new versions and record both verdicts separately from compatibility results.
+
 ## 2026-11-20 — Finish and publish a bounded PR review promptly
 
 The user twice requested faster completion, then explicitly demanded publication. Once concrete findings are independently reproduced, prioritize posting them over broadening exploratory probes. If the connector lacks write access, promptly use the authenticated CLI; sandboxed keychain failures can appear as invalid credentials, so verify outside the sandbox before declaring authentication blocked.

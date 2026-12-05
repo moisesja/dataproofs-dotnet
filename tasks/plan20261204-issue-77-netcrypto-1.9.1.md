@@ -6,7 +6,7 @@ The owner asked to run the issue-fix workflow for milestone 2.2.0 and approved t
 
 0. Target milestone 2.2.0. The dependency upgrade is the first PR from `origin/main` at `c4e1ff6fbef1c72f1cb3bab505cc7bcb80584c24`, on `fix/issue-77-netcrypto-1.9.1`.
 1. Upgrade the shared `Directory.Packages.props` pin. The published 1.9.1 package is cached from NuGet, and the upstream tag is `4718506`. Its package manifest has the same transitive dependency pins as 1.7.1.
-2. Use the existing suite, lifecycle, key-store, and interop assertions. The committed W3C base vector encodes a 96-byte compressed G2 public key and an 80-byte BBS signature whose G1 point is compressed. The derived vector carries three compressed G1 points. The existing derived-vector test verifies the original and rejects a modified mandatory value. A new duplicate proof test would cover the same behavior.
+2. Use the existing suite, lifecycle, key-store, and interop assertions. The committed W3C base vector encodes a 96-byte compressed G2 public key and an 80-byte BBS signature whose G1 point is compressed. The derived vector carries three compressed G1 points. The existing derived-vector test verifies the original and rejects a modified mandatory value. That test establishes compatibility. A separate runtime version assertion guards the security dependency floor.
 3. Treat follow-on configuration, raw key import validation, and empty-disclosure support as their own milestone issues (#75, #76, and #70).
 
 ## Checklist
@@ -16,7 +16,8 @@ The owner asked to run the issue-fix workflow for milestone 2.2.0 and approved t
 - [x] Confirm restore resolves 1.9.1 and the release build and full test suite pass.
 - [x] Run the pinned JavaScript interoperability check and package and AOT verification.
 - [x] Complete an independent static defensive review and audit public claims.
-- [ ] Open a PR, check CI, and wait for the external reviewer.
+- [x] Open PR #78 and verify initial CI and external review on `e07e6fb`.
+- [ ] Verify the review repair and obtain external approval on the updated head.
 
 ## Review
 
@@ -27,3 +28,23 @@ The owner asked to run the issue-fix workflow for milestone 2.2.0 and approved t
 - Dependency hygiene, API-surface scan, and sample coverage passed. All 16 samples ran successfully.
 - The four-leg macOS arm64 AOT gate matched 29 deterministic values. All cross-verifications and the IL warning scan passed. Native linking reported two local debug module cache warnings.
 - The independent static review caught stale FR-12 language about the BBS message budget and the reason for the empty-shape guards. It also identified the historical dependency note and stricter BLS JWK import behavior. The documentation now reflects those facts. A second pass found no merge blockers. The provider and JWK claims are supported by the tagged implementation and the package's API documentation.
+
+### PR #78 round 1
+
+Review 6199656622 on `e07e6fb2dfcf11e1e67b2732a7342a297bc76ea1` requested changes after all 12 GitHub checks passed.
+
+| Finding | Disposition |
+|---|---|
+| P2-1, missing downgrade regression | Add a test of the NetCrypto assembly actually loaded. Reverting the pin to 1.7.1 gives the intended test failure. Issue #76's stacked tests already cover rejection of invalid BLS JWKs. |
+| P2-2, default verification limit and issuer output | Document the effect on credentials issued on either side of the upgrade. Issue #75 (PR #79) provides verifier configuration and is scheduled for 2.2.0. Preserve issuer behavior in this dependency change. |
+| P2-3, upgrade-window guidance | Identify the affected NetCrypto range, describe the verification impact, and document the direct override. The milestone orchestrator tested published Rdfc 2.0.0 and 2.1.0 with NetCrypto 1.9.1 using their BBS samples and cached official packages. Restore used an offline, audit-disabled configuration for those compatibility checks. Note the provider's ascending-index requirement and the order this library produces. |
+| P3-1, service work budget | Describe what the native proof-message limit bounds and what the service must budget separately. |
+| P3-2, empty-shape guards | Mark the refusals as this library's checks during the dependency upgrade. PR #82 implements issue #70 separately. |
+| P3-3, JWK import scope | Name `FromJsonWebKey` and link the raw and Multikey work in #76. Preserve the existing exception contract. |
+| P3-4, commit history | Add this review response as a separate explanatory commit. |
+
+The version floor test reported the expected failure with loaded assembly version 1.7.1.0. It
+passed after restoring 1.9.1. The Release build completed with zero warnings and errors, and 4,827
+tests passed with zero failures or skips. The second static review checked the test and release
+guidance, and the changelog now distinguishes the fixed limit on the incumbent packages from
+the planned verifier configuration in 2.2.0.
