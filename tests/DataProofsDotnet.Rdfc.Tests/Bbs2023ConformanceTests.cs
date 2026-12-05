@@ -307,6 +307,7 @@ public sealed class Bbs2023ConformanceTests
     [BbsTheory]
     [InlineData("yesterday")]
     [InlineData("2023-08-15T23:36:38")]
+    [InlineData("2023-08-15T23:36:38Z\n")]
     public async Task InvalidCreated_IsRefusedAtCreation(string created)
     {
         var (sk, hmacKey) = KeyMaterial();
@@ -316,6 +317,47 @@ public sealed class Bbs2023ConformanceTests
             Vector("windDoc.json"), options, sk, hmacKey, Pointers("windMandatory.json"));
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*created*dateTimeStamp*");
+    }
+
+    [BbsTheory]
+    [InlineData("tomorrow")]
+    [InlineData("2099-01-01T00:00:00")]
+    public async Task InvalidExpires_IsRefusedAtCreation(string expires)
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var options = VectorOptions() with { Expires = expires };
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            Vector("windDoc.json"), options, sk, hmacKey, Pointers("windMandatory.json"));
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*expires*dateTimeStamp*");
+    }
+
+    [BbsFact]
+    public void StoredBaseWithInvalidCreated_IsRefusedAtDerivation()
+    {
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", "base-invalid-created.json");
+        var act = () => new Bbs2023Cryptosuite().DeriveProof(
+            signedBase, Pointers("windSelective.json"), new byte[4]);
+
+        act.Should().Throw<ProofGenerationException>().WithMessage("*created*dateTimeStamp*");
+    }
+
+    [BbsFact]
+    public void StoredDerivedProofWithInvalidCreated_IsRefusedBySuiteAndPipeline()
+    {
+        var reveal = Fx.Json("constructed", "bbs-2023-input-validation", "derived-invalid-created.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+
+        var direct = new Bbs2023Cryptosuite().VerifyProof(unsecured, proof, publicKey);
+        direct.Verified.Should().BeFalse();
+        direct.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        direct.Problems[0].Message.Should().Contain("created").And.Contain("dateTimeStamp");
+
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var result = pipeline.Verify(reveal, publicKey);
+        result.Verified.Should().BeFalse();
+        result.ProofResults.Should().ContainSingle().Which.Problems.Should().BeEquivalentTo(direct.Problems);
     }
 
     [BbsTheory]

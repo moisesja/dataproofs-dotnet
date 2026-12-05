@@ -20,10 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Base `bbs-2023` issuance rejects a supplied `created` that fails Data Integrity's timestamp
-  parser. Issuance and derivation reject array indexes with a sign, a non-digit character, or a
-  leading zero in a multi-digit index. This includes invalid mandatory pointers in a previously
-  issued base proof. Reissue those bases with RFC 6901 array indexes to derive from them.
+- Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
+  verification also validate `created`. Earlier versions of this library could issue credentials
+  with an invalid `created`. Holders of affected credentials must ask their issuer for a corrected
+  credential. The shared timestamp parser requires an explicit timezone and a value representable
+  by .NET's `DateTimeOffset`. Data Integrity timestamp checks using it reject a trailing newline.
+  [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
+
+- Issuance and derivation reject array indexes with a sign, a non-digit character, or a leading
+  zero in a multi-digit index. This includes invalid mandatory pointers in a previously issued
+  base proof. Reissue those bases with RFC 6901 array indexes to derive from them.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 - `PublicKeyMaterial.FromRaw` and `FromMultikey` now validate decoded keys through NetCrypto.

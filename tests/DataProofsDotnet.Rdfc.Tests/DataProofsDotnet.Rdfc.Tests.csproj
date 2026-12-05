@@ -44,6 +44,7 @@
     <Content Include="../fixtures/w3c/vc-di-eddsa/**/*" LinkBase="fixtures/w3c/vc-di-eddsa" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/w3c/vc-di-ecdsa/**/*" LinkBase="fixtures/w3c/vc-di-ecdsa" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/w3c/vc-di-bbs/**/*" LinkBase="fixtures/w3c/vc-di-bbs" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../fixtures/constructed/bbs-2023-input-validation/*.json" LinkBase="fixtures/constructed/bbs-2023-input-validation" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/contexts/**/*" LinkBase="fixtures/contexts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

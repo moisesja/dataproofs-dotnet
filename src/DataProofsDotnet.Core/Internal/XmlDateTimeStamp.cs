@@ -4,13 +4,13 @@ using System.Text.RegularExpressions;
 namespace DataProofsDotnet.Internal;
 
 /// <summary>
-/// Lexical validation and parsing of XML Schema 1.1 <c>dateTimeStamp</c> values, the
-/// timestamp form VC Data Integrity 1.0 requires for <c>created</c>/<c>expires</c>
-/// (an ISO 8601 date-time with a mandatory timezone designator).
+/// The library's XML Schema 1.1 <c>dateTimeStamp</c> profile for Data Integrity
+/// <c>created</c>/<c>expires</c>. A timezone is required. Values must be representable by
+/// <see cref="DateTimeOffset"/>.
 /// </summary>
 internal static partial class XmlDateTimeStamp
 {
-    [GeneratedRegex(@"^-?\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")]
+    [GeneratedRegex(@"^-?\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})\z")]
     private static partial Regex LexicalForm();
 
     /// <summary>

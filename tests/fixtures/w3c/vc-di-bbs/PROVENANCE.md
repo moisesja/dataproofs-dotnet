@@ -156,10 +156,12 @@ and the array-index interpretation in `jsonPointerToPaths` (§4.7.13). A full di
 the §4.7 primitives against DI-ECDSA, including skolemization and JSON-LD selection,
 was outside this comparison.
 
-- **Proof configuration.** April §3.3.8 step 1 hashes the proof configuration at verification.
+- **Proof configuration.** April §3.3.8 step 1 canonicalizes and hashes the proof options with `proofValue` removed.
   September §3.3.5 delegates to DI 1.1 §4.4.4, whose step 1 uses the canonical proof
   configuration from §4.2.4.2. Step 3 of §4.2.4.2 requires an invalid `created` value
-  to raise `INVALID_PROOF_DATETIME`. This adds a date check on the verification path.
+  to raise `INVALID_PROOF_DATETIME`. This adds a date check on the verification path. The suite uses
+  its existing structured `PROOF_VERIFICATION_ERROR` on invalid dates and fails derivation early
+  so it does not produce a proof that the verifier would refuse.
 - **Selective indexes.** April §3.3.3 computes positions in the non-mandatory message list.
   Step 11 of the 2 September DI 1.1 WD §4.4.3 iterates the combined disclosure. September
   BBS §3.3.4 still passes the resulting indexes to BBS proof generation over the

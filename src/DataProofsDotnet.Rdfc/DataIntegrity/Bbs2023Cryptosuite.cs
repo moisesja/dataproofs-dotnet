@@ -546,6 +546,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         securedBaseDocument = JsonInputCheck.RequireValid(securedBaseDocument, "The secured base document");
 
         var (baseProof, unsecured) = SplitProof(securedBaseDocument);
+        if (baseProof.Created is not null && !XmlDateTimeStamp.TryParse(baseProof.Created, out _))
+        {
+            throw new ProofGenerationException("The base proof 'created' is not a valid dateTimeStamp.");
+        }
+
         Bbs2023ProofValue.BaseProofComponents components;
         try
         {
@@ -630,6 +635,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 return ProofVerificationResult.Failure(
                     ProofProblemCodes.ProofVerificationError,
                     $"The proof type/cryptosuite is not supported by the {Name} cryptosuite.", proof);
+            }
+
+            if (proof.Created is not null && !XmlDateTimeStamp.TryParse(proof.Created, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
             }
 
             if (publicKey.KeyType != KeyType.Bls12381G2)
@@ -1282,6 +1293,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (proofOptions.Created is not null && !XmlDateTimeStamp.TryParse(proofOptions.Created, out _))
         {
             throw new ProofGenerationException("Proof options 'created' is not a valid dateTimeStamp.");
+        }
+
+        if (proofOptions.Expires is not null && !XmlDateTimeStamp.TryParse(proofOptions.Expires, out _))
+        {
+            throw new ProofGenerationException("Proof options 'expires' is not a valid dateTimeStamp.");
         }
     }
 

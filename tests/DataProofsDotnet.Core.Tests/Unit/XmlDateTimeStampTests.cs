@@ -28,6 +28,7 @@ public class XmlDateTimeStampTests
     [InlineData("2026-01-01T00:00:00")] // no timezone designator
     [InlineData("2026-01-01")] // date only
     [InlineData("2026-01-01 00:00:00Z")] // space separator
+    [InlineData("2026-01-01T00:00:00Z\n")] // trailing newline
     [InlineData("2026-13-01T00:00:00Z")] // month out of range (lexically OK, value invalid)
     [InlineData("2026-01-01T25:00:00Z")] // hour out of range
     [InlineData("not-a-date")]
