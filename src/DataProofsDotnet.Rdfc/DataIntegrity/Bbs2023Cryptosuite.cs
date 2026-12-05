@@ -93,7 +93,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     private const string PartOfAValue = "A JSON pointer selects part of a value, not a whole statement of the document.";
     private const string PointerMismatch = "A JSON pointer does not match the document.";
     private const string StoredMandatoryPointerMismatch =
-        "A mandatory pointer in the base proof does not resolve under RFC 6901.";
+        "A mandatory pointer in the base proof does not resolve to a selectable value.";
 
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
 

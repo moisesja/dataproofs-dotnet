@@ -404,7 +404,7 @@ public sealed class Bbs2023ConformanceTests
             signedBase, Pointers("windSelective.json"), new byte[4]);
 
         act.Should().Throw<ProofGenerationException>()
-            .WithMessage("A mandatory pointer in the base proof does not resolve under RFC 6901.");
+            .WithMessage("A mandatory pointer in the base proof does not resolve to a selectable value.");
     }
 
     [BbsFact]
@@ -416,7 +416,7 @@ public sealed class Bbs2023ConformanceTests
             document, Pointers("windSelective.json"), new byte[4]);
 
         act.Should().Throw<ProofGenerationException>()
-            .WithMessage("A mandatory pointer in the base proof does not resolve under RFC 6901.");
+            .WithMessage("A mandatory pointer in the base proof does not resolve to a selectable value.");
     }
 
     [BbsTheory]

@@ -189,4 +189,6 @@ time follows the malformed expiry date, so trimming the newline in the pipeline 
 produce an elapsed-expiry error instead.
 
 The two diagnostic regressions and the published-base derivation control passed after the
-wording change. The follow-up reply records full build and test results for its exact head.
+wording change. Static review noted that a JSON null value can be located by RFC 6901 but is
+not selectable in this suite. The final diagnostic describes the mandatory pointer's failure
+to reach a selectable value. The follow-up reply records full results for its exact head.
