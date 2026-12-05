@@ -117,7 +117,7 @@ public class ControllerAuthorizationTests
     {
         var result = await Pipeline.VerifyAsync(
             Fx.Json(In("signed-assertion.json")),
-            new ThrowingResolver(),
+            new ThrowingResolver(new InvalidOperationException("Resolver infrastructure fault.")),
             new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.AssertionMethod });
 
         result.Verified.Should().BeFalse();
@@ -125,10 +125,25 @@ public class ControllerAuthorizationTests
             .ContainSingle(p => p.Code == ProofProblemCodes.ProofVerificationError);
     }
 
-    private sealed class ThrowingResolver : IVerificationMethodResolver
+    [Fact]
+    public async Task Resolver_ReportsUnavailableBlsValidationWithoutRequiringBbs()
+    {
+        var cause = new DllNotFoundException("A test-only loader diagnostic.");
+        var result = await Pipeline.VerifyAsync(
+            Fx.Json(In("signed-assertion.json")),
+            new ThrowingResolver(new BlsPublicKeyValidationUnavailableException(cause)),
+            new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.AssertionMethod });
+
+        result.Verified.Should().BeFalse();
+        var problem = result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle().Which;
+        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        problem.Message.Should().Be("Verification method resolution failed (BlsPublicKeyValidationUnavailableException).");
+    }
+
+    private sealed class ThrowingResolver(Exception failure) : IVerificationMethodResolver
     {
         public Task<ResolvedVerificationMethod?> ResolveAsync(
             string verificationMethodUrl, CancellationToken cancellationToken = default)
-            => throw new InvalidOperationException("Resolver infrastructure fault.");
+            => throw failure;
     }
 }

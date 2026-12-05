@@ -12,9 +12,10 @@ namespace DataProofsDotnet;
 /// <remarks>
 /// Byte conventions match NetCrypto/NetCid: raw 32 bytes for Ed25519/X25519, SEC1
 /// compressed points for the NIST and secp256k1 curves (33/49/67 bytes), and compressed
-/// G1/G2 points for BLS12-381. NetCrypto checks canonical lengths, validates the
-/// NIST and secp256k1 points on their curves, and validates BLS12-381 points using its
-/// native point validator. Instances are immutable and thread-safe.
+/// G1/G2 points for BLS12-381. Raw and Multikey imports require canonical key
+/// lengths. NetCrypto validates NIST and secp256k1 points on their curves and
+/// validates compressed BLS12-381 points through all three import factories.
+/// Instances are immutable and thread-safe.
 /// </remarks>
 public sealed class PublicKeyMaterial
 {
@@ -142,19 +143,16 @@ public sealed class PublicKeyMaterial
 
     private static bool IsBlsValidatorUnavailable(Exception exception)
     {
-        while (exception is TypeInitializationException { InnerException: { } cause } initialization)
+        // Both callers have selected BLS. A duplicate native resolver is reported
+        // from its binding initializer, and Native AOT may omit initializer names.
+        var initializationFailed = exception is TypeInitializationException;
+        while (exception is TypeInitializationException { InnerException: { } cause })
         {
-            // The binding's initializer only registers its DllImport resolver. A host
-            // resolver already registered for that assembly makes registration fail.
-            if (initialization.TypeName == "Nethermind.Crypto.Bls" && cause is InvalidOperationException)
-            {
-                return true;
-            }
-
             exception = cause;
         }
 
         return exception is DllNotFoundException or EntryPointNotFoundException
-            or BadImageFormatException or PlatformNotSupportedException;
+            or BadImageFormatException or PlatformNotSupportedException
+            || (initializationFailed && exception is InvalidOperationException);
     }
 }

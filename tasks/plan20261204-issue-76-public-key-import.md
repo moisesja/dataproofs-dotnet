@@ -218,3 +218,34 @@ converter is outside the reviewed Core import boundary.
   Dependency hygiene, API surface, sample coverage, all 16 samples, JavaScript
   interop, and all four macOS arm64 AOT legs passed. The linker emitted its local
   debug module-cache note. Package smoke remains in main-targeted CI.
+
+### PR #80 reviews 6203850234 and 6203988934 on cd488ae
+
+Both reviews confirm the two prior blockers are fixed. Preserve ordinary key-input
+errors and the distinct Core host-fault contract. Classify a wrapped
+`InvalidOperationException` inside the already-selected BLS path without reading the
+initializer name, which differs under Native AOT. Use a separate JIT and Native AOT
+smoke invocation with an existing valid G1 fixture so the real duplicate-resolver
+control can run before the ordinary parity operation loads the binding.
+
+Scope the class length remark to raw and Multikey and retain the converter's BLS
+JWK validation. Keep the pre-existing Ed25519 and X25519 JWK acceptance. Replace the
+unreachable lifecycle sample catch with an explicit coverage allowlist rationale.
+Add raw and Multikey G1 native availability controls, preserve the documented
+snapshot boundary, and document the exception's library-created design, separate
+BBS capability and resolver diagnostic follow-on in #71. The JOSE converter and
+raw BBS issuance remain separate source boundaries.
+
+Addendum 6204092060 added a valid X25519 acceptance row, the G1 availability gap,
+and a request to prove the resolver diagnostic without depending on the BBS library.
+A Core fact over the real resolver pipeline carries an injected typed BLS loader
+failure and checks its failure code and diagnostic. The genuine W3C BBS test retains
+the live positive and selective-loader controls. The public API entry is in ordinal
+order. The coverage tool's existing text matching is outside this change. The new
+type's allowlist rationale points to the native and resolver regressions instead of a
+sample text reference.
+
+The reviewed head passes the new duplicate-resolver smoke command under JIT for all
+three factories. Its osx-arm64 Native AOT run fails at the first factory with
+`TypeInitializationException`. The nameless-wrapper Core control also fails on that
+head, with the other 61 focused Core checks green.

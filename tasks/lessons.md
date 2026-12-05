@@ -14,6 +14,8 @@ each named public boundary on that head. Bring prerequisite fixes into the stack
 claiming their behavior. Keep distinct controls for invalid input and host failures.
 Follow that distinction through the consumer pipeline when it reduces exception
 details to a type name. Test each key type and encoding named by a validation change.
+When classification depends on runtime exception metadata, verify that metadata in
+the native binary. A sample coverage count can reflect text rather than execution.
 
 ## 2026-12-04 — Make security dependency upgrades fail on downgrade
 

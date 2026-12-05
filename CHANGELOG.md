@@ -27,10 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   key. Valid keys retain their canonical encoding. Raw, Multikey, and JWK imports of BLS keys
   require NetCrypto's separate native point validator. Its package ships native libraries for
   `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`. Loader, linkage, platform, or
-  duplicate-resolver failures raise `BlsPublicKeyValidationUnavailableException` with the original
-  cause. Resolver-based Data Integrity verification identifies that exception in its
-  `PROOF_VERIFICATION_ERROR` diagnostic. `Bbs2023Cryptosuite.IsAvailable` probes the BBS provider.
-  Point validation adds work at import. Resolvers can reuse validated `PublicKeyMaterial` while the
+  duplicate-resolver failures raise `BlsPublicKeyValidationUnavailableException` and retain the
+  original exception chain. Resolver-based Data Integrity verification identifies that exception
+  in its `PROOF_VERIFICATION_ERROR` diagnostic. `Bbs2023Cryptosuite.IsAvailable` probes the separate BBS
+  provider. Default BLS key generation also uses the native BLS binding. [Issue #71](https://github.com/moisesja/dataproofs-dotnet/issues/71) tracks machine-readable
+  verification reasons. Point validation adds work at import. Resolvers can reuse validated `PublicKeyMaterial` while the
   resolved key remains current.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 

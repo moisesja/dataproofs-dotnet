@@ -54,15 +54,31 @@ public sealed class BlsJwkAvailabilityTests
     {
         // The import paths normally reach this classifier through the binding's type initializer.
         // Check the direct form here without changing the native binding.
-        var classify = typeof(PublicKeyMaterial)
-            .GetMethod("IsBlsValidatorUnavailable", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.NotNull(classify);
-        var predicate = classify.CreateDelegate<Func<Exception, bool>>();
+        var predicate = NativeAvailabilityPredicate();
 
         Assert.True(predicate(new EntryPointNotFoundException()));
         Assert.False(predicate(new InvalidOperationException()));
-        Assert.False(predicate(new TypeInitializationException("UnrelatedBinding", new InvalidOperationException())));
         Assert.False(predicate(new TypeInitializationException("Nethermind.Crypto.Bls", new ArgumentException())));
+    }
+
+    [Theory]
+    [InlineData("P1Affine", "Nethermind.Crypto.Bls")]
+    [InlineData("", "")]
+    public void NativeAvailabilityPredicate_MatchesWrappedResolverFailureWithOrWithoutTypeNames(
+        string outerTypeName, string innerTypeName)
+    {
+        var failure = new TypeInitializationException(outerTypeName,
+            new TypeInitializationException(innerTypeName, new InvalidOperationException()));
+
+        Assert.True(NativeAvailabilityPredicate()(failure));
+    }
+
+    private static Func<Exception, bool> NativeAvailabilityPredicate()
+    {
+        var classify = typeof(PublicKeyMaterial)
+            .GetMethod("IsBlsValidatorUnavailable", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(classify);
+        return classify.CreateDelegate<Func<Exception, bool>>();
     }
 
     private static JsonWebKey ValidBlsJwk(KeyType keyType)

@@ -14,6 +14,7 @@ const DataProofsDotnet.DataIntegrity.ProofPurposes.Authentication = "authenticat
 const DataProofsDotnet.DataIntegrity.ProofPurposes.CapabilityDelegation = "capabilityDelegation" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.CapabilityInvocation = "capabilityInvocation" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.KeyAgreement = "keyAgreement" -> string!
+DataProofsDotnet.BlsPublicKeyValidationUnavailableException
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.CryptosuiteRegistry() -> void
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.GetByName(string? name) -> DataProofsDotnet.DataIntegrity.ICryptosuite?
@@ -125,7 +126,6 @@ DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Relationships.init -> 
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver.ResolveAsync(string! verificationMethodUrl, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod?>!
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver.StaticVerificationMethodResolver(System.Collections.Generic.IEnumerable<DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod!>! methods) -> void
-DataProofsDotnet.BlsPublicKeyValidationUnavailableException
 DataProofsDotnet.DataProofsException
 DataProofsDotnet.DataProofsException.DataProofsException() -> void
 DataProofsDotnet.DataProofsException.DataProofsException(string! message) -> void

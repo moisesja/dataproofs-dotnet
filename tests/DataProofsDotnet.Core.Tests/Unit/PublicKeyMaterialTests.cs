@@ -209,7 +209,8 @@ public class PublicKeyMaterialTests
     [Theory]
     [InlineData(KeyType.P521, 66)]
     [InlineData(KeyType.Secp256k1, 32)]
-    public void AllFactories_KeepCanonicalEcKey(KeyType keyType, int scalarLength)
+    [InlineData(KeyType.X25519, 32)]
+    public void AllFactories_KeepCanonicalGeneratedKey(KeyType keyType, int scalarLength)
     {
         var scalar = new byte[scalarLength];
         scalar[^1] = 1;
