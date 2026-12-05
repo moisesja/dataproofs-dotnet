@@ -125,7 +125,17 @@ public class PublicKeyMaterialTests
         };
 
         FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(jwk))
-            .Should().ThrowExactly<ArgumentException>();
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("jwk");
+    }
+
+    [Fact]
+    public void AllFactories_KeepTheCanonicalG1FixtureKey()
+    {
+        var keyType = KeyType.Bls12381G1;
+        var keyBytes = BlsFixtureKey(keyType);
+        var multikey = Multikey.Encode(keyType.GetMulticodec(), keyBytes);
+
+        AssertCanonicalBytes(keyType, keyBytes, multikey);
     }
 
     [Theory]
@@ -139,14 +149,26 @@ public class PublicKeyMaterialTests
                 .GetProperty("publicKeyMultibase").GetString()!;
         Multikey.TryDecode(multikey, out _, out var keyBytes).Should().BeTrue();
 
+        AssertCanonicalBytes(keyType, keyBytes!, multikey);
+    }
+
+    internal static byte[] BlsFixtureKey(KeyType keyType)
+        => keyType == KeyType.Bls12381G1
+            // BP1, the compressed G1 base point used by NetCrypto's BLS validation vectors.
+            ? Convert.FromHexString("97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb")
+            : Convert.FromHexString(Fx.Json("w3c", "vc-di-bbs", "TestVectors", "BBSKeyMaterial.json")
+                .GetProperty("publicKeyHex").GetString()!);
+
+    private static void AssertCanonicalBytes(KeyType keyType, byte[] keyBytes, string multikey)
+    {
         var fromMultikey = PublicKeyMaterial.FromMultikey(multikey);
         var fromRaw = PublicKeyMaterial.FromRaw(keyType, keyBytes);
-        var fromJwk = PublicKeyMaterial.FromJsonWebKey(JwkConverter.ToPublicJwk(keyType, keyBytes!));
+        var fromJwk = PublicKeyMaterial.FromJsonWebKey(JwkConverter.ToPublicJwk(keyType, keyBytes));
 
         foreach (var key in new[] { fromMultikey, fromRaw, fromJwk })
         {
             key.KeyType.Should().Be(keyType);
-            key.KeyBytes.ToArray().Should().Equal(keyBytes!);
+            key.KeyBytes.ToArray().Should().Equal(keyBytes);
             key.ToMultikey().Should().Be(multikey);
         }
     }

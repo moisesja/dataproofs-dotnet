@@ -84,24 +84,29 @@ public sealed class PublicKeyMaterial
     /// with the identity excluded.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// The JWK is malformed or unsupported, or the native BLS validator is unavailable on the host.
+    /// The JWK is malformed or unsupported, its BLS key is invalid, or the native BLS validator is unavailable.
     /// </exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">The EC coordinates are invalid.</exception>
     public static PublicKeyMaterial FromJsonWebKey(JsonWebKey publicKeyJwk)
     {
         ArgumentNullException.ThrowIfNull(publicKeyJwk);
 
+        // NetCrypto reads these four fields. The same owned snapshot drives extraction and
+        // error classification, even if the caller changes its JWK during extraction.
+        var jwk = new JsonWebKey
+        {
+            Kty = publicKeyJwk.Kty,
+            Crv = publicKeyJwk.Crv,
+            X = publicKeyJwk.X,
+            Y = publicKeyJwk.Y,
+        };
+        var isBls = jwk.Kty == "OKP" && jwk.Crv is "BLS12381G1" or "BLS12381G2";
         try
         {
-            var (keyType, publicKey) = JwkConverter.ExtractPublicKey(publicKeyJwk);
+            var (keyType, publicKey) = JwkConverter.ExtractPublicKey(jwk);
             return new PublicKeyMaterial(keyType, publicKey);
         }
-        catch (Exception ex) when (
-            publicKeyJwk.Kty == "OKP" &&
-            publicKeyJwk.Crv is "BLS12381G1" or "BLS12381G2" &&
-            (ex is TypeInitializationException ? ex.GetBaseException() : ex)
-                is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
-                    or PlatformNotSupportedException)
+        catch (Exception ex) when (isBls && IsBlsValidatorUnavailable(ex))
         {
             throw new ArgumentException("The native BLS public-key validator could not load.",
                 nameof(publicKeyJwk), ex);
@@ -133,11 +138,27 @@ public sealed class PublicKeyMaterial
             throw new ArgumentException($"The bytes are not a valid {keyType} public key.", parameterName, ex);
         }
         catch (Exception ex) when (
-            keyType is KeyType.Bls12381G1 or KeyType.Bls12381G2 &&
-            (ex is TypeInitializationException ? ex.GetBaseException() : ex)
-                is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+            (keyType is KeyType.Bls12381G1 or KeyType.Bls12381G2) && IsBlsValidatorUnavailable(ex))
         {
             throw new ArgumentException("The native BLS public-key validator could not load.", parameterName, ex);
         }
+    }
+
+    private static bool IsBlsValidatorUnavailable(Exception exception)
+    {
+        while (exception is TypeInitializationException { InnerException: { } cause } initialization)
+        {
+            // The binding's initializer only registers its DllImport resolver. A host
+            // resolver already registered for that assembly makes registration fail.
+            if (initialization.TypeName == "Nethermind.Crypto.Bls" && cause is InvalidOperationException)
+            {
+                return true;
+            }
+
+            exception = cause;
+        }
+
+        return exception is DllNotFoundException or EntryPointNotFoundException
+            or BadImageFormatException or PlatformNotSupportedException;
     }
 }

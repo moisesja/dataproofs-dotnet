@@ -21,9 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Imports reject invalid EC points and malformed, non-subgroup, or identity BLS12-381 points as
   `ArgumentException` with the factory's parameter name. Earlier versions could export some of those
   invalid keys as Multikeys. The importer now refuses those Multikeys, so regenerate or replace the
-  key. Valid keys retain their canonical encoding. BLS import requires NetCrypto’s native point validator.
-  If that validator cannot load, both factories throw `ArgumentException` with the factory's
-  parameter name and preserve the load failure as the underlying cause.
+  key. Valid keys retain their canonical encoding. Raw, Multikey, and JWK imports of BLS keys
+  require NetCrypto's native point validator. Its package ships native libraries for `linux-x64`,
+  `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`. If the validator cannot initialize because
+  of a load or linkage failure or an already registered resolver, import throws `ArgumentException`
+  naming the factory parameter. The message identifies the host failure and the exception preserves
+  the underlying cause.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Security
@@ -33,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DataProofsDotnet.Rdfc` release through 2.1.0 resolve an affected NetCrypto version before 1.8.0.
   The 1.9.1 upgrade also validates BLS public keys at JWK import and includes private-key
   handling fixes. [NetCrypto 1.8.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.8.0)
+  [NetCrypto 1.9.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.0)
   [NetCrypto 1.9.1 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.1)
   [Issue #77](https://github.com/moisesja/dataproofs-dotnet/issues/77)
   - **Before 2.2.0 is available**, add `<PackageReference Include="NetCrypto" Version="1.9.1" />`
@@ -49,9 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     NetCrypto also requires strictly ascending disclosed message indexes. The 2.0.0 and 2.1.0
     derivation paths already emitted them in that order.
   - **BLS JWK import.** `PublicKeyMaterial.FromJsonWebKey` now requires the canonical compressed
-    encoding of a non-identity point in the prime-order subgroup. Import reports an
-    `ArgumentException` if the native BLS validator is unavailable on the host. Equivalent validation
-    for raw and Multikey imports is tracked separately.
+    encoding of a non-identity point in the prime-order subgroup. See the public-key import fix
+    above for the native runtime requirement and host failure diagnostic.
     [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
   - The dependency upgrade alone retains this library's issuance and derivation checks for
     all-mandatory credentials and mandatory-only disclosures, respectively.

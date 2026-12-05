@@ -95,3 +95,50 @@ and parameter mapping. The linked-library failure paths beyond a missing library
 were verified by source inspection.
 Native AOT also passed all four macOS arm64 legs, deterministic parity, cross-verification,
 and the IL allowlist scan. CI and external review remain the remote merge gates.
+
+### Review plan for PR #80 comment 7431664137
+
+- [x] Collect all review channels. The carry-over comment reviewed `a7eef2e`; there
+  are no additional reviews or inline comments in that round.
+- [x] Merge #79 head `8bc09cb` by ordinary merge, taking the merged #78 JWK
+  behavior and preserving its loader regression.
+- [x] Prove missing or unsupported native loading and the duplicate-resolver control
+  through isolated loader tests. Include good G1/G2 keys, ordinary invalid key controls
+  and a successful Ed25519 import in the isolated context.
+- [x] Snapshot the four JWK fields NetCrypto reads and share one narrow failure
+  predicate across all factories. Describe platform support and the original cause.
+- [x] Recheck the requested mutations, compatibility, full gates and independent
+  review.
+- [ ] Publish the verified head and reply to the review comment.
+
+On merged baseline `6fd2089`, the 39 focused tests reported four failures and 35
+passes. Three availability rows reached the escaping initialization error: unsupported
+platform through raw import and duplicate resolver initialization through JWK and raw
+import. The fourth was the direct classifier control, whose shared classifier was
+absent at baseline. All 39 passed with the repair. The isolated test covers all four
+loader/linkage types through each import, the host's duplicate resolver through each
+import, and a valid Ed25519 JWK in the failing loader context. G1 and G2 fixture keys
+import successfully with the native validator, and the BLS identity and off-curve EC
+fixture tests retain the existing JWK errors. The four-field snapshot creates one
+object consumed by both NetCrypto extraction and classification.
+
+| Scratch control | Result |
+| --- | --- |
+| Make the JWK catch unconditional | 3 failures, 36 passes. The off-curve EC exception and wrong-length and identity BLS JWK parameters were altered. |
+| Drop the JWK BLS guard and accept only wrapped faults | 1 failure, 38 passes. The direct entry-point failure was missed. The BLS guard alone cannot be distinguished by ordinary non-BLS JWK inputs in the pinned converter because they never reach native BLS loading. |
+
+The dedicated duplicate-resolver classification is tied to a direct `InvalidOperationException`
+from the pinned `Nethermind.Crypto.Bls` initializer. The classifier also checks that
+other initializer names and other underlying failures retain their original classification.
+Independent static review checked those conditions, the snapshot, the package’s five
+native RIDs, and the preserved exception contract. The NetCrypto 1.9.0 release link now
+supports the BLS validation and BBS message-limit statements.
+
+Warnings-as-errors build reports zero warnings and errors. The solution suite passed
+4,857 tests with zero skips (API surface 8, DI 11, Cose 129, Jose 2,071, Core 761,
+Legacy 603, Rdfc 1,274). Dependency, public API, coverage and all 16 samples passed.
+The two cross-stack BBS disclosures verified and the modified disclosure was rejected.
+Four local macOS arm64 AOT legs passed, including parity, cross-verification and the
+IL scan. The linker emitted a local debug module-cache note. Package smoke remains
+in main-targeted CI. The reviewer’s pre-existing raw BBS issuance observation belongs
+to the separate `CreateBaseProofAsync` call path.
