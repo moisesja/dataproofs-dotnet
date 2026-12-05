@@ -100,8 +100,9 @@ registry.Register(Bbs2023Cryptosuite.CreateWithProofMessageLimit(maxProofMessage
 var pipeline = new DataIntegrityProofPipeline(registry);
 ```
 
-An over-limit presentation fails verification before NetCrypto calls the native BBS verifier.
-The limit applies within BBS proof verification. For request and document processing limits, see the
+When a presentation reaches BBS verification and exceeds the limit, NetCrypto rejects it before
+calling the native verifier. The result uses `PROOF_VERIFICATION_ERROR` with the message “The BBS
+derived proof exceeds the verification message limit.” For request and document processing limits, see the
 [BBS service admission example](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/README.md).
 
 ## Native AOT and trimming
