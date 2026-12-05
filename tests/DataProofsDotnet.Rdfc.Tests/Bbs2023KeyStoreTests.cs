@@ -78,6 +78,7 @@ public sealed class Bbs2023KeyStoreTests
         WindMandatory(),
         Array.Empty<string>(),
         new[] { "/issuer" },
+        new[] { "" },
     };
 
     [BbsTheory]
@@ -130,7 +131,7 @@ public sealed class Bbs2023KeyStoreTests
         var info = await store.ImportAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
         var suite = new Bbs2023Cryptosuite();
         var document = WindDoc();
-        string[] mandatory = allMandatory ? [""] : ["/issuer", "/type"];
+        string[] mandatory = allMandatory ? [""] : ["/issuer", "/credentialSubject/sailNumber"];
 
         var baseProof = await suite.CreateBaseProofAsync(
             document, BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
@@ -150,9 +151,25 @@ public sealed class Bbs2023KeyStoreTests
 
         var proofValue = reveal.GetProperty("proof").GetProperty("proofValue").GetString()!;
         Bbs2023ProofValue.ParseDerivedProof(proofValue).SelectiveIndexes.Should().BeEmpty();
-        VerifyReveal(suite, reveal, publicKey).Verified.Should().BeTrue();
-        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
-            .Verify(reveal, publicKey).Verified.Should().BeTrue();
+        BbsDisclosureAssertions.VerifyAndRejectMismatches(suite, reveal, publicKey);
+    }
+
+    [BbsFact]
+    public async Task AStoreThatAnswersWithAnotherKeysZeroMessageSignature_IssuesNoProof()
+    {
+        var (_, hmacKey) = KeyMaterial();
+        var (store, info) = await StoreWithVectorKeyAsync();
+        using var alternateKey = Fx.KeyGen.Generate(KeyType.Bls12381G2);
+        using var storeLifetime = store;
+        var provider = new DefaultBbsCryptoProvider();
+        store.TamperSignature = (request, _) => alternateKey.WithPrivateKey(
+            privateKey => provider.Sign(privateKey, [], request.Header.Span));
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, [""]);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*does not verify*");
+        store.LastBbsRequest!.Messages.Should().BeEmpty();
     }
 
     [BbsFact]

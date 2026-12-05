@@ -522,9 +522,16 @@ public sealed class Bbs2023ConformanceTests
         boards.GetArrayLength().Should().Be(1);
         boards[0].GetProperty("year").GetInt32().Should().Be(2022);
         boards[0].TryGetProperty("boardName", out _).Should().BeFalse();
-        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
-        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
-            .Verify(reveal, publicKey).Verified.Should().BeTrue();
+        BbsDisclosureAssertions.VerifyAndRejectMismatches(suite, reveal, publicKey);
+
+        var verifier = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(verifier);
+        var message = "The BBS derived proof has a message count of 14, exceeding the verification limit of 0.";
+        HasVerificationFailure(verifier.VerifyProof(unsecured, proof, publicKey), message);
+        var pipelineResult = new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey);
+        pipelineResult.Verified.Should().BeFalse();
+        HasVerificationFailure(pipelineResult.ProofResults.Should().ContainSingle().Subject, message);
     }
 
     [BbsFact]
@@ -546,9 +553,13 @@ public sealed class Bbs2023ConformanceTests
         var components = Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!);
         components.SelectiveIndexes.Should().BeEmpty();
         components.MandatoryIndexes.Should().NotBeEmpty();
-        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
-        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
-            .Verify(reveal, publicKey).Verified.Should().BeTrue();
+        BbsDisclosureAssertions.VerifyAndRejectMismatches(suite, reveal, publicKey);
+
+        var verifier = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(verifier);
+        verifier.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey).Verified.Should().BeTrue();
     }
 
     [BbsFact]

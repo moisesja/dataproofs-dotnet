@@ -72,7 +72,8 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// it, so its blank nodes stay blank; and the derived proof's label map is keyed by the reveal's
 /// canonical (<c>c14n*</c>) labels, which the verifier recomputes by canonicalizing the reveal as
 /// given. The W3C derived-proof vector verifies here; the committed cross-stack check exercises
-/// two sample disclosures. Unicode code-point ordering differs from the reference's UTF-16
+/// four sample disclosures, including mandatory-only disclosure and a disclosure from an
+/// all-mandatory base. Unicode code-point ordering differs from the reference's UTF-16
 /// ordering for some character pairs. The suite is pinned to a Candidate Recommendation draft (PRD §12.3).
 /// </para>
 /// <para>
@@ -192,13 +193,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// same key and inputs (issue #44). The key is read once, into a pinned copy that is cleared after use, and the
     /// public key the proof carries and the signature both come from that copy.
     /// </remarks>
-    /// <param name="unsecuredDocument">The JSON-LD object to secure.</param>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
     /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>,
     /// cryptosuite <c>bbs-2023</c>); no <c>proofValue</c>.</param>
     /// <param name="bbsPrivateKey">The issuer's 32-byte BLS12-381-G2 BBS private key.</param>
     /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
-    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting the always-revealed group. Each
-    /// must select whole statements of the document, not part of a value.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the
+    /// always-revealed group. A set covering every statement is valid. The empty pointer
+    /// (<c>""</c>) selects the whole document.</param>
     /// <param name="cancellationToken">Cancels the signing operation.</param>
     /// <returns>The completed base proof including its <c>u2V0C…</c> <c>proofValue</c>.</returns>
     /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid for this suite.</exception>
@@ -289,6 +291,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// the header, as a SHA-256 hash, and the HMAC key does not reach it. A remote key service
     /// therefore learns the credential's selectively disclosable content, which an
     /// <see cref="ISigner"/> for the other suites, signing a hash, never sees.
+    /// When every statement is mandatory, <see cref="ICapableKeyStore.SignBbsAsync"/> receives an
+    /// empty message list and the BBS header. The store must support that request to issue the proof.
     /// </para>
     /// <para>
     /// The HMAC key is not signing-key material: the holder receives it inside the base proof to
@@ -296,7 +300,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <c>RandomNumberGenerator.GetBytes(32)</c>.
     /// </para>
     /// </remarks>
-    /// <param name="unsecuredDocument">The JSON-LD object to secure.</param>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
     /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>,
     /// cryptosuite <c>bbs-2023</c>); no <c>proofValue</c>.</param>
     /// <param name="keyStore">The store that holds the issuer's BLS12-381-G2 key.</param>
@@ -304,8 +308,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="instanceId">The key instance <paramref name="alias"/> must hold, as returned when
     /// the key was generated or imported (<see cref="StoredKeyInfo.InstanceId"/>).</param>
     /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
-    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting the always-revealed group. Each
-    /// must select whole statements of the document, not part of a value.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the
+    /// always-revealed group. A set covering every statement is valid. The empty pointer
+    /// (<c>""</c>) selects the whole document.</param>
     /// <param name="cancellationToken">Cancels the operation; passed to both store calls.</param>
     /// <returns>The completed base proof including its <c>u2V0C…</c> <c>proofValue</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="proofOptions"/>,
@@ -313,8 +318,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="alias"/> is empty or
     /// <paramref name="instanceId"/> is the default value; or the store refuses the alias, the instance
-    /// id or the size of the request (its message-count and <see cref="KeyStoreCapability.MaxInputBytes"/>
-    /// bounds).</exception>
+    /// id or the size of the request (including an empty message list or exceeding its message-count
+    /// or <see cref="KeyStoreCapability.MaxInputBytes"/> bounds).</exception>
     /// <exception cref="ProofGenerationException">The options, document or pointers are invalid for
     /// this suite; the stored key is not a BLS12-381-G2 key; or the store's signature does not verify
     /// under the key's public key.</exception>
@@ -513,10 +518,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// caller's runs, and each is read once, so code that changes them meanwhile does not change the derived proof.
     /// </remarks>
     /// <param name="securedBaseDocument">The document secured with a <c>bbs-2023</c> base proof.</param>
-    /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.</param>
+    /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.
+    /// Pass an empty list to reveal only the mandatory statements when the base proof covers any.</param>
     /// <param name="presentationHeader">The holder's presentation header (binds the derived proof).</param>
     /// <returns>The reveal document carrying the <c>u2V0D…</c> derived proof.</returns>
-    /// <exception cref="ProofGenerationException">The base document or pointers are invalid.</exception>
+    /// <exception cref="ProofGenerationException">The base document or pointers are invalid, or the
+    /// disclosure would reveal no RDF statements.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public JsonElement DeriveProof(
         JsonElement securedBaseDocument,

@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `bbs-2023` holders can disclose only mandatory statements. Both base-proof issuance overloads
-  support credentials whose every statement is mandatory. The pinned JavaScript verifier checks
-  both shapes. Issuance and derivation still require at least one statement in the base and
-  reveal documents, respectively.
+- A `bbs-2023` holder can pass an empty selective pointer list to `DeriveProof` to reveal the
+  mandatory statements alone. Both base-proof issuance overloads support credentials whose every
+  statement is mandatory. The pinned JavaScript verifier checks both shapes. Issuance requires at
+  least one RDF statement in the base document. Derivation requires at least one in the reveal.
+  Holders on 2.1.0 need to upgrade to derive
+  from an all-mandatory base or to present only the mandatory statements. Verifiers on 2.1.0 already
+  accept both presentation shapes.
   [Issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)
 
 - Added `Bbs2023Cryptosuite.CreateWithProofMessageLimit` so verifiers can set the maximum number of
@@ -1001,8 +1004,7 @@ require the combined release classification stated at the top of this entry.
   is mandatory.** The spec allows both (zero disclosed BBS messages, zero signed messages); NetCrypto
   1.7.1's BBS provider needs at least one revealed index and at least one message. Both are refused
   with `ProofGenerationException` naming the remedy: select at least one non-mandatory statement, or
-  leave one. Support was added after 2.1.0 with NetCrypto 1.9.1
-  ([issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)).
+  leave one. Lifting this needs a NetCrypto change.
 
 ## [1.5.0] - 2026-10-28
 

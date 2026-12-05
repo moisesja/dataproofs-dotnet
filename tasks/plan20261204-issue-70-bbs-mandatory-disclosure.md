@@ -46,12 +46,12 @@ through the same provider. The predecessor's `PrepareBaseProof` and
 
 ## Review
 
-The focused predecessor run had five failures and two passes. All five
-new positive cases stopped at a former restriction. Both no-reveal controls
-passed. The fixed focused run passed nine cases. Disabling the zero-statement
-issuance and disclosure guards in a temporary copy made only the two matching
-negative controls fail. The first full run also found two older assertions
-of the former restrictions. The revised root-pointer test checks raw signature
+The initial focused run on the unmerged predecessor had five failures and
+two passes. All five new positive cases stopped at a former restriction.
+Both no-reveal controls in that filter passed. The fixed focused run passed
+nine cases. An initial guard-control filter detected omission of the
+zero-statement issuance and disclosure guards in two test cases. The first
+full run also found two older assertions of the former restrictions. The revised root-pointer test checks raw signature
 verification over zero BBS messages. The revised store-preflight case checks
 that a zero-RDF document is refused before accessing the store.
 
@@ -90,3 +90,47 @@ tests. Dependency and API checks, sample coverage, and all 16 sample runs
 passed. The JavaScript verifier accepted all four disclosures and rejected
 each modified issuer value. All four macOS arm64 AOT and JIT parity modes,
 both BLS host-resolver checks, and the IL scan passed.
+
+### PR #82 review round 1 — 2026-12-05
+
+Reviews 6205352879 and 6205396050 assessed
+`30784b64300589fa18d843bee3494dd50c3a55ff`. The follow-up requested production
+verification regression coverage for both zero-disclosure shapes before merge.
+The review found the verifier already returns a failed result for mismatched
+reveals. It also identified stale PR numbers and descriptions, missing public
+API documentation, and the holder upgrade consequence. [Initial review](https://github.com/moisesja/dataproofs-dotnet/pull/82#pullrequestreview-6205352879),
+[follow-up](https://github.com/moisesja/dataproofs-dotnet/pull/82#pullrequestreview-6205396050).
+
+The review's run of the fully committed tests on main at `799a668` reported
+eight failures. The zero-RDF test was one of those eight because main used
+the old diagnostic for the same rejection. The review's complete
+guard-control runs covered three cases across the two guards: both
+zero-statement issuance tests and the empty-selection derivation test.
+These are different runs and filters from the initial checks above.
+
+The new tests exercise ordinary signed disclosures through the production
+suite and pipeline. The cases cover a changed issuer, a missing mandatory
+statement, and an independently generated public key. The raw and stored
+base proofs also match with the whole-document pointer. A zero-message
+request is refused when the store supplies another key's legitimate signature.
+A verifier with limit zero accepts an all-mandatory proof with zero messages
+and gives the message-limit diagnostic for a proof with 14 hidden messages.
+The 13 focused tests passed with zero skips.
+
+A local compatibility check against the published Rdfc 2.1.0 package
+confirmed the holder refusal and both verification results through NetCrypto
+1.7.1 and 1.9.1. The Unreleased entry explains the holder upgrade and the
+verification behavior on 2.1.0. The historical limitation text is restored.
+The public XML documents empty selections, the whole-document mandatory
+pointer, the zero-message store request, and the four interoperability cases.
+Independent defensive static review confirmed that the production change in
+this round consists only of XML comments and checked the new coverage.
+
+The fresh Release build passed with zero warnings and errors. All 4,942
+tests passed with zero skips, including 1,329 Rdfc tests. The targeted
+key-store filters passed 4 Core and 131 Rdfc tests. Dependency, API, and
+sample coverage checks passed, as did all 16 sample runs, the four-case
+JavaScript interoperability check, all four macOS arm64 AOT/JIT parity
+modes, both BLS host-resolver checks, and the IL scan. Native linking
+reported local debug module-cache warnings. The package-install gate
+runs in hosted CI.
