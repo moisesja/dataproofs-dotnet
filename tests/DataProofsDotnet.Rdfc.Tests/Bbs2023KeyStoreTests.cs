@@ -168,6 +168,23 @@ public sealed class Bbs2023KeyStoreTests
         store.Calls.Should().BeEmpty();
     }
 
+    [BbsTheory]
+    [InlineData("01")]
+    [InlineData("1\0")]
+    public async Task NonCanonicalMandatoryArrayIndex_IsRefusedBeforeTheStoreIsCalled(string index)
+    {
+        var (_, hmacKey) = KeyMaterial();
+        var (recordingStore, info) = await StoreWithVectorKeyAsync();
+        using var store = recordingStore;
+        string[] mandatory = ["/issuer", $"/credentialSubject/sails/{index}"];
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*pointer does not match*");
+        store.Calls.Should().BeEmpty();
+    }
+
     [BbsFact]
     public async Task ACanceledToken_FailsBeforeTheStoreIsCalled()
     {

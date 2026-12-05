@@ -23,13 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
   verification also validate `created`. Earlier versions of this library could issue credentials
   with an invalid `created`. Holders of affected credentials must ask their issuer for a corrected
-  credential. The shared timestamp parser requires an explicit timezone and a value representable
-  by .NET's `DateTimeOffset`. Data Integrity timestamp checks using it reject a trailing newline.
+  credential. The shared timestamp parser uses a four-digit ASCII year, an explicit timezone, and
+  a value representable by .NET's `DateTimeOffset`. The parser now rejects trailing newlines and
+  five-digit years with a leading zero that earlier versions could accept.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 - BBS issuance and derivation require RFC 6901 array indexes. Earlier versions of this library
   could issue base proofs with a mandatory pointer containing a noncanonical array index such as
-  `01`. The current holder rejects such a stored base when deriving a proof. Holders of affected
+  `01`. Derivation now rejects such a stored base. Holders of affected
   credentials must ask their issuer to reissue with canonical array indexes. Object member names
   remain literal.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)

@@ -160,8 +160,8 @@ was outside this comparison.
   September §3.3.5 delegates to DI 1.1 §4.4.4, whose step 1 uses the canonical proof
   configuration from §4.2.4.2. Step 3 of §4.2.4.2 requires an invalid `created` value
   to raise `INVALID_PROOF_DATETIME`. This adds a date check on the verification path. The suite uses
-  its existing structured `PROOF_VERIFICATION_ERROR` on invalid dates and fails derivation early
-  so it does not produce a proof that the verifier would refuse.
+  its existing structured `PROOF_VERIFICATION_ERROR` on invalid dates and reports the invalid date
+  to the holder during derivation.
 - **Selective indexes.** April §3.3.3 computes positions in the non-mandatory message list.
   Step 11 of the 2 September DI 1.1 WD §4.4.3 iterates the combined disclosure. September
   BBS §3.3.4 still passes the resulting indexes to BBS proof generation over the
@@ -174,7 +174,7 @@ was outside this comparison.
   also clarifies the index description.
 - **Array pointer tokens.** DI 1.1 §4.7.13 uses a general integer conversion. The pinned
   Digital Bazaar dependency `@digitalbazaar/di-sd-primitives` 3.3.0 uses decimal `parseInt` in
-  `parsePointer`. The suite instead follows RFC 6901 §4's array-index grammar, including in
+  `parsePointer`. The suite follows RFC 6901 §4's array-index grammar, including in
   mandatory pointers read from a previously issued base. This comparison covered the reference
   parser's rule. [FR-12](../../../../dataproofs-prd.md) records the implementation policy.
 - **Baseline wire data.** The matched steps use shuffled HMAC labels, divide mandatory

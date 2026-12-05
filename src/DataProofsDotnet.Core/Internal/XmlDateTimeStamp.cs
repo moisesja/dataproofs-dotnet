@@ -5,12 +5,12 @@ namespace DataProofsDotnet.Internal;
 
 /// <summary>
 /// The library's XML Schema 1.1 <c>dateTimeStamp</c> profile for Data Integrity
-/// <c>created</c>/<c>expires</c>. A timezone is required. Values must be representable by
+/// <c>created</c>/<c>expires</c>. A four-digit ASCII year and an explicit timezone are required. Values must be representable by
 /// <see cref="DateTimeOffset"/>.
 /// </summary>
 internal static partial class XmlDateTimeStamp
 {
-    [GeneratedRegex(@"^-?\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})\z")]
+    [GeneratedRegex(@"^[0-9]{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})\z")]
     private static partial Regex LexicalForm();
 
     /// <summary>

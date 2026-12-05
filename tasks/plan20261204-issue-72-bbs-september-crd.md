@@ -66,14 +66,14 @@ passed, without failures or skips, and all 12 hosted checks passed. Native AOT a
 BLS loader-configuration checks, API and dependency scans, all 16 samples and the pinned
 JavaScript verifier also passed. The local linker reported two debug module-cache warnings.
 
-- [ ] Correct the algorithm comparison. Trace September's date rule at BBS verification, the
+- [x] Correct the algorithm comparison. Trace September's date rule at BBS verification, the
   selective-index conflict with the contemporaneous Data Integrity WD, and the later W3C
   correction. Set an explicit scope for the shared primitives compared and correct stale citations.
-- [ ] Record the decisions on verification and derivation of earlier BBS proofs with invalid
+- [x] Record the decisions on verification and derivation of earlier BBS proofs with invalid
   creation times, and on stored mandatory-pointer compatibility. Test each selected boundary.
-- [ ] Check rejection of malformed expiry at BBS issuance, the shared parser's end anchor, and
+- [x] Check rejection of malformed expiry at BBS issuance, the shared parser's end anchor, and
   the scope of the other RDFC timestamp contracts.
-- [ ] Preserve the pushed history and separate any new behavior changes by concern.
+- [x] Preserve the pushed history and separate any new behavior changes by concern.
 - [ ] Account for the full review round, re-run gates and static review, and update the PR summary.
 
 The 2 September 2026 Working Draft of VC Data Integrity 1.1 was current when the September
@@ -87,7 +87,7 @@ which positions that group represents. Existing BBS vector behavior is retained.
 
 
 Owner decision on 2026-12-05. Enforce the September creation-date rule at BBS verification
-and derivation. Keep RFC 6901 strict for stored mandatory pointers. The owner reported no
+and derivation. Apply RFC 6901 array-index grammar to stored mandatory pointers. The owner reported no
 legacy credentials and chose no prerelease compatibility exception for those BBS inputs.
 Treat valid proof options and canonical pointers as positive controls. Validate BBS
 `expires` at issuance and correct the shared timestamp parser's final-newline handling.
@@ -97,3 +97,28 @@ The same creation-time gap in `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` is in scop
 review round. Both 1.0 Recommendations require the date check in §3.2.5 step 3. Use the shared
 suite and timestamp validator, maintain its proof-copy boundary and existing error types, and
 limit the new validation in those suites to `created`. Keep that change independently revertible.
+
+The revised BBS timestamp tests and stored pointer diagnostic failed seven assertions on the exact
+reviewed head and passed their three existing controls. The focused shared parser failed the
+trailing-newline row on the reviewed head. The two RDFC suites each failed their issuance and
+verification assertions on the old implementation. The prior-library fixture generator issued
+the stored-base and RDFC cases and verified the signed output at the reviewed base.
+
+The focused fixed runs passed 16 Core parser checks, 11 BBS timestamp and vector checks,
+14 BBS and JSON Pointer checks, and 15 RDFC suite checks. The first defensive pass verified
+the error and snapshot boundaries. The second verified fixture behavior and claim scope.
+A plan wording change limits the pointer claim to RFC 6901 array indexes.
+
+### PR #81 review, round 1 follow-up (review 6204807843 on b09c70701e1ee5e0408b5ffcef3f79686f9020a2, 2026-12-05T17:42:04Z)
+
+- The prior issuer’s stored base with a `01` mandatory array token is covered by the committed
+  fixture and the holder-side rejection diagnostic names the base proof’s mandatory pointer.
+- Rejected `02023` as a year in the shared timestamp parser. The parser’s four-digit ASCII year
+  profile matches its `DateTimeOffset` range, and coverage includes `0001` with an explicit timezone.
+  The Core and BBS rows failed after the newline-only fix and before the year restriction.
+- Corrected the `createShuffledIdLabelMapFunction` reference to Data Integrity 1.1 §4.7.4.
+- Added public create and derive cases with a non-digit token that the integer parser otherwise
+  accepts. Added key-store issuance cases for that token and `01`, checking that the store receives
+  no calls. The invariant numeric parser keeps the intended semantics after the explicit ASCII filter.
+- Malformed `~` escapes predate this PR and are outside the array-index correction. The parser’s
+  handling of escape syntax remains a separate scope decision.

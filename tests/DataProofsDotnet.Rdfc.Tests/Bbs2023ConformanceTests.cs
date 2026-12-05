@@ -308,6 +308,7 @@ public sealed class Bbs2023ConformanceTests
     [InlineData("yesterday")]
     [InlineData("2023-08-15T23:36:38")]
     [InlineData("2023-08-15T23:36:38Z\n")]
+    [InlineData("02023-08-15T23:36:38Z")]
     public async Task InvalidCreated_IsRefusedAtCreation(string created)
     {
         var (sk, hmacKey) = KeyMaterial();
@@ -376,6 +377,7 @@ public sealed class Bbs2023ConformanceTests
     [BbsTheory]
     [InlineData("01")]
     [InlineData("+1")]
+    [InlineData("1\0")]
     public async Task InvalidArrayIndex_IsRefusedAtCreation(string index)
     {
         var (sk, hmacKey) = KeyMaterial();
@@ -389,6 +391,7 @@ public sealed class Bbs2023ConformanceTests
     [BbsTheory]
     [InlineData("01")]
     [InlineData("+1")]
+    [InlineData("1\0")]
     public void InvalidArrayIndex_IsRefusedAtDerivation(string index)
     {
         var badPointer = $"/credentialSubject/boards/{index}";
