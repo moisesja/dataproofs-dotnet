@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- BBS holders can verify a base credential with `VerifyBaseProofAsync` and an authorized
+  verification-method resolver, or with `VerifyBaseProof` and an independently trusted key.
+  Both apply the pipeline's proof-option checks and require the embedded key to match the trusted
+  key. `TryGetProofMetadata` reports the baseline proof kind and its mandatory pointers for a base
+  proof. Ordinary BBS verification continues to require a derived proof.
+  [Issue #68](https://github.com/moisesja/dataproofs-dotnet/issues/68)
+
 - BBS derived-proof verification exposes the authenticated presentation header on
   the per-proof result. The direct suite overload and pipeline
   `ExpectedPresentationHeader` option require a matching byte sequence when set.

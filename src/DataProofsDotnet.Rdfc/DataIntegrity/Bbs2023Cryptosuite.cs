@@ -444,16 +444,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException("bbs-2023 needs at least one statement.");
         }
 
-        var proofHash = HashProofConfig(proofConfig, transformed.Contexts);
-        var mandatoryHash = HashMandatory(mandatory.Matching);
-        var bbsHeader = Concat(proofHash, mandatoryHash);
+        return ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+    }
 
-        // The BBS messages are the non-mandatory N-Quads (§3.3.2 step 3). The
-        // mandatory group is bound through the BBS signature header instead:
-        // bbsHeader = SHA-256(proofConfig) ‖ SHA-256(mandatory N-Quads). The verifier recomputes
-        // this header from the revealed mandatory N-Quads, so a holder that drops or alters a
-        // mandatory statement produces a header that no longer matches the one committed by the
-        // proof, and verification fails.
+    private BaseProofInput ComputeBaseProofInput(
+        DataIntegrityProof proofConfig, GroupResult mandatory, JsonLdContextCache? contexts)
+    {
+        // The BBS messages are the ordered non-mandatory N-Quads (§3.3.2).
+        // The BBS header binds the proof configuration and mandatory N-Quads.
+        var bbsHeader = Concat(HashProofConfig(proofConfig, contexts), HashMandatory(mandatory.Matching));
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
         return new BaseProofInput(proofConfig, messages, bbsHeader);
     }
@@ -469,7 +468,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The key-store overload's check of the signature it was handed. A signature of the wrong length,
     // or a public key that is not a valid point, makes the provider throw rather than return false.
-    private bool SignatureVerifies(byte[] publicKey, byte[] bbsSignature, BaseProofInput input)
+    private bool SignatureVerifies(ReadOnlySpan<byte> publicKey, byte[] bbsSignature, BaseProofInput input)
     {
         if (bbsSignature.Length != Bbs2023ProofValue.BbsSignatureLength)
         {
@@ -483,6 +482,133 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         catch (Exception ex) when (ex is ArgumentException or CryptographicException && ex is not BbsUnavailableException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Verifies a secured <c>bbs-2023</c> base document using the public key already trusted
+    /// for its verification method. Uses the pipeline's proof-option checks.
+    /// </summary>
+    /// <param name="securedDocument">The original document carrying the base proof.</param>
+    /// <param name="verificationMethodKey">The trusted key, obtained independently of the base proof.</param>
+    /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
+    /// <returns>The base verification result. A base proof has no presentation header.</returns>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
+    public DocumentVerificationResult VerifyBaseProof(
+        JsonElement securedDocument, PublicKeyMaterial verificationMethodKey, ProofVerificationOptions? options = null)
+        => CreateBaseVerificationPipeline().Verify(securedDocument, verificationMethodKey, options);
+
+    /// <summary>
+    /// Verifies a secured <c>bbs-2023</c> base document using the pipeline's verification-method
+    /// resolution, controller authorization and proof-option checks.
+    /// </summary>
+    /// <param name="securedDocument">The original document carrying the base proof.</param>
+    /// <param name="resolver">The trusted verification-method resolver.</param>
+    /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
+    /// <param name="cancellationToken">Cancels verification-method resolution.</param>
+    /// <returns>The base verification result. A base proof has no presentation header.</returns>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
+    public Task<DocumentVerificationResult> VerifyBaseProofAsync(
+        JsonElement securedDocument, IVerificationMethodResolver resolver, ProofVerificationOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => CreateBaseVerificationPipeline().VerifyAsync(securedDocument, resolver, options, cancellationToken);
+
+    /// <summary>
+    /// Inspects a baseline <c>bbs-2023</c> proof value without verifying it.
+    /// </summary>
+    /// <param name="proofValue">The proof value to parse.</param>
+    /// <param name="metadata">The proof kind and any mandatory pointers when parsing succeeds.</param>
+    /// <returns><see langword="true"/> if a supported baseline proof value could be parsed.</returns>
+    public static bool TryGetProofMetadata(
+        string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
+        => Bbs2023ProofValue.TryReadMetadata(proofValue, out metadata);
+
+    private DataIntegrityProofPipeline CreateBaseVerificationPipeline()
+    {
+        var registry = new CryptosuiteRegistry();
+        registry.Register(new BaseProofVerifier(this));
+        return new DataIntegrityProofPipeline(registry);
+    }
+
+    // Only the explicit holder path registers this adapter. The suite's normal VerifyProof
+    // dispatch continues to verify derived proofs.
+    private sealed class BaseProofVerifier(Bbs2023Cryptosuite suite) : ICryptosuite
+    {
+        public string Name => suite.Name;
+
+        public Task<DataIntegrityProof> CreateProofAsync(
+            JsonElement unsecuredDocument, DataIntegrityProof proofOptions, ISigner signer,
+            CancellationToken cancellationToken = default)
+            => suite.CreateProofAsync(unsecuredDocument, proofOptions, signer, cancellationToken);
+
+        public ProofVerificationResult VerifyProof(
+            JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
+            => suite.VerifyBaseProofCore(unsecuredDocument, proof, publicKey);
+    }
+
+    // The private adapter receives the pipeline's owned document and deserialized proof,
+    // after suite dispatch, proof-option checks, and verification key selection.
+    private ProofVerificationResult VerifyBaseProofCore(
+        JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
+    {
+        if (publicKey.KeyType != KeyType.Bls12381G2)
+        {
+            return ProofVerificationResult.Failure(ProofProblemCodes.InvalidVerificationMethod,
+                "bbs-2023 requires a BLS12-381-G2 verification key.", proof);
+        }
+
+        if (string.IsNullOrEmpty(proof.ProofValue))
+        {
+            return ProofVerificationResult.Failure(
+                ProofProblemCodes.ProofVerificationError, "The proof carries no proofValue.", proof);
+        }
+
+        if (!Bbs2023ProofValue.TryParseBaseProof(proof.ProofValue, out var components, out var reason))
+        {
+            return ProofVerificationResult.FailureWithReason(
+                ProofProblemCodes.ProofVerificationError,
+                "The proofValue is not a valid bbs-2023 base proof.", proof, reason);
+        }
+
+        // Keep the same trusted key snapshot across the caller's canonicalizer callbacks.
+        var verificationKey = publicKey.KeyBytes.ToArray();
+        if (!verificationKey.AsSpan().SequenceEqual(components.PublicKey))
+        {
+            return ProofVerificationResult.Failure(ProofProblemCodes.InvalidVerificationMethod,
+                "The base proof's embedded key does not match the verification method key.", proof);
+        }
+
+        try
+        {
+            RequirePointers(components.MandatoryPointers, "The base proof carries an invalid mandatory pointer.");
+            var transformed = Transform(unsecuredDocument, components.HmacKey);
+            var mandatory = Group(transformed, components.MandatoryPointers);
+            var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
+            var input = ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+
+            return input.BbsHeader.AsSpan().SequenceEqual(components.BbsHeader)
+                && SignatureVerifies(verificationKey, components.BbsSignature, input)
+                ? ProofVerificationResult.Success(proof)
+                : ProofVerificationResult.FailureWithReason(
+                    ProofProblemCodes.ProofVerificationError, "The BBS base proof did not verify.", proof,
+                    ProofProblemCodes.CryptographicVerificationFailed);
+        }
+        catch (ProofGenerationException ex) when (ex.InnerException is JsonLdDataLossException)
+        {
+            return ProofVerificationResult.Failure(ProofProblemCodes.DataLossDetectionError,
+                "The base document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
+        }
+        catch (ProofGenerationException)
+        {
+            return ProofVerificationResult.Failure(ProofProblemCodes.ProofTransformationError,
+                "The base document or proof configuration could not be transformed.", proof);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or BbsUnavailableException))
+        {
+            return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError,
+                $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
     }
 
@@ -651,11 +777,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     "The proofValue is not a valid bbs-2023 derived proof.", proof, reason);
             }
 
-            var proofConfig = proof with { ProofValue = null };
-            if (proofConfig.Context is null && unsecuredDocument.TryGetProperty("@context", out var docContext))
-            {
-                proofConfig = proofConfig with { Context = docContext.Clone() };
-            }
+            var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
 
             var disclosed = CreateVerifyData(unsecuredDocument, components);
             if (disclosed.Problem is not null)
@@ -921,31 +1043,25 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         // a base document or proof configuration altered since signing would derive a proof that can
         // never verify: recompute the header from what the holder has and check the signature over
         // the non-mandatory messages first, and say which failed (PR #42 review).
-        var proofConfig = baseProof with { ProofValue = null };
-        if (proofConfig.Context is null && document.TryGetProperty("@context", out var documentContext))
-        {
-            proofConfig = proofConfig with { Context = documentContext.Clone() };
-        }
-
-        var expectedHeader = Concat(HashProofConfig(proofConfig, transformed.Contexts), HashMandatory(mandatory.Matching));
-        if (!expectedHeader.AsSpan().SequenceEqual(baseComponents.BbsHeader))
+        var proofConfig = BuildVerifiedProofConfig(document, baseProof);
+        var input = ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+        if (!input.BbsHeader.AsSpan().SequenceEqual(baseComponents.BbsHeader))
         {
             throw new ProofGenerationException(
                 "The base proof's BBS header does not match the document and proof configuration: a mandatory value or the proof was altered after signing.");
         }
 
-        var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
         byte[] bbsProof;
         try
         {
-            if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, messages, baseComponents.BbsHeader))
+            if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, input.BbsHeader))
             {
                 throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
             }
 
             bbsProof = _bbs.DeriveProof(
-                baseComponents.PublicKey, baseComponents.BbsSignature, messages, selectiveIndexes,
-                presentationHeader, baseComponents.BbsHeader);
+                baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, selectiveIndexes,
+                presentationHeader, input.BbsHeader);
         }
         catch (CryptographicException ex) when (ex is not BbsUnavailableException)
         {
@@ -1176,7 +1292,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         };
     }
 
-    // At creation and derivation: never issue a proof the verifier would refuse.
+    private static DataIntegrityProof BuildVerifiedProofConfig(JsonElement document, DataIntegrityProof proof)
+        => proof with
+        {
+            ProofValue = null,
+            Context = proof.Context ?? (document.TryGetProperty("@context", out var context) ? context.Clone() : null),
+        };
+
+    // At creation, derivation and base verification, require the modeled options to be bound.
     private byte[] HashProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts)
     {
         var canonical = CanonicalizeProofConfig(proofConfig, contexts);

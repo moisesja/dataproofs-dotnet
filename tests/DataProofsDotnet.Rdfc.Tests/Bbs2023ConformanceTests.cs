@@ -69,6 +69,171 @@ public sealed class Bbs2023ConformanceTests
     // ------------------------------------------------------------------ the W3C vectors
 
     [BbsFact]
+    public async Task PublishedBaseProof_VerifiesWithTrustedKeyAndAuthorizedResolver()
+    {
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var suite = new Bbs2023Cryptosuite();
+        var options = new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.AssertionMethod };
+        var resolver = BaseProofResolver(proof, key, ProofPurposes.AssertionMethod);
+
+        suite.VerifyBaseProof(document, key, options).Verified.Should().BeTrue();
+        var resolved = await suite.VerifyBaseProofAsync(document, resolver, options);
+        resolved.Verified.Should().BeTrue();
+        resolved.ProofResults.Single().PresentationHeader.Should().BeNull();
+
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        pipeline.Verify(document, key).ProofResults.Single().Problems.Single().Reason
+            .Should().Be(ProofProblemCodes.UnexpectedProofKind);
+        var derived = Vector("derivedRevealDocument.json");
+        pipeline.Verify(derived, key).Verified.Should().BeTrue();
+        suite.VerifyBaseProof(derived, key).ProofResults.Single().Problems.Single().Reason
+            .Should().Be(ProofProblemCodes.UnexpectedProofKind);
+    }
+
+    [BbsFact]
+    public async Task BaseProof_RequiresTheResolvedKeyAndControllerAuthorization()
+    {
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        using var other = new DefaultKeyGenerator().Generate(KeyType.Bls12381G2);
+        var otherKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, other.PublicKey);
+        var suite = new Bbs2023Cryptosuite();
+
+        var resolved = await suite.VerifyBaseProofAsync(
+            document, BaseProofResolver(proof, otherKey, ProofPurposes.AssertionMethod));
+        resolved.ProofResults.Single().Problems.Single().Should().Match<ProofProblem>(problem =>
+            problem.Code == ProofProblemCodes.InvalidVerificationMethod
+            && problem.Message == "The base proof's embedded key does not match the verification method key.");
+        suite.VerifyBaseProof(document, otherKey).Verified.Should().BeFalse();
+
+        var unauthorized = await suite.VerifyBaseProofAsync(
+            document, BaseProofResolver(proof, key, ProofPurposes.Authentication));
+        unauthorized.ProofResults.Single().Problems.Single().Should().Match<ProofProblem>(problem =>
+            problem.Code == ProofProblemCodes.InvalidVerificationMethod
+            && problem.Message!.Contains("does not authorize"));
+    }
+
+    [BbsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BaseProof_BindsBothGroupsOfStatements(bool mandatory)
+    {
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var changed = Fx.Mutate(document, node =>
+        {
+            if (mandatory)
+            {
+                node["credentialSubject"]!["sailNumber"] = "Earth102";
+            }
+            else
+            {
+                node["credentialSubject"]!["boards"]![1]!["brand"] = "Kihei";
+            }
+        });
+
+        new Bbs2023Cryptosuite().VerifyBaseProof(changed, key).ProofResults.Single().Problems.Single().Reason
+            .Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
+    }
+
+    [BbsFact]
+    public async Task BaseProof_AppliesPurposeExpiryAndPresentationHeaderPolicies()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var (secret, hmacKey) = KeyMaterial();
+        var options = VectorOptions() with { Expires = "2030-01-02T00:00:00Z" };
+        var unsecured = Vector("windDoc.json");
+        var proof = await suite.CreateBaseProofAsync(
+            unsecured, options, secret, hmacKey, Pointers("windMandatory.json"));
+        var signed = Fx.Mutate(unsecured, node =>
+            node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var expiry = DateTimeOffset.Parse(options.Expires, System.Globalization.CultureInfo.InvariantCulture);
+        var at = new ProofVerificationOptions
+        {
+            ExpectedProofPurpose = ProofPurposes.AssertionMethod,
+            VerificationTime = expiry.AddTicks(-1),
+        };
+
+        suite.VerifyBaseProof(signed, key, at).Verified.Should().BeTrue();
+        suite.VerifyBaseProof(signed, key, at with { VerificationTime = expiry })
+            .ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.ProofExpired);
+        suite.VerifyBaseProof(signed, key, at with { ExpectedProofPurpose = ProofPurposes.Authentication })
+            .ProofResults.Single().Problems.Single().Message.Should().Contain("does not match the expected");
+        suite.VerifyBaseProof(signed, key, at with { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty })
+            .ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
+    }
+
+    [Fact]
+    public void BaseAndDerivedProofMetadata_ReadsSupportedVectorsWithoutBbs()
+    {
+        var (baseProof, _) = Split(Vector("addSignedSDBase.json"));
+        var (derivedProof, _) = Split(Vector("derivedRevealDocument.json"));
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(baseProof.ProofValue!, out var original).Should().BeTrue();
+        original!.Kind.Should().Be(Bbs2023ProofKind.Base);
+        original.MandatoryPointers.Should().Equal(Pointers("windMandatory.json"));
+        ((IList<string>)original.MandatoryPointers).Invoking(pointers => pointers[0] = "/other")
+            .Should().Throw<NotSupportedException>();
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(derivedProof.ProofValue!, out var presentation).Should().BeTrue();
+        presentation!.Kind.Should().Be(Bbs2023ProofKind.Derived);
+        presentation.MandatoryPointers.Should().BeEmpty();
+
+        Bbs2023Cryptosuite.TryGetProofMetadata("u2V0C", out var absent).Should().BeFalse();
+        absent.Should().BeNull();
+        Bbs2023Cryptosuite.TryGetProofMetadata("not a proof", out absent).Should().BeFalse();
+        absent.Should().BeNull();
+        Bbs2023Cryptosuite.TryGetProofMetadata(null, out absent).Should().BeFalse();
+        absent.Should().BeNull();
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(WithTrailingCborItem(baseProof.ProofValue!), out absent)
+            .Should().BeFalse();
+        absent.Should().BeNull();
+        Bbs2023Cryptosuite.TryGetProofMetadata(WithTrailingCborItem(derivedProof.ProofValue!), out absent)
+            .Should().BeFalse();
+        absent.Should().BeNull();
+    }
+
+    [BbsFact]
+    public void BaseProof_RejectsTrailingCborAndPreservesCallerCancellation()
+    {
+        var baseDocument = Vector("addSignedSDBase.json");
+        var (baseProof, _) = Split(baseDocument);
+        var key = VectorPublicKey(baseProof.VerificationMethod!);
+        var extraItem = Fx.Mutate(baseDocument,
+            node => node["proof"]!["proofValue"] = WithTrailingCborItem(baseProof.ProofValue!));
+
+        new Bbs2023Cryptosuite().VerifyBaseProof(extraItem, key)
+            .ProofResults.Single().Problems.Single().Message.Should().Be("The proofValue is not a valid bbs-2023 base proof.");
+
+        var canceled = new OperationCanceledException("The caller canceled the validation.");
+        var suite = new Bbs2023Cryptosuite(new DuringCanonicalizer(() => throw canceled));
+        Action verify = () => suite.VerifyBaseProof(baseDocument, key);
+        verify.Should().Throw<OperationCanceledException>().Which.Should().BeSameAs(canceled);
+    }
+
+    private static string WithTrailingCborItem(string proofValue)
+    {
+        Multibase.TryDecode(proofValue, out var bytes, out _).Should().BeTrue();
+        return Multibase.Encode([.. bytes!, 0x00], MultibaseEncoding.Base64Url);
+    }
+
+    private static StaticVerificationMethodResolver BaseProofResolver(
+        DataIntegrityProof proof, PublicKeyMaterial key, string relationship)
+        => new([new ResolvedVerificationMethod
+        {
+            Id = proof.VerificationMethod!,
+            Controller = proof.VerificationMethod!.Split('#')[0],
+            PublicKey = key,
+            Relationships = new HashSet<string> { relationship },
+        }]);
+
+    [BbsFact]
     public void DerivedRevealVector_Verifies_DirectlyAndThroughThePipeline()
     {
         // The headline: a reveal document and derived proof the reference implementation produced.

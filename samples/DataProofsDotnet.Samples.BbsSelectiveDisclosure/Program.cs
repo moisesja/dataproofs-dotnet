@@ -92,6 +92,24 @@ try
 
     PublicKeyMaterial issuerPublicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, issuerKey.PublicKey);
 
+    // A holder obtains the key through a trusted resolver or supplies an already trusted key.
+    // The sample resolver holds the issuer's method and controller authorization out of band.
+    var resolver = new StaticVerificationMethodResolver([new ResolvedVerificationMethod
+    {
+        Id = baseOptions.VerificationMethod!,
+        Controller = $"did:key:{issuerKey.MultibasePublicKey}",
+        PublicKey = issuerPublicKey,
+        Relationships = new HashSet<string> { ProofPurposes.AssertionMethod },
+    }]);
+    var holderPolicy = new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.AssertionMethod };
+    Check((await suite.VerifyBaseProofAsync(securedBase, resolver, holderPolicy)).Verified,
+        "the holder verifies the original credential with its authorized issuer method");
+    Check(suite.VerifyBaseProof(securedBase, issuerPublicKey, holderPolicy).Verified,
+        "the holder can also use an independently trusted issuer key");
+    Check(Bbs2023Cryptosuite.TryGetProofMetadata(baseProofValue, out Bbs2023ProofMetadata? original)
+        && original.Kind == Bbs2023ProofKind.Base && original.MandatoryPointers.SequenceEqual(mandatoryPointers),
+        "the base proof provides the issuer's mandatory pointers");
+
     // --- 2. HOLDER: derive a proof revealing gpa but withholding favoriteColor ---
     string[] selectivePointers = ["/credentialSubject/gpa"];
     byte[] presentationHeader = [0x11, 0x33, 0x77, 0xaa];
@@ -136,6 +154,9 @@ try
     // Derive a SECOND presentation revealing favoriteColor instead — different disclosure, same base.
     JsonElement reveal2 = suite.DeriveProof(securedBase, ["/credentialSubject/favoriteColor"], presentationHeader);
     DataIntegrityProof derived2 = reveal2.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+    Check(Bbs2023Cryptosuite.TryGetProofMetadata(derived2.ProofValue, out var presentation)
+        && presentation.Kind == Bbs2023ProofKind.Derived && presentation.MandatoryPointers.Count == 0,
+        "metadata distinguishes a derived proof");
     Check(VerifyReveal(suite, reveal2, derived2, issuerPublicKey).Verified, "a second selective disclosure from the same base verifies");
     Check(reveal2.GetProperty("credentialSubject").TryGetProperty("favoriteColor", out _), "second reveal discloses favoriteColor");
     Console.WriteLine("  a second, different disclosure derived from the SAME base proof also verifies");

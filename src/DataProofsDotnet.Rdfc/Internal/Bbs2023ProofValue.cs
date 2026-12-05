@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Formats.Cbor;
 using System.Globalization;
 using DataProofsDotnet.DataIntegrity;
+using DataProofsDotnet.Rdfc.DataIntegrity;
 using NetCid;
 
 namespace DataProofsDotnet.Rdfc.Internal;
@@ -92,8 +94,10 @@ internal static class Bbs2023ProofValue
 
     /// <summary>Parses a <c>u2V0C…</c> base proof <c>proofValue</c> (§3.2.2).</summary>
     public static BaseProofComponents ParseBaseProof(string proofValue)
+        => ReadBaseProof(DecodeHeadered(proofValue, BaseHeader, "base"));
+
+    private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload, bool requireCompleteValue = false)
     {
-        var payload = DecodeHeadered(proofValue, BaseHeader, "base");
         var reader = new CborReader(payload);
 
         var count = reader.ReadStartArray();
@@ -108,6 +112,7 @@ internal static class Bbs2023ProofValue
         var hmacKey = reader.ReadByteString();
         var mandatoryPointers = ReadStringArray(reader);
         reader.ReadEndArray();
+        RequireCompleteValue(reader, requireCompleteValue);
 
         // BLS12-381-SHA-256 fixes both sizes: a signature is a G1 point and a scalar (80 bytes), a
         // public key a compressed G2 point (96 bytes). Checked here so a wrong size from the
@@ -155,12 +160,21 @@ internal static class Bbs2023ProofValue
     public static DerivedProofComponents ParseDerivedProof(string proofValue)
         => ReadDerivedProof(DecodeHeadered(proofValue, DerivedHeader, "derived"));
 
-    /// <summary>
-    /// Reads a baseline derived proof and provides a reason for a recognized incompatible
-    /// header. Classification does not validate the payload of an unsupported proof.
-    /// </summary>
+    // A recognized incompatible header explains a kind or feature mismatch without
+    // inspecting its unsupported payload.
+    internal static bool TryParseBaseProof(
+        string proofValue, out BaseProofComponents components, out string? reason)
+        => TryParseProof(proofValue, BaseHeader, DerivedHeader[2],
+            static payload => ReadBaseProof(payload, requireCompleteValue: true), out components, out reason);
+
     internal static bool TryParseDerivedProof(
         string proofValue, out DerivedProofComponents components, out string? reason)
+        => TryParseProof(proofValue, DerivedHeader, BaseHeader[2],
+            static payload => ReadDerivedProof(payload), out components, out reason);
+
+    private static bool TryParseProof<T>(
+        string proofValue, byte[] header, byte otherKind, Func<ReadOnlyMemory<byte>, T> readProof,
+        out T components, out string? reason) where T : struct
     {
         components = default;
         reason = null;
@@ -168,38 +182,84 @@ internal static class Bbs2023ProofValue
         try
         {
             var bytes = Decode(proofValue);
-            if (!bytes.AsSpan().StartsWith(DerivedHeader))
+            if (!bytes.AsSpan().StartsWith(header))
             {
-                reason = IncompatibleDerivedHeaderReason(bytes);
+                reason = IncompatibleHeaderReason(bytes, header, otherKind);
                 return false;
             }
 
-            components = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length));
+            components = readProof(bytes.AsMemory(header.Length));
             return true;
         }
-        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException
-            or OverflowException or CborContentException)
+        catch (Exception ex) when (IsProofValueError(ex))
         {
             return false;
         }
     }
 
-    private static string? IncompatibleDerivedHeaderReason(ReadOnlySpan<byte> bytes)
+    private static string? IncompatibleHeaderReason(ReadOnlySpan<byte> bytes, byte[] header, byte otherKind)
     {
-        if (bytes.Length <= DerivedHeader.Length || bytes[0] != DerivedHeader[0] || bytes[1] != DerivedHeader[1])
+        if (bytes.Length <= header.Length || bytes[0] != header[0] || bytes[1] != header[1])
         {
             return null;
         }
 
         return bytes[2] switch
         {
-            0x02 => ProofProblemCodes.UnexpectedProofKind,
+            var kind when kind == otherKind => ProofProblemCodes.UnexpectedProofKind,
             >= 0x04 and <= 0x09 => ProofProblemCodes.UnsupportedBbsFeature,
             _ => null,
         };
     }
 
-    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload)
+    internal static bool TryReadMetadata(string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
+    {
+        metadata = null;
+        if (string.IsNullOrEmpty(proofValue))
+        {
+            return false;
+        }
+
+        try
+        {
+            var bytes = Decode(proofValue);
+            if (bytes.AsSpan().StartsWith(BaseHeader))
+            {
+                var components = ReadBaseProof(bytes.AsMemory(BaseHeader.Length), requireCompleteValue: true);
+                foreach (var pointer in components.MandatoryPointers)
+                {
+                    _ = JsonPointer.Parse(pointer);
+                }
+
+                metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Base, components.MandatoryPointers);
+            }
+            else if (bytes.AsSpan().StartsWith(DerivedHeader))
+            {
+                _ = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length), requireCompleteValue: true);
+                metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Derived, []);
+            }
+
+            return metadata is not null;
+        }
+        catch (Exception ex) when (IsProofValueError(ex))
+        {
+            return false;
+        }
+    }
+
+    private static void RequireCompleteValue(CborReader reader, bool required)
+    {
+        if (required && reader.BytesRemaining != 0)
+        {
+            throw new FormatException("A bbs-2023 proofValue must contain exactly one CBOR array.");
+        }
+    }
+
+    private static bool IsProofValueError(Exception exception)
+        => exception is FormatException or ArgumentException or InvalidOperationException
+            or OverflowException or CborContentException;
+
+    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload, bool requireCompleteValue = false)
     {
         var reader = new CborReader(payload);
 
@@ -215,6 +275,7 @@ internal static class Bbs2023ProofValue
         var selectiveIndexes = ReadIntArray(reader);
         var presentationHeader = reader.ReadByteString();
         reader.ReadEndArray();
+        RequireCompleteValue(reader, requireCompleteValue);
 
         // A proof of another length cannot be a BBS proof; checked here so it fails as a malformed
         // proofValue rather than inside the native library.
