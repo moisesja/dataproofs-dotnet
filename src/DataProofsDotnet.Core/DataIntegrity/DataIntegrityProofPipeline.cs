@@ -522,8 +522,9 @@ public sealed class DataIntegrityProofPipeline
 
             if (expires <= (options.VerificationTime ?? DateTimeOffset.UtcNow))
             {
-                return ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The proof has expired.", proof);
+                return ProofVerificationResult.FailureWithReason(
+                    ProofProblemCodes.ProofVerificationError, "The proof has expired.", proof,
+                    ProofProblemCodes.ProofExpired);
             }
         }
 
@@ -536,9 +537,10 @@ public sealed class DataIntegrityProofPipeline
             ?? _registry.GetByProofType(proof.Type);
         if (suite is null || !(suite.SupportedProofTypes ?? []).Contains(proof.Type))
         {
-            return ProofVerificationResult.Failure(
+            return ProofVerificationResult.FailureWithReason(
                 ProofProblemCodes.ProofVerificationError,
-                "The proof type or cryptosuite is not supported.", proof);
+                "The proof type or cryptosuite is not supported.", proof,
+                ProofProblemCodes.UnsupportedProofSuite);
         }
 
         // Proof-chain dependency checking (FR-6 / spec §4.5): every previousProof

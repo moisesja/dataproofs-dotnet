@@ -5,6 +5,7 @@ using DataProofsDotnet.Rdfc.DataIntegrity;
 using DataProofsDotnet.Rdfc.Internal;
 using DataProofsDotnet.Rdfc.Tests.TestSupport;
 using FluentAssertions;
+using NetCid;
 using NetCrypto;
 using Xunit;
 
@@ -83,6 +84,94 @@ public sealed class Bbs2023ConformanceTests
         // And the mandatory binding holds on the vector too: a mandatory value changed in the reveal fails.
         var tampered = Fx.Mutate(unsecured, document => document["issuer"] = "https://evil.example/");
         suite.VerifyProof(tampered, proof, publicKey).Verified.Should().BeFalse();
+    }
+
+    [BbsFact]
+    public void VerifyReportsWhyThePublishedBaseVectorCannotBeVerifiedAsDerived()
+    {
+        var document = Vector("addSignedSDBase.json");
+        var (proof, unsecured) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        AssertReason(suite.VerifyProof(unsecured, proof, key), "UNEXPECTED_PROOF_KIND",
+            "The proofValue is not a valid bbs-2023 derived proof.");
+        AssertReason(pipeline.Verify(document, key).ProofResults.Single(), "UNEXPECTED_PROOF_KIND",
+            "The proofValue is not a valid bbs-2023 derived proof.");
+    }
+
+    [BbsFact]
+    public void VerificationRecognizesThePublishedHolderBindingFeature()
+    {
+        var document = Fx.Json("w3c", "vc-di-bbs", Vectors, "HolderBinding", "derivedRevealDocument.json");
+        var (proof, unsecured) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        AssertReason(suite.VerifyProof(unsecured, proof, key), "UNSUPPORTED_BBS_FEATURE",
+            "The proofValue is not a valid bbs-2023 derived proof.");
+        AssertReason(pipeline.Verify(document, key).ProofResults.Single(), "UNSUPPORTED_BBS_FEATURE",
+            "The proofValue is not a valid bbs-2023 derived proof.");
+    }
+
+    [BbsTheory]
+    [InlineData(0x04, "UNSUPPORTED_BBS_FEATURE")]
+    [InlineData(0x05, "UNSUPPORTED_BBS_FEATURE")]
+    [InlineData(0x06, "UNSUPPORTED_BBS_FEATURE")]
+    [InlineData(0x07, "UNSUPPORTED_BBS_FEATURE")]
+    [InlineData(0x08, "UNSUPPORTED_BBS_FEATURE")]
+    [InlineData(0x09, "UNSUPPORTED_BBS_FEATURE")]
+    [InlineData(0x0a, null)]
+    public void VerificationClassifiesKnownOptionalHeaders(byte header, string? expectedReason)
+    {
+        var (proof, unsecured) = Split(Vector("derivedRevealDocument.json"));
+        var key = VectorPublicKey(proof.VerificationMethod!);
+
+        // Only the header is relevant to an unsupported feature. Use a placeholder
+        // array to exercise dispatch without needing a specific feature implementation.
+        var value = Multibase.Encode([0xd9, 0x5d, header, 0x80], MultibaseEncoding.Base64Url);
+        var result = new Bbs2023Cryptosuite().VerifyProof(unsecured, proof with { ProofValue = value }, key);
+
+        AssertReason(result, expectedReason, "The proofValue is not a valid bbs-2023 derived proof.");
+    }
+
+    [BbsFact]
+    public void VerificationLeavesARecognizedHeaderWithNoPayloadUnclassified()
+    {
+        var (proof, unsecured) = Split(Vector("derivedRevealDocument.json"));
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var headerOnly = Multibase.Encode([0xd9, 0x5d, 0x04], MultibaseEncoding.Base64Url);
+
+        var result = new Bbs2023Cryptosuite().VerifyProof(unsecured, proof with { ProofValue = headerOnly }, key);
+
+        AssertReason(result, null, "The proofValue is not a valid bbs-2023 derived proof.");
+    }
+
+    [BbsFact]
+    public void TheDerivedVectorReportsCryptographicRejectionWithAnUnrelatedKey()
+    {
+        var document = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(document);
+        using var unrelated = new DefaultKeyGenerator().Generate(KeyType.Bls12381G2);
+        var otherKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, unrelated.PublicKey);
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        AssertReason(suite.VerifyProof(unsecured, proof, otherKey), "CRYPTOGRAPHIC_VERIFICATION_FAILED",
+            "The BBS derived proof did not verify.");
+        AssertReason(pipeline.Verify(document, otherKey).ProofResults.Single(), "CRYPTOGRAPHIC_VERIFICATION_FAILED",
+            "The BBS derived proof did not verify.");
+    }
+
+    private static void AssertReason(ProofVerificationResult result, string? expectedReason, string expectedMessage)
+    {
+        result.Verified.Should().BeFalse();
+        var problem = result.Problems.Should().ContainSingle().Which;
+        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        problem.Message.Should().Be(expectedMessage);
+        problem.Reason.Should().Be(expectedReason);
     }
 
     [BbsTheory]

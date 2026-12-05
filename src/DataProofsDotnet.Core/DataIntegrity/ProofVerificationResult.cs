@@ -18,10 +18,14 @@ public sealed record ProofVerificationResult
 
     /// <summary>Creates a failed result carrying a single problem detail.</summary>
     public static ProofVerificationResult Failure(string code, string? message = null, DataIntegrityProof? proof = null)
+        => FailureWithReason(code, message, proof, reason: null);
+
+    /// <summary>Creates a failed result carrying a single problem detail with a machine-readable reason.</summary>
+    public static ProofVerificationResult FailureWithReason(string code, string? message, DataIntegrityProof? proof, string? reason)
         => new()
         {
             Verified = false,
             Proof = proof,
-            Problems = [new ProofProblem { Code = code, Message = message }],
+            Problems = [new ProofProblem { Code = code, Message = message, Reason = reason }],
         };
 }

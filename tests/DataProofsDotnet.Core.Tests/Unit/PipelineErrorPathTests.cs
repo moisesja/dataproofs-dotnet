@@ -184,7 +184,10 @@ public class PipelineErrorPathTests
             Ed25519Key);
 
         unknownSuite.Verified.Should().BeFalse();
-        unknownSuite.ProofResults.Single().Problems.Single().Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        var unknownProblem = unknownSuite.ProofResults.Single().Problems.Single();
+        unknownProblem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        unknownProblem.Message.Should().Be("The proof type or cryptosuite is not supported.");
+        unknownProblem.Reason.Should().Be("UNSUPPORTED_PROOF_SUITE");
         wrongType.Verified.Should().BeFalse();
         wrongType.ProofResults.Single().Problems.Single().Code.Should().Be(ProofProblemCodes.ProofVerificationError);
     }
@@ -236,7 +239,10 @@ public class PipelineErrorPathTests
             new ProofVerificationOptions { VerificationTime = new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero) });
 
         expired.Verified.Should().BeFalse();
-        expired.ProofResults.Single().Problems.Single().Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        var expiredProblem = expired.ProofResults.Single().Problems.Single();
+        expiredProblem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        expiredProblem.Message.Should().Be("The proof has expired.");
+        expiredProblem.Reason.Should().Be("PROOF_EXPIRED");
         unexpired.Verified.Should().BeTrue();
     }
 
@@ -247,7 +253,9 @@ public class PipelineErrorPathTests
         var badExpires = Fx.Mutate(signed, n => ((JsonObject)n["proof"]!)["expires"] = "not-a-date");
         var badCreated = Fx.Mutate(signed, n => ((JsonObject)n["proof"]!)["created"] = "2026-01-01T00:00:00");
 
-        Pipeline.Verify(badExpires, Ed25519Key).Verified.Should().BeFalse();
+        var malformed = Pipeline.Verify(badExpires, Ed25519Key);
+        malformed.Verified.Should().BeFalse();
+        malformed.ProofResults.Single().Problems.Single().Reason.Should().BeNull();
         Pipeline.Verify(badCreated, Ed25519Key).Verified.Should().BeFalse();
     }
 

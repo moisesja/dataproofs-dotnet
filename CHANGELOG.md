@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Data Integrity verification problems now expose an optional `Reason` with stable,
+  content-free values for unsupported suite dispatch, proof expiry, incompatible BBS
+  proof kind, unsupported BBS feature, and cryptographic verification failure. The
+  existing W3C error codes and diagnostic messages retain their values.
+  [Issue #71](https://github.com/moisesja/dataproofs-dotnet/issues/71)
+
 - `bbs-2023` holders can disclose only mandatory statements. Both base-proof issuance overloads
   support credentials whose every statement is mandatory. The pinned JavaScript verifier checks
   both shapes. Issuance and derivation still require at least one statement in the base and
