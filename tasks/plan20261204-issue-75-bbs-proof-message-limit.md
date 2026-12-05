@@ -43,3 +43,20 @@ With the new assertions but without the diagnostic, the 14-message W3C reveal fa
 The integrated release build reported zero warnings and errors. All 4,835 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,274). The three diagnostic cases passed. Changing the diagnostic comparison to include equality failed only the wrong-key case. The code and API checks, all samples, pinned JavaScript interop, and four-leg macOS arm64 AOT and IL scan passed. Independent static review found no blocker and prompted wording that scopes the diagnostic to the BBS verification stage.
 
 [PR #79](https://github.com/moisesja/dataproofs-dotnet/pull/79) now targets `main`.
+
+### PR #79 review 6200473704 on 8bc09cb (2026-12-04 23:28 ET)
+
+[Review findings](https://github.com/moisesja/dataproofs-dotnet/pull/79#pullrequestreview-6200473704)
+
+| Finding | Evidence and disposition |
+| --- | --- |
+| P3-1 | README and XML define the count from non-mandatory N-Quads of the issued credential. The diagnostic includes the actual count and configured limit in invariant format. |
+| P3-2 | README shows the configured registration after `CreateWithRdfcSuites` and documents the registry and DI ordering rule. The focused W3C test uses that order. Adding a later default registration in a scratch test makes both low-budget pipeline cases fail. |
+| P3-3 | README and XML scope the budget to native derived-proof verification and describe zero and `int.MaxValue`. The focused W3C test covers both extremes. A suite with a zero budget issues and derives from the small valid W3C inputs. A default verifier accepts that presentation and the configured verifier reports the zero budget. |
+| P3-4 | The published review reports timing measurements for the reduced native work. Our independent source check locates the NetCrypto v1.9.1 guard before message encoding and the native call. The committed fixture tests check outcomes and diagnostics. |
+| P3-5 | The published review reports measurements and verification at the default boundary on the reviewed head. Local tests cover the default suite and `int.MaxValue` with the small W3C proof. |
+| P3-6 | Independent static defense review of the follow-up found no blockers. Targeted local controls use the small valid W3C inputs and check the diagnostic numbers and public registration order. The follow-up commit body identifies the issue and review. |
+
+The new tests on `8bc09cb` fail the three diagnostic assertions and pass three controls. In a scratch copy of the repair, swapping the diagnostic numbers fails those same three assertions. Registering the default suite after the configured suite fails two low-budget cases and passes the exact-limit and maximum-limit cases. All scratch inputs are small, valid proofs or a wrong-key verification control.
+
+The Release build passed with zero warnings and errors. All 4,838 tests passed with zero skips (API Surface 8, COSE 129, Core 739, DI 11, JOSE 2,071, Legacy 603, RDFC 1,277). Dependency and API checks, coverage with zero uncovered members, all 16 samples, JavaScript BBS interoperability, and four-leg macOS arm64 AOT with the IL scan passed.

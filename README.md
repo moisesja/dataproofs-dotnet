@@ -90,19 +90,25 @@ cover JSON-LD expansion or native BBS verification.
 
 ### Set the BBS proof-message limit
 
-For network-facing `bbs-2023` verification, set the limit to the maximum number of BBS messages
-covered by a valid proof in your credential profile. The limit counts revealed and undisclosed BBS
-messages together. The default suite uses a limit of 4,096.
+For network-facing `bbs-2023` verification, set the limit to the maximum count of non-mandatory
+N-Quads in an issued credential in your profile. Those N-Quads are the BBS messages, including
+the messages a presentation reveals and those it withholds. The default suite uses a limit of
+4,096. This budget applies only to native derived-proof verification. Zero permits only proofs
+covering zero BBS messages. Use `int.MaxValue` to disable the provider budget.
 
 ```csharp
-var registry = CryptosuiteRegistry.CreateDefault();
+var registry = RdfcCryptosuiteRegistration.CreateWithRdfcSuites();
 registry.Register(Bbs2023Cryptosuite.CreateWithProofMessageLimit(maxProofMessageCount: 64));
 var pipeline = new DataIntegrityProofPipeline(registry);
 ```
 
+The last registration for a cryptosuite name wins. Register the configured suite after any default
+registration for `bbs-2023`. In a dependency-injection setup, call `builder.Registry.Register(...)`
+after any `builder.AddBbs2023()`.
+
 When a presentation reaches BBS verification and exceeds the limit, NetCrypto rejects it before
-calling the native verifier. The result uses `PROOF_VERIFICATION_ERROR` with the message “The BBS
-derived proof exceeds the verification message limit.” For request and document processing limits, see the
+calling the native verifier. The `PROOF_VERIFICATION_ERROR` message gives the total message count
+and configured limit. For request and document processing limits, see the
 [BBS service admission example](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/README.md).
 
 ## Native AOT and trimming

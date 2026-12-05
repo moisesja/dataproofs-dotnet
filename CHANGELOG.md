@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `Bbs2023Cryptosuite.CreateWithProofMessageLimit` so verifiers can set the maximum number of
   revealed and undisclosed BBS messages covered by a derived proof. Register the configured suite
   with `CryptosuiteRegistry.Register` to use it through the verification pipeline. BBS verification
-  reports an over-limit proof with a distinct message under `PROOF_VERIFICATION_ERROR`.
+  reports an over-limit proof with its total message count and configured limit under
+  `PROOF_VERIFICATION_ERROR`.
   [Issue #75](https://github.com/moisesja/dataproofs-dotnet/issues/75)
 
 ### Security

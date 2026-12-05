@@ -89,6 +89,8 @@ public sealed class Bbs2023ConformanceTests
     [BbsTheory]
     [InlineData(14, true)]
     [InlineData(13, false)]
+    [InlineData(0, false)]
+    [InlineData(int.MaxValue, true)]
     public void DerivedRevealVector_EnforcesConfiguredMessageLimit(int limit, bool expected)
     {
         // The vector's BBS signature covers 14 non-mandatory statements. The reveal
@@ -99,7 +101,7 @@ public sealed class Bbs2023ConformanceTests
         var canonicalizerCalls = 0;
         var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(
             limit, new DuringCanonicalizer(() => canonicalizerCalls++));
-        var registry = CryptosuiteRegistry.CreateDefault();
+        var registry = RdfcCryptosuiteRegistration.CreateWithRdfcSuites();
         registry.Register(suite);
 
         var direct = suite.VerifyProof(unsecured, proof, publicKey);
@@ -109,10 +111,27 @@ public sealed class Bbs2023ConformanceTests
         canonicalizerCalls.Should().BePositive();
         if (!expected)
         {
-            const string message = "The BBS derived proof exceeds the verification message limit.";
+            var message = FormattableString.Invariant(
+                $"The BBS derived proof covers 14 messages, exceeding the verification message limit of {limit}.");
             HasVerificationFailure(direct, message);
             HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
         }
+    }
+
+    [BbsFact]
+    public async Task ZeroMessageLimit_RestrictsVerificationWithoutRestrictingIssuanceOrDerivation()
+    {
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
+        var (sk, hmacKey) = KeyMaterial();
+
+        var secured = await SecuredWindDocAsync(suite, sk, hmacKey);
+        var reveal = suite.DeriveProof(secured, Pointers("windSelective.json"), Convert.FromHexString("113377aa"));
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+
+        new Bbs2023Cryptosuite().VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        HasVerificationFailure(suite.VerifyProof(unsecured, proof, publicKey),
+            "The BBS derived proof covers 14 messages, exceeding the verification message limit of 0.");
     }
 
     [BbsFact]

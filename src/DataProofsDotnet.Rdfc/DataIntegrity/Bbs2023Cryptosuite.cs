@@ -112,11 +112,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
     }
 
-    /// <summary>Creates a suite with a custom limit on the BBS messages covered by a derived proof.</summary>
-    /// <param name="maxProofMessageCount">The maximum number of revealed and undisclosed BBS messages combined.</param>
+    /// <summary>Creates a suite with a custom message limit for native verification of derived BBS proofs.</summary>
+    /// <param name="maxProofMessageCount">
+    /// The maximum count of non-mandatory N-Quads in the issued credential, including the BBS messages
+    /// revealed in the derived proof and those that remain undisclosed.
+    /// </param>
     /// <param name="canonicalizer">The RDF canonicalizer, or <see langword="null"/> to use the offline default.</param>
     /// <returns>A suite configured with the requested limit.</returns>
-    /// <remarks>The verification problem message identifies an over-limit derived proof.</remarks>
+    /// <remarks>
+    /// The limit applies only to native derived-proof verification. Zero permits only proofs covering
+    /// zero BBS messages. <see cref="int.MaxValue"/> disables this provider budget. An over-limit
+    /// verification problem includes the total message count and the configured limit.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
     public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
         int maxProofMessageCount, IRdfCanonicalizer? canonicalizer = null)
@@ -689,9 +696,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
             // The default provider applies its budget before native verification. Use the same
             // revealed and undisclosed message counts to explain an over-limit result.
-            var message = _bbs is DefaultBbsCryptoProvider provider
-                && (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount > provider.MaxProofMessageCount
-                ? "The BBS derived proof exceeds the verification message limit."
+            var messageCount = (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount;
+            var message = _bbs is DefaultBbsCryptoProvider provider && messageCount > provider.MaxProofMessageCount
+                ? FormattableString.Invariant(
+                    $"The BBS derived proof covers {messageCount} messages, exceeding the verification message limit of {provider.MaxProofMessageCount}.")
                 : "The BBS derived proof did not verify.";
             return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, message, proof);
         }
