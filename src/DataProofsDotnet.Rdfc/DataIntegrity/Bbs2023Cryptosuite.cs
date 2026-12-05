@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DataProofsDotnet;
 using DataProofsDotnet.DataIntegrity;
+using DataProofsDotnet.Internal;
 using DataProofsDotnet.Rdfc.Internal;
 using NetCrypto;
 
@@ -13,7 +14,7 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 
 /// <summary>
 /// The <c>bbs-2023</c> selective-disclosure cryptosuite of Data Integrity BBS Cryptosuites
-/// v1.0 (FR-12; CRD snapshot 2026-04-07). Unlike the deterministic-signature RDFC suites,
+/// v1.0 (FR-12; CRD snapshot 2026-09-10). Unlike the deterministic-signature RDFC suites,
 /// <c>bbs-2023</c> has a three-stage lifecycle that does not fit a plain sign/verify
 /// <see cref="ICryptosuite"/>:
 /// <list type="number">
@@ -163,7 +164,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     /// <summary>
     /// Creates a <c>bbs-2023</c> <b>base proof</b> over <paramref name="unsecuredDocument"/>
-    /// (issuer side, spec §3.4.1). The mandatory N-Quad group is addressed by
+    /// (issuer side, spec §3.3.1). The mandatory N-Quad group is addressed by
     /// <paramref name="mandatoryPointers"/>; everything else is selectively disclosable by a
     /// holder via <see cref="DeriveProof"/>.
     /// </summary>
@@ -240,7 +241,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     /// <summary>
     /// Creates a <c>bbs-2023</c> <b>base proof</b> over <paramref name="unsecuredDocument"/>
-    /// (issuer side, spec §3.4.1) with a BLS12-381-G2 key that stays in
+    /// (issuer side, spec §3.3.1) with a BLS12-381-G2 key that stays in
     /// <paramref name="keyStore"/>: the store produces the BBS signature
     /// (<see cref="ICapableKeyStore.SignBbsAsync"/>) and reports the public key, and no private-key
     /// bytes pass through this overload (issue #44). Everything else is as in the
@@ -488,7 +489,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     /// <summary>
-    /// Derives a <c>bbs-2023</c> reveal document (holder side, spec §3.4.6): from a document
+    /// Derives a <c>bbs-2023</c> reveal document (holder side, spec §3.3.3): from a document
     /// carrying a base proof, discloses the mandatory group plus the values addressed by
     /// <paramref name="selectivePointers"/>, replacing the base proof with a derived proof.
     /// </summary>
@@ -576,7 +577,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     /// <summary>
-    /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.4.8). The
+    /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.3.5). The
     /// pipeline calls this for any <c>bbs-2023</c> proof; a base proof presented for
     /// verification is rejected (only derived proofs are verifiable). Invalid proofs produce
     /// failed results, never exceptions. The reveal document, then the proof, are copied before either is read, so a
@@ -1245,6 +1246,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (string.IsNullOrEmpty(proofOptions.VerificationMethod))
         {
             throw new ProofGenerationException("Proof options must declare a verificationMethod.");
+        }
+
+        if (proofOptions.Created is not null && !XmlDateTimeStamp.TryParse(proofOptions.Created, out _))
+        {
+            throw new ProofGenerationException("Proof options 'created' is not a valid dateTimeStamp.");
         }
     }
 

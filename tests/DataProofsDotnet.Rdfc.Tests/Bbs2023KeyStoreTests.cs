@@ -150,6 +150,21 @@ public sealed class Bbs2023KeyStoreTests
     }
 
     [BbsFact]
+    public async Task InvalidCreated_IsRefusedBeforeTheStoreIsCalled()
+    {
+        var (_, hmacKey) = KeyMaterial();
+        var (recordingStore, info) = await StoreWithVectorKeyAsync();
+        using var store = recordingStore;
+        var options = BaseOptions() with { Created = "yesterday" };
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            WindDoc(), options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*created*dateTimeStamp*");
+        store.Calls.Should().BeEmpty();
+    }
+
+    [BbsFact]
     public async Task ACanceledToken_FailsBeforeTheStoreIsCalled()
     {
         var (_, hmacKey) = KeyMaterial();

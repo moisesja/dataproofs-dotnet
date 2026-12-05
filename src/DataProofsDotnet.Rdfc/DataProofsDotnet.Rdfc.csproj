@@ -55,6 +55,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="DataProofsDotnet.Rdfc.Tests" />
+    <!-- Share the Data Integrity timestamp validator with Core's JCS and pipeline paths. -->
+    <Compile Include="../DataProofsDotnet.Core/Internal/XmlDateTimeStamp.cs" Link="Internal/XmlDateTimeStamp.cs" />
   </ItemGroup>
 
 </Project>

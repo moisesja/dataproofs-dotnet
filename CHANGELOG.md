@@ -16,12 +16,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Base `bbs-2023` issuance rejects a supplied `created` that fails Data Integrity's timestamp
+  parser. Issuance and derivation reject array indexes with a sign, a non-digit character, or a
+  leading zero in a multi-digit index. This includes invalid mandatory pointers in a previously
+  issued base proof. Reissue those bases with RFC 6901 array indexes to derive from them.
+  [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
+
 - `PublicKeyMaterial.FromRaw` and `FromMultikey` now validate decoded keys through NetCrypto.
   Imports reject invalid EC points and malformed, non-subgroup, or identity BLS12-381 points as
   `ArgumentException` with the factory's parameter name. Earlier versions could export some of those
   invalid keys as Multikeys. The importer now refuses those Multikeys, so regenerate or replace the
   key. Valid keys retain their canonical encoding. BLS import requires NetCrypto’s native point validator.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
+
+### Changed
+
+- Rechecked the `bbs-2023` baseline against the 10 September 2026 W3C draft. The published
+  baseline fixture bytes are unchanged. Tests check byte-exact base issuance and derivation
+  from the published signed base.
+  [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 ### Security
 

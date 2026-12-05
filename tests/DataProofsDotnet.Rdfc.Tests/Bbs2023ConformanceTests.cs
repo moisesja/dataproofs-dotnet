@@ -123,7 +123,7 @@ public sealed class Bbs2023ConformanceTests
             .Should().Throw<ArgumentOutOfRangeException>().WithParameterName("maxProofMessageCount");
 
     [BbsFact]
-    public async Task BaseProof_BindsTheVectorsProofHashAndMandatoryHash()
+    public async Task BaseProof_MatchesPublishedVectorByteForByte()
     {
         // bbsHeader = proofHash ‖ mandatoryHash is deterministic for the vector's options and HMAC key,
         // and it pins the proof configuration, the canonical N-Quads, the HMAC labels and the mandatory partition.
@@ -138,6 +138,23 @@ public sealed class Bbs2023ConformanceTests
         components.BbsHeader.Should().Equal(expectedHeader);
         components.MandatoryPointers.Should().Equal(Pointers("windMandatory.json"));
         components.HmacKey.Should().Equal(hmacKey);
+        baseProof.ProofValue.Should().Be(Vector("addSignedSDBase.json").GetProperty("proof").GetProperty("proofValue").GetString());
+    }
+
+    [BbsFact]
+    public void DeriveProof_FromPublishedBase_Verifies()
+    {
+        var signedBase = Vector("addSignedSDBase.json");
+        var header = Convert.FromHexString(Vector("BBSDeriveMaterial.json").GetProperty("presentationHeaderHex").GetString()!);
+        var suite = new Bbs2023Cryptosuite();
+
+        var reveal = suite.DeriveProof(signedBase, Pointers("windSelective.json"), header);
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(signedBase.GetProperty("proof").GetProperty("verificationMethod").GetString()!);
+
+        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
+            .Verify(reveal, publicKey).Verified.Should().BeTrue();
     }
 
     [BbsFact]
@@ -169,6 +186,45 @@ public sealed class Bbs2023ConformanceTests
     }
 
     // ------------------------------------------------------------------ refusals
+
+    [BbsTheory]
+    [InlineData("yesterday")]
+    [InlineData("2023-08-15T23:36:38")]
+    public async Task InvalidCreated_IsRefusedAtCreation(string created)
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var options = VectorOptions() with { Created = created };
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            Vector("windDoc.json"), options, sk, hmacKey, Pointers("windMandatory.json"));
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*created*dateTimeStamp*");
+    }
+
+    [BbsTheory]
+    [InlineData("01")]
+    [InlineData("+1")]
+    public async Task InvalidArrayIndex_IsRefusedAtCreation(string index)
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var badPointer = $"/credentialSubject/boards/{index}";
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            Vector("windDoc.json"), VectorOptions(), sk, hmacKey, ["/issuer", badPointer]);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*pointer does not match*");
+    }
+
+    [BbsTheory]
+    [InlineData("01")]
+    [InlineData("+1")]
+    public void InvalidArrayIndex_IsRefusedAtDerivation(string index)
+    {
+        var badPointer = $"/credentialSubject/boards/{index}";
+        var act = () => new Bbs2023Cryptosuite().DeriveProof(
+            Vector("addSignedSDBase.json"), ["/credentialSubject/boards/0", badPointer], new byte[4]);
+
+        act.Should().Throw<ProofGenerationException>().WithMessage("*pointer does not match*");
+    }
 
     /// <summary>The wind credential with a list-valued property on the subject.</summary>
     private static JsonElement WindDocWithList()

@@ -6,23 +6,20 @@ Test fixtures for the `bbs-2023` Data Integrity cryptosuite (PRD FR-12, AC-1).
 
 ### 1. Specification: W3C Data Integrity BBS Cryptosuites v1.0
 
-- **Document:** Data Integrity BBS Cryptosuites v1.0 — *W3C Candidate
-  Recommendation Draft, 07 April 2026*
-- **Fetched URL:** `https://www.w3.org/TR/vc-di-bbs/` (retrieved 2026-06-11)
-- **"This version" URL of the retrieved page:**
-  `https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260407/`
-- **Snapshot used:** CRD 2026-04-07 — the live `/TR/vc-di-bbs/` page *is* the
-  CRD snapshot pinned by the PRD (§12.3, decision 3, "CRD snapshot 2026-04-07").
-  The spec has **not** advanced past the pin; no dated-URL fallback was needed.
-- **SHA-256 of retrieved HTML:**
-  `707961d845e947a4ffab06db51d3f5163e562c4e6f92603c0c0ec95e5e2486be`
+- **Document:** Data Integrity BBS Cryptosuites v1.0, Candidate Recommendation Draft,
+  [10 September 2026](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260910/).
+- **SHA-256 of retrieved HTML:** `b61fcd72506d689095ddbf001d338c81e137724584373e00dae65a3a30a441f5`.
+- **Prior pin:** [7 April 2026 CRD](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260407/),
+  retrieved 2026-06-11. SHA-256 of retrieved HTML
+  `707961d845e947a4ffab06db51d3f5163e562c4e6f92603c0c0ec95e5e2486be`.
 
 ### 2. Repository: w3c/vc-di-bbs
 
-- **Origin URL:** `https://github.com/w3c/vc-di-bbs`
-- **Commit SHA (HEAD at retrieval):** `d1036535bc9da24919548831db3ddd487dfce83f`
-  (committed 2026-04-07 — same day as the CRD publication)
-- **Retrieval:** shallow clone (`git clone --depth 1`), 2026-06-11
+- **Original fixture source:** [April commit `d1036535`](https://github.com/w3c/vc-di-bbs/tree/d1036535bc9da24919548831db3ddd487dfce83f).
+- **September comparison:** [commit `49531085`](https://github.com/w3c/vc-di-bbs/tree/495310858ad0b54c4b6cb1423c59a90a22091459)
+  of 2026-09-10. The [comparison to April](https://github.com/w3c/vc-di-bbs/compare/d1036535bc9da24919548831db3ddd487dfce83f...495310858ad0b54c4b6cb1423c59a90a22091459)
+  lists changes to `index.html` and `.gitattributes`. Every file in `TestVectors/` is identical
+  across the two Git snapshots.
 
 ## Contents
 
@@ -33,7 +30,7 @@ Test fixtures for the `bbs-2023` Data Integrity cryptosuite (PRD FR-12, AC-1).
 test-vector examples embedded in the spec: the spec's `index.html` includes
 them via ReSpec `data-include`, so they are already the clean machine-readable
 form of the spec-embedded examples. Cross-checks performed on 2026-06-11
-against the published CRD HTML confirmed exact content matches for:
+against the April CRD HTML confirmed exact content matches for:
 
 - base `proofValue` (`addSignedSDBase.json`),
 - derived `proofValue` (`derivedRevealDocument.json`),
@@ -64,7 +61,7 @@ spec §A.1–A.2):
 | Pre-signed credential examples (mandatory-only / selective) | `prCredUnsigned.json`, `prCredMandatory.json`, `prCredSelective.json` |
 
 Optional-feature vector sets (same file naming scheme per directory; spec
-§3 optional features and their test-vector appendices):
+§4 optional features and their test-vector appendices):
 
 - `FeatureInputs/` — shared inputs for the feature vectors (license document,
   pointers, `holderSecret`, `proverNym`, `signerNymEntropy`, `verifierInfo`).
@@ -76,6 +73,11 @@ Optional-feature vector sets (same file naming scheme per directory; spec
   `Pseudonym/` at this snapshot.
 - `prc/` — per-claim (license) credential run of the core suite; headers
   `u2V0C` / `u2V0D`.
+
+The September draft assigns `0xd95d06` / `0xd95d07` to pseudonym in §4.4. The unchanged
+`Pseudonym/` vectors use the holder-binding pseudonym headers and omit `nym_domain` from the derived
+encoding. W3C tracks these differences in [#216](https://github.com/w3c/vc-di-bbs/issues/216) and
+[#217](https://github.com/w3c/vc-di-bbs/issues/217). The optional modes are outside the baseline tests.
 
 Key-material cross-check (performed 2026-06-11, recorded here, no file
 modified): the worked vectors' `verificationMethod`
@@ -136,15 +138,28 @@ All 103 `.json` fixture files parse as valid JSON (verified 2026-06-11);
 the remaining 7 fixture files are `.txt` (5 × `addProofConfigCanon.txt`
 N-Quads, 2 × blank-node-stability canonical N-Quads).
 
-## CRD pin re-verification (Phase E, FR-12)
+## September CRD re-verification (FR-12)
 
-- **Re-checked:** 2026-06-12, fetching `https://www.w3.org/TR/vc-di-bbs/`.
-- **Result:** the live `/TR/vc-di-bbs/` page still reads **"W3C Candidate
-  Recommendation Draft 07 April 2026"** with "This version"
-  `https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260407/`. **The CRD has NOT
-  advanced past the PRD §12.3 pin (2026-04-07).** No re-pin performed; the
-  `bbs-2023` implementation and these fixtures remain bound to CRD 2026-04-07.
+Compared on 2026-12-04. Both published Appendix A.2 examples for the full base proof,
+derived document, and hash data match the committed JSON. The tests assert the exact base
+`proofValue`, derive from the published signed base, and verify both the imported derived vector
+and a fresh derivation. The fixture bytes are retained.
 
-## Retrieval date
+The September CRD §§3.3.1, 3.3.3, and 3.3.5 move proof configuration, transformation, hashing,
+disclosure, and verify-data preparation into
+[VC Data Integrity 1.1](https://www.w3.org/TR/2026/WD-vc-data-integrity-1.1-20260902/)
+§§4.2.4.2 and 4.4.1–4.4.4. The April draft used its own steps and referred to DI-ECDSA for the
+shared JSON-LD algorithms. For the baseline, the compared steps preserve shuffled HMAC labels,
+the separation of mandatory and non-mandatory N-Quads, `proofHash || mandatoryHash`, relative indexes,
+and proof verification against the disclosed messages and presentation header. The September
+serialization steps (§§3.2.1 and 3.2.3) retain the three-byte headers and the five CBOR components
+of each baseline proof. The common proof-configuration procedure names separate configuration
+and invalid-date errors, and retains the requirement to reject invalid creation dates. The unchanged
+vector bytes cover the wire behavior of the baseline examples, with the implementation constraints
+listed in FR-12.
 
-2026-06-11
+## Retrieval dates
+
+The vector tree and specification examples were vendored 2026-06-11. The two published
+CRD snapshots and the upstream Git comparison were rechecked 2026-12-04. All six inline example
+texts also match between the two published snapshots.
