@@ -10,6 +10,8 @@ the skill in the same change.
 PR #78's existing BBS tests passed with both dependency versions. For an upgrade that carries a
 security fix, add a test for the changed contract or the minimum loaded dependency version. Run it
 against the old and new versions and record both verdicts separately from compatibility results.
+Check public import contracts when an upgrade introduces a native requirement. Test both a valid
+key on the normal host and the same key with the native library unavailable in an isolated loader.
 
 ## 2026-11-20 — Finish and publish a bounded PR review promptly
 

@@ -48,3 +48,35 @@ passed after restoring 1.9.1. The Release build completed with zero warnings and
 tests passed with zero failures or skips. The second static review checked the test and release
 guidance, and the changelog now distinguishes the fixed limit on the incumbent packages from
 the planned verifier configuration in 2.2.0.
+
+### PR #78 follow-up review on the original head
+
+Review 6199714591 also names `e07e6fb`. We checked its open claims against the round-one repair at
+`369cd20`.
+
+| Finding | Disposition |
+|---|---|
+| P2-4, BLS JWK native availability | Catch native linkage failures at the BLS OKP import boundary. Report an `ArgumentException` for `publicKeyJwk` and retain the cause. The filter covers direct and type-initializer-wrapped linkage failures and leaves other JWK errors alone. The JOSE conversion accepts 32-byte OKP keys, so valid 48- and 96-byte BLS keys cannot reach native validation through that path. Issue #76 tracks the equivalent raw and Multikey boundaries. |
+| P3-5, disclosed-index ordering | Keep the strict ascending-index requirement in the changelog. The v2.0.0 and v2.1.0 derivation source emits that order, and ordinary BBS conformance and interoperability tests cover normal output. |
+| P3-6, proof message budget | FR-12 scopes the cap to native derived-proof verification and describes request and concurrency budgets. The limit comment now distinguishes wire size from a message count. |
+| P3-7, empty shapes | FR-12 attributes the retained guards specifically to issuance of all-mandatory documents and derivation of mandatory-only disclosures. |
+| P3-8, BLS scope | Describe BLS JWK public-key validation separately from BBS proof verification. The changelog scopes the BLS change to public-key import. |
+| P2-2 follow-up, issuer budget | Document the reference key-store's pre-existing signing limit and the difference from the raw-key overload. Issue #75 remains the verifier configuration for 2.2.0. |
+
+The Core regression test uses a separate collectible assembly context so it can simulate a
+missing native library without affecting other tests. It failed with the previous
+`TypeInitializationException` on the pre-repair source and passed with the repair. An independent
+published consumer using the same valid W3C public key confirmed the result on macOS arm64 using a
+temporary native-library copy. P-256 import succeeded with and without the copy present, BLS import
+succeeded with it present, and the reported failure preserved `DllNotFoundException` as its root cause.
+
+The independent static review identified that a linkage error may occur after type initialization
+and corroborated the JOSE boundary. The filter now includes direct linkage errors as well as the
+wrapped missing-library failure exercised by the regression test.
+
+The Release build completed with zero warnings and errors. The repaired head passed 4,828 tests
+with zero failures or skips. The 297-test BBS run uses `FullyQualifiedName~Bbs2023` against the Rdfc
+test project. JavaScript interoperability, dependency hygiene, public API and sample coverage, and
+all 16 samples passed. The four-leg macOS arm64 AOT gate matched 29 deterministic values, passed all
+four cross-verifications, and reported only known IL warnings. Native linking reported two local
+debug module cache warnings. The static reviewer rechecked the revised filter and isolated test.
