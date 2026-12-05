@@ -104,5 +104,8 @@ public class TamperDetectionTests
         var act = () => pipeline.Verify(secured, wrongKey);
         var result = act.Should().NotThrow().Subject;
         result.Verified.Should().BeFalse();
+        var problem = result.ProofResults.Single().Problems.Should().ContainSingle().Which;
+        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        problem.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
     }
 }

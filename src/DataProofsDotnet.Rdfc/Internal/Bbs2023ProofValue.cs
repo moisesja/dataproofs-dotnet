@@ -1,5 +1,6 @@
 using System.Formats.Cbor;
 using System.Globalization;
+using DataProofsDotnet.DataIntegrity;
 using NetCid;
 
 namespace DataProofsDotnet.Rdfc.Internal;
@@ -152,8 +153,54 @@ internal static class Bbs2023ProofValue
 
     /// <summary>Parses a <c>u2V0D…</c> derived proof <c>proofValue</c> (§3.2.4).</summary>
     public static DerivedProofComponents ParseDerivedProof(string proofValue)
+        => ReadDerivedProof(DecodeHeadered(proofValue, DerivedHeader, "derived"));
+
+    /// <summary>
+    /// Reads a baseline derived proof and provides a reason for a recognized incompatible
+    /// header. Classification does not validate the payload of an unsupported proof.
+    /// </summary>
+    internal static bool TryParseDerivedProof(
+        string proofValue, out DerivedProofComponents components, out string? reason)
     {
-        var payload = DecodeHeadered(proofValue, DerivedHeader, "derived");
+        components = default;
+        reason = null;
+
+        try
+        {
+            var bytes = Decode(proofValue);
+            if (!bytes.AsSpan().StartsWith(DerivedHeader))
+            {
+                reason = IncompatibleDerivedHeaderReason(bytes);
+                return false;
+            }
+
+            components = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length));
+            return true;
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException
+            or OverflowException or CborContentException)
+        {
+            return false;
+        }
+    }
+
+    private static string? IncompatibleDerivedHeaderReason(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length <= DerivedHeader.Length || bytes[0] != DerivedHeader[0] || bytes[1] != DerivedHeader[1])
+        {
+            return null;
+        }
+
+        return bytes[2] switch
+        {
+            0x02 => ProofProblemCodes.UnexpectedProofKind,
+            >= 0x04 and <= 0x09 => ProofProblemCodes.UnsupportedBbsFeature,
+            _ => null,
+        };
+    }
+
+    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload)
+    {
         var reader = new CborReader(payload);
 
         var count = reader.ReadStartArray();
@@ -283,7 +330,18 @@ internal static class Bbs2023ProofValue
         return encoded;
     }
 
-    private static byte[] DecodeHeadered(string proofValue, byte[] header, string kind)
+    private static ReadOnlyMemory<byte> DecodeHeadered(string proofValue, byte[] header, string kind)
+    {
+        var bytes = Decode(proofValue);
+        if (!bytes.AsSpan().StartsWith(header))
+        {
+            throw new FormatException($"The proofValue header does not match the bbs-2023 {kind} proof header.");
+        }
+
+        return bytes.AsMemory(header.Length);
+    }
+
+    private static byte[] Decode(string proofValue)
     {
         ArgumentException.ThrowIfNullOrEmpty(proofValue);
         if (proofValue[0] != 'u')
@@ -296,11 +354,6 @@ internal static class Bbs2023ProofValue
             throw new FormatException("The bbs-2023 proofValue is not valid multibase base64url-no-pad.");
         }
 
-        if (bytes.Length < header.Length || !bytes.AsSpan(0, header.Length).SequenceEqual(header))
-        {
-            throw new FormatException($"The proofValue header does not match the bbs-2023 {kind} proof header.");
-        }
-
-        return bytes.AsSpan(header.Length).ToArray();
+        return bytes;
     }
 }

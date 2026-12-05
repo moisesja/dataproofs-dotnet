@@ -345,7 +345,7 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
                 ? LegacyCanonicalization.Rdfc
                 : LegacyCanonicalization.Jcs;
 
-            if (TryVerifyVariant(unsecuredDocument, proofConfig, publicKey, signature, first, out var firstTransformError, out var firstDataLoss))
+            if (TryVerifyVariant(unsecuredDocument, proofConfig, publicKey, signature, first, out var firstTransformError, out var firstDataLoss, out var firstSignatureRejected))
             {
                 return ProofVerificationResult.Success(proof);
             }
@@ -364,11 +364,12 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
                     ? ProofVerificationResult.Failure(
                         ProofProblemCodes.ProofTransformationError,
                         "The document or proof configuration could not be canonicalized.", proof)
-                    : ProofVerificationResult.Failure(
-                        ProofProblemCodes.ProofVerificationError, "The signature did not verify.", proof);
+                    : ProofVerificationResult.FailureWithReason(
+                        ProofProblemCodes.ProofVerificationError, "The signature did not verify.", proof,
+                        firstSignatureRejected ? ProofProblemCodes.CryptographicVerificationFailed : null);
             }
 
-            if (TryVerifyVariant(unsecuredDocument, proofConfig, publicKey, signature, second, out var secondTransformError, out _))
+            if (TryVerifyVariant(unsecuredDocument, proofConfig, publicKey, signature, second, out var secondTransformError, out _, out var secondSignatureRejected))
             {
                 return ProofVerificationResult.Success(proof);
             }
@@ -379,8 +380,9 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
                 ? ProofVerificationResult.Failure(
                     ProofProblemCodes.ProofTransformationError,
                     "The document or proof configuration could not be canonicalized.", proof)
-                : ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The signature did not verify.", proof);
+                : ProofVerificationResult.FailureWithReason(
+                    ProofProblemCodes.ProofVerificationError, "The signature did not verify.", proof,
+                    firstSignatureRejected || secondSignatureRejected ? ProofProblemCodes.CryptographicVerificationFailed : null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -396,7 +398,8 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
     /// when the signature verifies; sets <paramref name="transformationFailed"/> when the
     /// failure was a canonicalization error (so the caller can distinguish a bad signature
     /// from an untransformable document), and <paramref name="dataLoss"/> when that error was
-    /// RDFC refusing to drop or respell data.
+    /// RDFC refusing to drop or respell data. <paramref name="signatureRejected"/> is set when
+    /// the cryptographic check ran and rejected the signature.
     /// </summary>
     private bool TryVerifyVariant(
         JsonElement unsecuredDocument,
@@ -405,10 +408,12 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
         byte[] signature,
         LegacyCanonicalization variant,
         out bool transformationFailed,
-        out bool dataLoss)
+        out bool dataLoss,
+        out bool signatureRejected)
     {
         transformationFailed = false;
         dataLoss = false;
+        signatureRejected = false;
 
         // JCS cannot bind a document that still carries a "proof" member (a W3C proof chain the
         // pipeline injected): the convention nests only the current proof. Treat the JCS variant
@@ -449,7 +454,13 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
 
         // The pipeline decided on the proof's JSON; the signature covers the RDF. If the JCS variant
         // runs next it checks other bytes, which a proof rewritten for RDFC does not match.
-        return mismatch is null && VerifySignature(publicKey, signingInput, signature);
+        if (mismatch is not null)
+        {
+            return false;
+        }
+
+        signatureRejected = !VerifySignature(publicKey, signingInput, signature);
+        return !signatureRejected;
     }
 
     /// <summary>

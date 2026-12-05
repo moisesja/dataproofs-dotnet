@@ -3,7 +3,7 @@ namespace DataProofsDotnet.DataIntegrity;
 /// <summary>
 /// Problem-detail codes aligned with the processing errors defined by VC Data Integrity
 /// 1.0 (FR-3). Verification failures carry these codes in structured results; they are
-/// never thrown.
+/// never thrown. Verification reasons are values for <see cref="ProofProblem.Reason"/>.
 /// </summary>
 public static class ProofProblemCodes
 {
@@ -37,4 +37,27 @@ public static class ProofProblemCodes
     /// <see cref="ProofVerificationError"/>.
     /// </summary>
     public const string InvalidVerificationMethod = "INVALID_VERIFICATION_METHOD";
+
+    /// <summary>Reason for <see cref="ProofVerificationError"/> when the pipeline cannot dispatch the proof to a compatible registered suite.</summary>
+    public const string UnsupportedProofSuite = "UNSUPPORTED_PROOF_SUITE";
+
+    /// <summary>Reason for <see cref="ProofVerificationError"/> when the proof's expiry has been reached.</summary>
+    public const string ProofExpired = "PROOF_EXPIRED";
+
+    /// <summary>
+    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies a proof kind
+    /// the verification operation does not accept.
+    /// </summary>
+    public const string UnexpectedProofKind = "UNEXPECTED_PROOF_KIND";
+
+    /// <summary>
+    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies an unimplemented feature.
+    /// </summary>
+    public const string UnsupportedBbsFeature = "UNSUPPORTED_BBS_FEATURE";
+
+    /// <summary>
+    /// Reason for <see cref="ProofVerificationError"/> when the cryptographic verifier rejects the proof.
+    /// A cryptographic verifier can reject a proof for several reasons.
+    /// </summary>
+    public const string CryptographicVerificationFailed = "CRYPTOGRAPHIC_VERIFICATION_FAILED";
 }

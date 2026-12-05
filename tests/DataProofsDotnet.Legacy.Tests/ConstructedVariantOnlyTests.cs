@@ -145,6 +145,7 @@ public class ConstructedVariantOnlyTests
         context[^1] = new JsonObject { ["summary"] = "https://schema.org/description" };
         var differentContext = issued with { Context = Fx.ToElement(context) };
         var result = Verify(strict, differentContext);
+        result.Problems.Single().Reason.Should().BeNull();
         result.Verified.Should().BeFalse();
         result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
 
