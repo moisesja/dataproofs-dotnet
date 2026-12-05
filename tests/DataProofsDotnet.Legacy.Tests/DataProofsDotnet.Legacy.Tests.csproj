@@ -38,6 +38,8 @@
     <!-- Vendored cross-stack golden vectors (zcap-dotnet LD-Signatures), copied beside the
          test binaries (PRD §9 conventions). Scoped to the legacy fixture tree this project owns. -->
     <Content Include="../fixtures/legacy/**/*" LinkBase="fixtures/legacy" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../fixtures/w3c/vc-di-eddsa/TestVectors/Ed25519Signature2020/signedEdSig.json"
+             Link="fixtures/w3c/vc-di-eddsa/TestVectors/Ed25519Signature2020/signedEdSig.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

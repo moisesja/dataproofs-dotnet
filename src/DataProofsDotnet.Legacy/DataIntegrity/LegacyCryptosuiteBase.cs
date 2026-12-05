@@ -28,7 +28,10 @@ namespace DataProofsDotnet.Legacy.DataIntegrity;
 /// over the message, P-256 ECDSA over <c>SHA-256(message)</c>).</description></item>
 /// <item><description><see cref="LegacyCanonicalization.Rdfc"/>: the signing input is
 /// <c>SHA-256(RDFC(proofOptions+@context)) ‖ SHA-256(RDFC(document))</c> — proof-options
-/// hash FIRST, the 64-byte concatenation fed directly to the signer.</description></item>
+/// hash FIRST, the 64-byte concatenation fed directly to the signer. Proof configuration
+/// uses the document's <c>@context</c> when present. For RDFC verification a supplied proof
+/// context must then match that value. A proof with no context inherits the document's.
+/// </description></item>
 /// </list>
 /// <para>
 /// The legacy family carries NO <c>cryptosuite</c> member on the wire and dispatches by
@@ -417,6 +420,16 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
             return false;
         }
 
+        // RDFC uses the document context when present. Only accept a supplied proof
+        // context when it agrees with that configuration. JCS signs its own nested proof.
+        if (variant == LegacyCanonicalization.Rdfc
+            && proofConfig.Context is { } proofContext
+            && unsecuredDocument.TryGetProperty("@context", out var documentContext)
+            && !JsonElement.DeepEquals(proofContext, documentContext))
+        {
+            return false;
+        }
+
         byte[] signingInput;
         string? mismatch = null;
         try
@@ -504,7 +517,7 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
     /// <summary>
     /// Builds the RDFC signing input: <c>SHA-256(RDFC(proofOptions)) ‖ SHA-256(RDFC(document))</c>
     /// — proof-options hash FIRST. <paramref name="proofOptions"/> must already carry the
-    /// document's <c>@context</c> for JSON-LD processing. <paramref name="mismatch"/> says how
+    /// context used for JSON-LD processing. <paramref name="mismatch"/> says how
     /// the proof options differ from their own canonical form, if they do.
     /// </summary>
     private byte[] BuildRdfcSigningInput(
