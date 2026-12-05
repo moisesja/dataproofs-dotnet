@@ -1,7 +1,8 @@
 using System.Reflection;
-using System.Runtime.Loader;
 using DataProofsDotnet.Core.Tests.TestSupport;
+using DataProofsDotnet.Tests.Shared;
 using Microsoft.IdentityModel.Tokens;
+using NetCrypto;
 using Xunit;
 
 namespace DataProofsDotnet.Core.Tests.Unit;
@@ -9,51 +10,89 @@ namespace DataProofsDotnet.Core.Tests.Unit;
 public sealed class BlsJwkAvailabilityTests
 {
     [Theory]
-    [InlineData(typeof(DllNotFoundException))]
-    [InlineData(typeof(EntryPointNotFoundException))]
-    [InlineData(typeof(BadImageFormatException))]
-    [InlineData(typeof(PlatformNotSupportedException))]
-    public void FromJsonWebKey_ReportsUnavailableNativeBlsValidatorAsArgumentException(Type causeType)
+    [InlineData(typeof(DllNotFoundException), KeyType.Bls12381G1)]
+    [InlineData(typeof(DllNotFoundException), KeyType.Bls12381G2)]
+    [InlineData(typeof(EntryPointNotFoundException), KeyType.Bls12381G2)]
+    [InlineData(typeof(BadImageFormatException), KeyType.Bls12381G2)]
+    [InlineData(typeof(PlatformNotSupportedException), KeyType.Bls12381G2)]
+    public void FromJsonWebKey_ReportsUnavailableNativeBlsValidatorAsHostFailure(Type causeType, KeyType keyType)
     {
-        var fixture = Fx.Json("w3c", "vc-di-bbs", "TestVectors", "BBSKeyMaterial.json");
-        var jwk = new JsonWebKey
-        {
-            Kty = "OKP",
-            Crv = "BLS12381G2",
-            X = Base64UrlEncoder.Encode(
-                Convert.FromHexString(fixture.GetProperty("publicKeyHex").GetString()!)),
-        };
-
-        // Load separate copies of the importing assemblies so the failed type initializer
-        // stays in this test's collectible context.
         var loadFailure = (Exception)Activator.CreateInstance(causeType, "Native BLS loading failed.")!;
-        var context = new MissingBlsLoadContext(loadFailure);
-        try
-        {
-            var assembly = context.LoadFromAssemblyPath(typeof(PublicKeyMaterial).Assembly.Location);
-            var type = assembly.GetType(typeof(PublicKeyMaterial).FullName!, throwOnError: true)!;
-            var import = type.GetMethod(nameof(PublicKeyMaterial.FromJsonWebKey), [typeof(JsonWebKey)])!;
-
-            var invocation = Assert.Throws<TargetInvocationException>(() => import.Invoke(null, [jwk]));
-            var failure = Assert.IsType<ArgumentException>(invocation.InnerException);
-            Assert.Equal("publicKeyJwk", failure.ParamName);
-            Assert.Contains("native BLS public-key validator could not load", failure.Message);
-            Assert.Same(loadFailure, failure.GetBaseException());
-        }
-        finally
-        {
-            context.Unload();
-        }
+        using var context = new BlsImportLoadContext(loadFailure);
+        var failure = AssertUnavailableBlsValidator(context, ValidBlsJwk(keyType));
+        Assert.Same(loadFailure, failure.GetBaseException());
     }
 
-    private sealed class MissingBlsLoadContext(Exception loadFailure) : AssemblyLoadContext(isCollectible: true)
+    [Fact]
+    public void FromJsonWebKey_ReportsADuplicateBindingResolverAsNativeUnavailability()
     {
-        protected override Assembly? Load(AssemblyName assemblyName)
-            => assemblyName.Name is "NetCrypto" or "Nethermind.Crypto.Bls"
-                ? LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, $"{assemblyName.Name}.dll"))
-                : null;
+        using var context = new BlsImportLoadContext();
+        context.RegisterHostResolver();
 
-        protected override nint LoadUnmanagedDll(string unmanagedDllName)
-            => throw loadFailure;
+        var failure = AssertUnavailableBlsValidator(context, ValidBlsJwk(KeyType.Bls12381G2));
+
+        Assert.IsType<InvalidOperationException>(failure.GetBaseException());
+    }
+
+    [Fact]
+    public void FromJsonWebKey_ImportsEd25519WhenNativeBlsCannotLoad()
+    {
+        var expected = Fx.SeedKey(0x31, KeyType.Ed25519).PublicKey;
+        var jwk = JwkConverter.ToPublicJwk(KeyType.Ed25519, expected);
+        using var context = new BlsImportLoadContext(new DllNotFoundException());
+        var type = context.LoadType(typeof(PublicKeyMaterial));
+        var import = type.GetMethod(nameof(PublicKeyMaterial.FromJsonWebKey), [typeof(JsonWebKey)])!;
+
+        var material = import.Invoke(null, [jwk]);
+        var keyBytes = (ReadOnlyMemory<byte>)type.GetProperty(nameof(PublicKeyMaterial.KeyBytes))!.GetValue(material)!;
+
+        Assert.Equal(expected, keyBytes.ToArray());
+    }
+
+    [Fact]
+    public void NativeAvailabilityPredicate_MatchesDirectLinkageFailureAndRejectsUnrelatedFaults()
+    {
+        // The import paths normally reach this classifier through the binding's type initializer.
+        // Check the direct form here without changing the native binding.
+        var predicate = NativeAvailabilityPredicate();
+
+        Assert.True(predicate(new EntryPointNotFoundException()));
+        Assert.False(predicate(new InvalidOperationException()));
+        Assert.False(predicate(new TypeInitializationException("Nethermind.Crypto.Bls", new ArgumentException())));
+    }
+
+    [Theory]
+    [InlineData("P1Affine", "Nethermind.Crypto.Bls")]
+    [InlineData("", "")]
+    public void NativeAvailabilityPredicate_MatchesWrappedResolverFailureWithOrWithoutTypeNames(
+        string outerTypeName, string innerTypeName)
+    {
+        var failure = new TypeInitializationException(outerTypeName,
+            new TypeInitializationException(innerTypeName, new InvalidOperationException()));
+
+        Assert.True(NativeAvailabilityPredicate()(failure));
+    }
+
+    private static Func<Exception, bool> NativeAvailabilityPredicate()
+    {
+        var classify = typeof(PublicKeyMaterial)
+            .GetMethod("IsBlsValidatorUnavailable", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(classify);
+        return classify.CreateDelegate<Func<Exception, bool>>();
+    }
+
+    private static JsonWebKey ValidBlsJwk(KeyType keyType)
+        => JwkConverter.ToPublicJwk(keyType, PublicKeyMaterialTests.BlsFixtureKey(keyType));
+
+    private static Exception AssertUnavailableBlsValidator(BlsImportLoadContext context, JsonWebKey jwk)
+    {
+        var type = context.LoadType(typeof(PublicKeyMaterial));
+        var import = type.GetMethod(nameof(PublicKeyMaterial.FromJsonWebKey), [typeof(JsonWebKey)])!;
+        var invocation = Assert.Throws<TargetInvocationException>(() => import.Invoke(null, [jwk]));
+
+        var failure = Assert.IsAssignableFrom<Exception>(invocation.InnerException);
+        Assert.Equal(context.LoadType(typeof(BlsPublicKeyValidationUnavailableException)), failure.GetType());
+        Assert.Contains("native BLS public-key validator could not load", failure.Message);
+        return failure;
     }
 }

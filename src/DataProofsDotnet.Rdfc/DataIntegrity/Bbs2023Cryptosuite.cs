@@ -156,7 +156,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Whether the BBS native library is usable on this host. When <c>false</c>, the
     /// lifecycle methods throw <see cref="BbsUnavailableException"/>; registration and
-    /// construction still succeed (AC-6).
+    /// construction still succeed (AC-6). Importing BLS public keys through
+    /// <see cref="PublicKeyMaterial"/> and generating BLS keys through the default
+    /// key generator use a separate native BLS binding.
     /// </summary>
     public bool IsAvailable => _bbs.IsAvailable;
 

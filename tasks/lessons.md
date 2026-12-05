@@ -5,6 +5,18 @@ Rules that recur in this log are promoted to project skills in `.claude/skills/`
 `dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
 the skill in the same change.
 
+## 2026-12-04 — Verify claims from the actual stacked PR head
+
+PR #80 described alignment with a prerequisite repair that was absent from its branch and
+overstated the invalid-key exception contract across factories. Before publishing or updating
+a stacked PR, compare its current head to the prerequisite’s required commit and verify
+each named public boundary on that head. Bring prerequisite fixes into the stack before
+claiming their behavior. Keep distinct controls for invalid input and host failures.
+Follow that distinction through the consumer pipeline when it reduces exception
+details to a type name. Test each key type and encoding named by a validation change.
+When classification depends on runtime exception metadata, verify that metadata in
+the native binary. A sample coverage count can reflect text rather than execution.
+
 ## 2026-12-04 — Make security dependency upgrades fail on downgrade
 
 PR #78's existing BBS tests passed with both dependency versions. For an upgrade that carries a
