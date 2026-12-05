@@ -86,6 +86,42 @@ public sealed class Bbs2023ConformanceTests
         suite.VerifyProof(tampered, proof, publicKey).Verified.Should().BeFalse();
     }
 
+    [BbsTheory]
+    [InlineData(14, true)]
+    [InlineData(13, false)]
+    public void DerivedRevealVector_EnforcesConfiguredMessageLimit(int limit, bool expected)
+    {
+        // The vector's BBS signature covers 14 non-mandatory statements. The reveal
+        // discloses six of them, so the limit must count the other eight as well.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var canonicalizerCalls = 0;
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(
+            limit, new DuringCanonicalizer(() => canonicalizerCalls++));
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        var direct = suite.VerifyProof(unsecured, proof, publicKey);
+        var throughPipeline = new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey);
+
+        new[] { direct.Verified, throughPipeline.Verified }.Should().Equal(expected, expected);
+        canonicalizerCalls.Should().BePositive();
+        if (!expected)
+        {
+            direct.Problems.Should().ContainSingle()
+                .Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            throughPipeline.ProofResults.Should().ContainSingle()
+                .Which.Problems.Should().ContainSingle()
+                .Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        }
+    }
+
+    [Fact]
+    public void CreateWithProofMessageLimit_RejectsNegativeLimit()
+        => FluentActions.Invoking(() => Bbs2023Cryptosuite.CreateWithProofMessageLimit(-1))
+            .Should().Throw<ArgumentOutOfRangeException>().WithParameterName("maxProofMessageCount");
+
     [BbsFact]
     public async Task BaseProof_BindsTheVectorsProofHashAndMandatoryHash()
     {

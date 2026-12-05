@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `Bbs2023Cryptosuite.CreateWithProofMessageLimit` so verifiers can set the maximum number of
+  revealed and undisclosed BBS messages covered by a derived proof. Register the configured suite
+  with `CryptosuiteRegistry.Register` to use it through the verification pipeline.
+  [Issue #75](https://github.com/moisesja/dataproofs-dotnet/issues/75)
+
 ### Security
 
 - Upgraded [NetCrypto to 1.9.1](https://www.nuget.org/packages/NetCrypto/1.9.1) for its BBS

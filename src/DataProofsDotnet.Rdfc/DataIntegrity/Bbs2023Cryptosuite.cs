@@ -112,6 +112,22 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
     }
 
+    /// <summary>Creates a suite with a custom limit on the BBS messages covered by a derived proof.</summary>
+    /// <param name="maxProofMessageCount">The maximum number of revealed and undisclosed BBS messages combined.</param>
+    /// <param name="canonicalizer">The RDF canonicalizer, or <see langword="null"/> to use the offline default.</param>
+    /// <returns>A suite configured with the requested limit.</returns>
+    /// <remarks>The suite rejects an over-limit derived proof as a verification failure.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
+    public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
+        int maxProofMessageCount, IRdfCanonicalizer? canonicalizer = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxProofMessageCount);
+        return new Bbs2023Cryptosuite(canonicalizer, new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256)
+        {
+            MaxProofMessageCount = maxProofMessageCount,
+        });
+    }
+
     // Lets tests substitute the BBS provider, an unavailable one for instance (PR #60 review). It is
     // internal, so reflection-based activation still has a single public candidate (PR #39).
     internal Bbs2023Cryptosuite(IRdfCanonicalizer? canonicalizer, IBbsCryptoProvider bbs)

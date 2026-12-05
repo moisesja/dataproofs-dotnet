@@ -1,0 +1,35 @@
+# Plan for issue #75 — Configure the BBS verification message limit
+
+## Owner intent
+
+Let a verifier choose the BBS proof-message limit without reflection and preserve the suite's single public constructor. Document how to configure the limit and verify the behavior on a valid presentation.
+
+## Evidence
+
+Start from PR #78 at e07e6fb2dfcf11e1e67b2732a7342a297bc76ea1, on branch feat/issue-75-bbs-proof-message-limit. The dependency pin already resolves NetCrypto 1.9.1. Its DefaultBbsCryptoProvider has an init-only MaxProofMessageCount of 4,096 by default. VerifyProof compares the number of disclosed indices plus the number of undisclosed scalars implied by the proof length to that limit. An over-limit proof returns false before message encoding and native proof verification (NetCrypto v1.9.1, DefaultBbsCryptoProvider.cs lines 473–489). The suite already funnels direct and registry verification through its provider. The constructor that accepts a provider is internal.
+
+## Decisions
+
+0. Target milestone 2.2.0. The version and release are handled separately.
+1. Add a static CreateWithProofMessageLimit factory taking the limit and an optional canonicalizer. It keeps the current public constructor and ciphersuite while creating a separately configured provider. A public provider constructor changes reflection activation, a public provider factory exposes broader cryptographic substitution, and a constructor options parameter changes the existing binary signature.
+2. Let zero follow the provider's supported range. Validate negative input using the public parameter name. Use the registry's existing Register method for pipeline registration and show this in the small-credential sample.
+3. Use the W3C reveal vector and the issued message count documented in its base transform. Test acceptance at the exact limit and structured rejection one message below it, directly and in the pipeline. Use source inspection to establish the boundary of the provider's cost guard. Keep JSON/RDF processing, admission, and concurrency limits as separate controls.
+
+## Checklist
+
+- [x] Confirm predecessor, issue scope, and provider change.
+- [x] Add direct and pipeline boundary tests and verify that disabling the configured limit defeats the rejection test.
+- [x] Add the factory, public API entry, sample, and documentation.
+- [x] Run build, tests, interop, AOT, and applicable tooling. Perform independent defensive review and audit claims.
+- [ ] Open the issue PR and wait for external review.
+
+## Review
+
+- Release build reported 0 warnings and 0 errors. The full solution passed 4,829 tests with 0 failures and 0 skips. Per-project passes were API Surface 7, COSE 129, Core 735, DI 11, JOSE 2,071, Legacy 603, and RDFC 1,273.
+- Deleting the factory from the predecessor causes the new tests to fail compilation. With the default provider limit substituted, exactly the 13-message case fails and two focused cases pass. With a one-message reduction substituted, exactly the 14-message case fails and two focused cases pass.
+- The canonicalizer and configured limit both flow through the public factory in the direct and registry-based tests. The existing RDFC activation tests cover the exact public constructor and dependency injection paths.
+- The pinned JavaScript verifier accepted both .NET disclosures and rejected the modified disclosure. The .NET tests verify the W3C reveal vector.
+- Dependency hygiene, the public API scan, and all 16 samples passed. The sample report records 633 API members, with 631 covered by samples, 2 allowlisted and 0 uncovered.
+- Four-leg macOS arm64 AOT smoke passed the runtime assertions, deterministic parity comparison, cross-verification and IL scan with its self-test. The IL scan found the expected canary and known warnings.
+- Two independent static defensive passes found no blocking issues. The second pass confirmed removal of a redundant constructor test and the generated coverage report.
+- Local package install smoke was outside the changed surface. The target-main CI job tracks package smoke for the PR.

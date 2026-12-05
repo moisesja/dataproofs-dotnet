@@ -88,6 +88,22 @@ its dependencies. Validate any stricter context-order/nesting profile separately
 for concrete request/shape/proof/concurrency limits; the library's canonicalizer work budget does not
 cover JSON-LD expansion or native BBS verification.
 
+### Set the BBS proof-message limit
+
+For network-facing `bbs-2023` verification, set the limit to the maximum number of BBS messages
+covered by a valid proof in your credential profile. The limit counts revealed and undisclosed BBS
+messages together. The default suite uses a limit of 4,096.
+
+```csharp
+var registry = CryptosuiteRegistry.CreateDefault();
+registry.Register(Bbs2023Cryptosuite.CreateWithProofMessageLimit(maxProofMessageCount: 64));
+var pipeline = new DataIntegrityProofPipeline(registry);
+```
+
+An over-limit presentation fails verification before NetCrypto calls the native BBS verifier.
+The limit applies within BBS proof verification. For request and document processing limits, see the
+[BBS service admission example](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/README.md).
+
 ## Native AOT and trimming
 
 All six packages declare `IsAotCompatible`: they build with zero trim, single-file and AOT analyzer

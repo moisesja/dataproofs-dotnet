@@ -22,6 +22,7 @@ DataProofsDotnet.Rdfc.DataIntegrity.EddsaRdfc2022Cryptosuite.VerifyProof(System.
 DataProofsDotnet.Rdfc.DataIntegrity.RdfcCryptosuiteRegistration
 const DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite.CryptosuiteName = "ecdsa-rdfc-2019" -> string!
 const DataProofsDotnet.Rdfc.DataIntegrity.EddsaRdfc2022Cryptosuite.CryptosuiteName = "eddsa-rdfc-2022" -> string!
+static DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateWithProofMessageLimit(int maxProofMessageCount, DataProofsDotnet.Rdfc.IRdfCanonicalizer? canonicalizer = null) -> DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite!
 static DataProofsDotnet.Rdfc.DataIntegrity.RdfcCryptosuiteRegistration.AddBbs2023(this DataProofsDotnet.DataIntegrity.CryptosuiteRegistry! registry, DataProofsDotnet.Rdfc.IRdfCanonicalizer? canonicalizer = null) -> DataProofsDotnet.DataIntegrity.CryptosuiteRegistry!
 static DataProofsDotnet.Rdfc.DataIntegrity.RdfcCryptosuiteRegistration.AddRdfcSuites(this DataProofsDotnet.DataIntegrity.CryptosuiteRegistry! registry, DataProofsDotnet.Rdfc.IRdfCanonicalizer? canonicalizer = null) -> DataProofsDotnet.DataIntegrity.CryptosuiteRegistry!
 static DataProofsDotnet.Rdfc.DataIntegrity.RdfcCryptosuiteRegistration.CreateWithRdfcSuites(DataProofsDotnet.Rdfc.IRdfCanonicalizer? canonicalizer = null) -> DataProofsDotnet.DataIntegrity.CryptosuiteRegistry!

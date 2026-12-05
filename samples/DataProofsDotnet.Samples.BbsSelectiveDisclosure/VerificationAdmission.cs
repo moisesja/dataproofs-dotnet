@@ -11,15 +11,23 @@ internal static class VerificationAdmission
     public const int MaxProofCharacters = 16 * 1024;
     private const int MaxArrayItems = 128;
     private const int MaxNodes = 2048;
+    private const int MaxBbsProofMessages = 64;
     private static readonly SemaphoreSlim Slots = new(2, 2); // process-wide, no waiting queue
-    private static readonly DataIntegrityProofPipeline Pipeline = new(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+    private static readonly DataIntegrityProofPipeline Pipeline = CreatePipeline();
     private static readonly ProofVerificationOptions Options = new()
     {
         ExpectedProofPurpose = ProofPurposes.AssertionMethod,
         KnownContexts = ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/examples/v2"],
     };
 
-    // The default suite uses pinned offline contexts. The caller supplies an already trusted key;
+    private static DataIntegrityProofPipeline CreatePipeline()
+    {
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(Bbs2023Cryptosuite.CreateWithProofMessageLimit(MaxBbsProofMessages));
+        return new DataIntegrityProofPipeline(registry);
+    }
+
+    // The suite uses pinned offline contexts. The caller supplies an already trusted key;
     // issuer authorization and presentation/replay policy remain the host's responsibility.
     public static bool TryVerify(ReadOnlyMemory<byte> body, PublicKeyMaterial key, out DocumentVerificationResult? result)
     {
