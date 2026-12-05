@@ -44,6 +44,10 @@ such input instead of signing less than the document says (VC Data Integrity 1.0
   constructed with `LegacyVariantVerification.ConstructedVariantOnly`. By default it also tries the
   JCS variant, and it reports `PROOF_VERIFICATION_ERROR` or `PROOF_TRANSFORMATION_ERROR`.
 
+Legacy RDFC verification uses the document's context when present. An explicit proof context
+must match it as JSON. A proof without a context inherits the document's. The pipeline reads a
+JSON null proof context as absent. When the document has no `@context`, the proof can supply its own.
+
 Typical causes:
 
 - **A term no `@context` defines.** credentials/v2 has no `@vocab`. Define your terms, or list
