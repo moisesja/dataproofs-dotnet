@@ -92,6 +92,14 @@ its dependencies. Validate any stricter context-order/nesting profile separately
 for concrete request/shape/proof/concurrency limits; the library's canonicalizer work budget does not
 cover JSON-LD expansion or native BBS verification.
 
+### Verify a BBS base credential
+
+A holder can call `Bbs2023Cryptosuite.VerifyBaseProofAsync` with a trusted verification-method
+resolver before deriving a disclosure. This checks the issuer's signature, controller authorization,
+and proof options such as expiry and purpose. Use `VerifyBaseProof` when the holder already trusts
+the verification-method key. `TryGetProofMetadata` returns the proof kind and the base proof's
+mandatory JSON Pointers. Treat the parsed metadata as unverified before checking the credential.
+
 ### Set the BBS proof-message limit
 
 For network-facing `bbs-2023` verification, set the limit to the maximum number of BBS messages
