@@ -44,7 +44,7 @@ for an off-curve EC JWK and an `ArgumentException` for invalid compressed BLS by
 - [x] Enforce the import boundary and update XML docs, FR-8 and changelog.
 - [x] Prove the focused tests and a positive-control check. Run full local gates.
 - [x] Independently review the diff and audit documentation claims.
-- [ ] Open the stacked PR and hand off review monitoring.
+- [x] Open the stacked PR and hand off review monitoring.
 
 ## Review
 
@@ -109,7 +109,7 @@ and the IL allowlist scan. CI and external review remain the remote merge gates.
   predicate across all factories. Describe platform support and the original cause.
 - [x] Recheck the requested mutations, compatibility, full gates and independent
   review.
-- [ ] Publish the verified head and reply to the review comment.
+- [x] Publish the verified head and reply to the review comment.
 
 On merged baseline `6fd2089`, the 39 focused tests reported four failures and 35
 passes. Three availability rows reached the escaping initialization error: unsupported
@@ -142,3 +142,22 @@ Four local macOS arm64 AOT legs passed, including parity, cross-verification and
 IL scan. The linker emitted a local debug module-cache note. Package smoke remains
 in main-targeted CI. The reviewer’s pre-existing raw BBS issuance observation belongs
 to the separate `CreateBaseProofAsync` call path.
+
+
+### Integrate #79 from main
+
+GitHub retargeted [PR #80](https://github.com/moisesja/dataproofs-dotnet/pull/80) to
+`main` after #79 merged. This branch integrates
+`f7ce329d7d9c9e06e3945ccdaeb647e7865c52ad` by ordinary merge. Its second parent is
+the reviewed #79 head `118439e186cbaf738948b743ff65c7abaa27c4a2`. The integrated
+tree has the same BBS suite, budget tests, and sample guidance as that base. The
+PR diff still contains only the public-key factory changes, their tests, documentation,
+and issue notes.
+
+Independent static review confirmed the BBS implementation, budget tests, and budget
+documentation match the integrated base. The core factory implementation and tests
+match the preceding PR head `fe505788`. The Release build reported zero warnings and
+errors. All 4,866 solution tests and all 39 focused factory tests passed with zero skips.
+Dependency hygiene, public API surface, sample coverage, all 16 samples, JavaScript
+BBS interop, and all four local macOS arm64 Native AOT legs passed. The linker's local
+debug module-cache note remained informational. Main-targeted CI runs package smoke.

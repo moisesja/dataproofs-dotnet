@@ -89,6 +89,8 @@ public sealed class Bbs2023ConformanceTests
     [BbsTheory]
     [InlineData(14, true)]
     [InlineData(13, false)]
+    [InlineData(0, false)]
+    [InlineData(int.MaxValue, true)]
     public void DerivedRevealVector_EnforcesConfiguredMessageLimit(int limit, bool expected)
     {
         // The vector's BBS signature covers 14 non-mandatory statements. The reveal
@@ -99,7 +101,7 @@ public sealed class Bbs2023ConformanceTests
         var canonicalizerCalls = 0;
         var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(
             limit, new DuringCanonicalizer(() => canonicalizerCalls++));
-        var registry = CryptosuiteRegistry.CreateDefault();
+        var registry = RdfcCryptosuiteRegistration.CreateWithRdfcSuites();
         registry.Register(suite);
 
         var direct = suite.VerifyProof(unsecured, proof, publicKey);
@@ -109,10 +111,93 @@ public sealed class Bbs2023ConformanceTests
         canonicalizerCalls.Should().BePositive();
         if (!expected)
         {
-            const string message = "The BBS derived proof exceeds the verification message limit.";
+            var message = FormattableString.Invariant(
+                $"The BBS derived proof has a message count of 14, exceeding the verification limit of {limit}.");
+            var pipelineProof = throughPipeline.ProofResults.Should().ContainSingle().Subject;
+            HasVerificationFailure(direct, message);
+            HasVerificationFailure(pipelineProof, message);
+            direct.Proof.Should().BeEquivalentTo(proof);
+            pipelineProof.Proof.Should().BeEquivalentTo(proof);
+        }
+    }
+
+    [Theory]
+    [InlineData(13, 0)]
+    [InlineData(14, 1)]
+    public void MessageBudget_IsAppliedBeforeCallingTheProofVerifier(int limit, int callsPerVerification)
+    {
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var provider = new RecordingProofVerifier(isAvailable: true);
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, provider, proofMessageLimit: limit);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        var direct = suite.VerifyProof(unsecured, proof, publicKey);
+        var throughPipeline = new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey);
+
+        provider.VerifyProofCalls.Should().Be(2 * callsPerVerification);
+        new[] { direct.Verified, throughPipeline.Verified }.Should().Equal(limit == 14, limit == 14);
+        if (limit == 13)
+        {
+            const string message = "The BBS derived proof has a message count of 14, exceeding the verification limit of 13.";
             HasVerificationFailure(direct, message);
             HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
         }
+    }
+
+    [Fact]
+    public void MessageBudget_PreservesAnUnavailableProvidersException()
+    {
+        var (proof, unsecured) = Split(Vector("derivedRevealDocument.json"));
+        var provider = new RecordingProofVerifier(isAvailable: false);
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, provider, proofMessageLimit: 13);
+
+        var verify = () => suite.VerifyProof(unsecured, proof, VectorPublicKey(proof.VerificationMethod!));
+
+        verify.Should().ThrowExactly<BbsUnavailableException>().WithMessage("The test provider is unavailable.");
+        provider.VerifyProofCalls.Should().Be(1);
+    }
+
+    [BbsFact]
+    public void DefaultMessageBudget_UsesTheSamePreflightAndDiagnostic()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var proof = VectorOptions();
+
+        suite.ProofMessageLimit.Should().Be(4096);
+        suite.CheckProofMessageLimit(4096, proof).Should().BeNull();
+        var refusal = suite.CheckProofMessageLimit(4097, proof);
+        refusal.Should().NotBeNull();
+        HasVerificationFailure(refusal!,
+            "The BBS derived proof has a message count of 4097, exceeding the verification limit of 4096.");
+    }
+
+    [BbsFact]
+    public async Task ZeroMessageLimit_RestrictsVerificationWithoutRestrictingIssuanceOrDerivation()
+    {
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
+        var (sk, hmacKey) = KeyMaterial();
+
+        using var document = JsonDocument.Parse(
+            """
+            {
+              "@context": ["https://www.w3.org/ns/credentials/v2", {"claim": "https://example.org/claim"}],
+              "id": "urn:example:credential",
+              "claim": "value"
+            }
+            """);
+        var baseProof = await suite.CreateBaseProofAsync(document.RootElement, VectorOptions(), sk, hmacKey, []);
+        var secured = Fx.Mutate(document.RootElement,
+            node => node["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var reveal = suite.DeriveProof(secured, [""], Convert.FromHexString("113377aa"));
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+
+        new Bbs2023Cryptosuite().VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        HasVerificationFailure(suite.VerifyProof(unsecured, proof, publicKey),
+            "The BBS derived proof has a message count of 1, exceeding the verification limit of 0.");
     }
 
     [BbsFact]
@@ -142,6 +227,12 @@ public sealed class Bbs2023ConformanceTests
         problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
         problem.Message.Should().Be(message);
     }
+
+    [Theory]
+    [InlineData(5000)]
+    [InlineData(int.MaxValue)]
+    public void CreateWithProofMessageLimit_PreservesLimitsAboveTheDefault(int limit)
+        => Bbs2023Cryptosuite.CreateWithProofMessageLimit(limit).ProofMessageLimit.Should().Be(limit);
 
     [Fact]
     public void CreateWithProofMessageLimit_RejectsNegativeLimit()
@@ -298,5 +389,32 @@ public sealed class Bbs2023ConformanceTests
 
         result.Verified.Should().BeFalse();
         result.Problems.Should().ContainSingle().Which.Message.Should().Contain("label map does not cover");
+    }
+
+    private sealed class RecordingProofVerifier(bool isAvailable) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => isAvailable;
+
+        public int VerifyProofCalls { get; private set; }
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages,
+            ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader, ReadOnlySpan<byte> header = default)
+        {
+            VerifyProofCalls++;
+            return IsAvailable ? true : throw new BbsUnavailableException("The test provider is unavailable.");
+        }
     }
 }
