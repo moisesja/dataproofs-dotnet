@@ -158,3 +158,49 @@ filters passed. The pinned JavaScript verifier accepted all four ordinary
 interop disclosures. Local arm64 AOT/JIT parity, both managed and native BLS
 resolver probes, and the known IL diagnostics gate passed. An independent static
 pass checked the repaired role matching and its documented limits.
+
+### PR #83 review on 02778616 (review 6208036462, 2026-12-06)
+
+The reviewer accepted the earlier P1 and P2 dispositions. This round covers the
+keyword probe's nesting and diagnostics, defensive coverage, and release wording.
+The approved exact-pointer policy and release scope still apply.
+
+- [x] Check the pinned processor's handling of direct and nested source members.
+- [x] Use a scratch marker that can share an expanded owner without colliding.
+      Require the marker annotation and the keyword on that same expanded node.
+- [x] Cover ordinary scoped `type`, named nodes with nested type metadata, and
+      marker isolation. Check safe diagnostic paths and report guard coverage.
+- [x] Document the pinned dependency and the usual VC context's expansion cost.
+- [x] Run local gates and prepare the PR description and review reply.
+
+dotNetRDF 3.5.1 expands an `@nest` group's members into the parent result.
+Putting a single-valued `@index` marker in both sources causes a collision.
+A temporary RDF property can group source-specific marker values on one expanded
+node. The marker is a provenance token, and neither its property nor its value
+enters normal RDF conversion. The keyword probe stays at one expansion.
+
+The new regression failed on the reviewed head with a duplicate scratch
+`@index`. It now projects a named aliased node with types in two `@nest` entries,
+selects one caption with its type, and verifies. The projection, canonical RDF,
+and reveal are clear of the scratch data. An ordinary scoped IRI-valued `type`
+is disclosed only by an explicit pointer. Five synthetic metadata outcomes
+exercise the warning and incomplete-provenance exits, including missing,
+unannotated, unregistered, and duplicate owner tags. An independent static
+review checked the new owner matching. Earlier wrapper checks remain defensive.
+
+The reviewer measured a 1,000-entry credential twice per operation on a shared
+machine. Issuance took 5.7–6.6 s on the base and 8.4–8.6 s on the reviewed head.
+Derivation took about 8.1 s on the base and 10.8–11.0 s on the reviewed head.
+Those timings describe that fixture and the reviewed head. The current design
+still runs at most one wrapper and one keyword metadata expansion, and a
+typical credential with the v1 or v2 VC context runs the keyword pass for
+root `type`. That pass depends on behavior checked against dotNetRDF 3.5.1.
+
+The Release build had zero warnings or errors. All 4,985 tests passed, including
+1,372 RDFC tests and the W3C baseline bytes, with zero skips. Dependency, API,
+sample coverage, all 16 samples, and key-store filters (4 Core and 131 RDFC)
+passed. The pinned JavaScript check accepted all four disclosures. All four
+arm64 AOT/JIT legs, both BLS resolver checks and the IL allowlist passed. The
+mandatory-child, selective-child, and whole-map bases kept their deterministic
+bytes. The corresponding presentations verified on the current, accepted main,
+published 2.1.0 and pinned JavaScript stacks.

@@ -8,6 +8,7 @@ using DataProofsDotnet.Rdfc.Tests.TestSupport;
 using DataProofsDotnet.Tests.Shared;
 using FluentAssertions;
 using NetCrypto;
+using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace DataProofsDotnet.Rdfc.Tests;
@@ -1164,6 +1165,114 @@ public sealed class Issue36DataLossTests
             Parse("""{"id":"urn:example:catalog-entry"}""")).Should().BeTrue();
         Verify(title, suite, sk).Should().BeTrue();
         Verify(reference, suite, sk).Should().BeTrue();
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_SelectsAnOrdinaryScopedTypeOnlyWhenRequested()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""
+                {
+                    "catalogRecord": {
+                        "@id": "urn:example:catalog-record",
+                        "@context": {
+                            "type": {"@id": "urn:example:category", "@type": "@id"},
+                            "title": "urn:example:title"
+                        }
+                    }
+                }
+                """));
+            vc["credentialSubject"]!["catalogRecord"] = JsonNode.Parse("""
+                {"type":"urn:example:books","title":"Example record"}
+                """);
+        });
+        var proof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        var title = suite.DeriveProof(secured, ["/credentialSubject/catalogRecord/title"], default);
+        var category = suite.DeriveProof(secured, ["/credentialSubject/catalogRecord/type"], default);
+
+        JsonElement.DeepEquals(title.GetProperty("credentialSubject").GetProperty("catalogRecord"),
+            Parse("""{"title":"Example record"}""")).Should().BeTrue();
+        JsonElement.DeepEquals(category.GetProperty("credentialSubject").GetProperty("catalogRecord"),
+            Parse("""{"type":"urn:example:books"}""")).Should().BeTrue();
+        Verify(title, suite, sk).Should().BeTrue();
+        Verify(category, suite, sk).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("warning", "*reported warnings*")]
+    [InlineData("missing", "*lost*provenance*")]
+    [InlineData("unannotated", "*invalid*provenance*")]
+    [InlineData("unexpected", "*invalid*provenance*")]
+    [InlineData("duplicate", "*invalid*provenance*")]
+    public void ExpandedSkolemization_RejectsIncompleteKeywordProbeProvenance(string condition, string message)
+    {
+        const string property = "urn:example:scratch-owner";
+        var owner = new ExpandedSkolemization.KeywordProbeOwner(new JsonObject());
+        var annotatedValue = new JValue("owner");
+        annotatedValue.AddAnnotation(condition == "unexpected"
+            ? new ExpandedSkolemization.KeywordProbeOwner(owner.Source) : owner);
+        var value = condition == "unannotated" ? new JValue("owner") : annotatedValue;
+        var tag = new JObject { ["@value"] = value };
+        var expanded = condition == "missing" ? new JArray() : new JArray(new JObject
+        {
+            [property] = condition == "duplicate" ? new JArray(tag, tag.DeepClone()) : new JArray(tag),
+        });
+
+        FluentActions.Invoking(() => ExpandedSkolemization.MatchKeywordProbeOwners(
+                expanded, property, [owner], hasWarnings: condition == "warning"))
+            .Should().Throw<RdfCanonicalizationException>().WithMessage(message);
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_PreservesAnAliasedIdentifierAndTypesInTwoNestEntries()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""
+                {
+                    "profile": "urn:example:profile",
+                    "entity": "@id",
+                    "kind": "@type",
+                    "details": "@nest",
+                    "caption": "urn:example:caption"
+                }
+                """));
+            vc["credentialSubject"]!["profile"] = JsonNode.Parse("""
+                {
+                    "entity": "urn:example:catalog-entry",
+                    "details": [
+                        {"kind": "urn:example:profile", "caption": "Public record"},
+                        {"kind": "urn:example:directory", "caption": "Directory record"}
+                    ]
+                }
+                """);
+        });
+
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+        var layout = canonicalizer.SkolemizeJsonLd(document, canonicalizer.CreateContextCache());
+        JsonNode.DeepEquals(layout.Document["credentialSubject"]!["profile"],
+            JsonNode.Parse(document.GetProperty("credentialSubject").GetProperty("profile").GetRawText())).Should().BeTrue();
+        Encoding.UTF8.GetString(canonicalizer.CanonicalizeJsonLd(Parse(layout.Document.ToJsonString())))
+            .Should().NotContain("https://example.invalid/bbs-keyword/");
+        var proof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        var reveal = suite.DeriveProof(secured, ["/credentialSubject/profile/details/0/caption"], default);
+
+        JsonElement.DeepEquals(reveal.GetProperty("credentialSubject").GetProperty("profile"), Parse("""
+            {
+                "entity": "urn:example:catalog-entry",
+                "details": [{"kind": "urn:example:profile", "caption": "Public record"}]
+            }
+            """)).Should().BeTrue();
+        Verify(reveal, suite, sk).Should().BeTrue();
     }
 
     private static bool Verify(JsonElement reveal, Bbs2023Cryptosuite suite, byte[] privateKey)

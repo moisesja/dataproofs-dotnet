@@ -240,7 +240,7 @@ internal sealed class ExpandedSkolemization(JsonObject document)
 
     private sealed record NodeKeyword(string Name, bool Identity);
     private sealed record KeywordMarker(string Iri, NodeKeyword Keyword);
-    private sealed record KeywordProbe(JsonObject Source, List<KeywordMarker> Markers);
+    internal sealed record KeywordProbeOwner(JsonObject Source);
 
     private void ResolveNodeKeywords(string sourceJson, JsonLdContextCache contexts)
     {
@@ -249,7 +249,9 @@ internal sealed class ExpandedSkolemization(JsonObject document)
         var typeAliases = contexts.PossibleAliases(probe["@context"], "@type");
         AnnotateSource(probe, Document);
 
-        var unresolved = new HashSet<KeywordProbe>(ReferenceEqualityComparer.Instance);
+        var markerNamespace = $"https://example.invalid/bbs-keyword/{_run}/";
+        var ownerProperty = markerNamespace + "owner";
+        var markersByOwner = new Dictionary<KeywordProbeOwner, List<KeywordMarker>>(ReferenceEqualityComparer.Instance);
         var ordinal = 0;
         foreach (var obj in probe.DescendantsAndSelf().OfType<JObject>().ToArray())
         {
@@ -288,7 +290,7 @@ internal sealed class ExpandedSkolemization(JsonObject document)
                     continue;
                 }
 
-                var iri = $"https://example.invalid/bbs-keyword/{_run}/{(ordinal++).ToString(CultureInfo.InvariantCulture)}";
+                var iri = markerNamespace + (ordinal++).ToString(CultureInfo.InvariantCulture);
                 markers.Add(new KeywordMarker(iri, keyword));
                 if (isIdentity)
                 {
@@ -306,38 +308,30 @@ internal sealed class ExpandedSkolemization(JsonObject document)
 
             if (markers.Count > 0)
             {
-                var owner = new KeywordProbe(source, markers);
-                unresolved.Add(owner);
+                var owner = new KeywordProbeOwner(source);
+                markersByOwner.Add(owner, markers);
                 var tag = new JValue("selection-keywords");
                 tag.AddAnnotation(owner);
-                obj.Add("@index", tag);
+                // The processor merges @nest members into the parent result.
+                // An ordinary property can carry the separate owner tags there.
+                obj.Add(ownerProperty, new JObject { ["@value"] = tag });
             }
         }
 
-        if (unresolved.Count == 0)
+        if (markersByOwner.Count == 0)
         {
             return;
         }
 
-        // The markers exist only in this scratch expansion. An IRI-valued
-        // ordinary field can expand to an @id in a separate node reference;
-        // only a marker on the tagged owner proves a source keyword.
+        // The markers exist only in this scratch expansion. An ordinary IRI
+        // can expand to an @id on a separate reference. Require the private
+        // annotation and the keyword marker on the same expanded node.
         var warnings = new List<JsonLdProcessorWarning>();
         var expanded = JsonLdProcessor.Expand(probe, contexts.Options(), warnings);
-        if (warnings.Count > 0)
+        var owners = MatchKeywordProbeOwners(expanded, ownerProperty, markersByOwner.Keys, warnings.Count > 0);
+        foreach (var (owner, node) in owners)
         {
-            throw new RdfCanonicalizationException("The active JSON-LD identity and type metadata could not be resolved.");
-        }
-
-        foreach (var node in expanded.Descendants().OfType<JObject>())
-        {
-            if (node["@index"]?.Annotation<KeywordProbe>() is not { } owner)
-            {
-                continue;
-            }
-
-            unresolved.Remove(owner);
-            foreach (var marker in owner.Markers)
+            foreach (var marker in markersByOwner[owner])
             {
                 var matches = marker.Keyword.Identity
                     ? (string?)node["@id"] == marker.Iri
@@ -348,11 +342,51 @@ internal sealed class ExpandedSkolemization(JsonObject document)
                 }
             }
         }
+    }
+
+    // Resolve all provenance before recording any inferred keyword. Keep the
+    // same expanded node for each source owner merged via @nest.
+    internal static Dictionary<KeywordProbeOwner, JObject> MatchKeywordProbeOwners(
+        JArray expanded, string ownerProperty, IEnumerable<KeywordProbeOwner> expectedOwners, bool hasWarnings)
+    {
+        if (hasWarnings)
+        {
+            throw new RdfCanonicalizationException("The scratch expansion reported warnings while resolving JSON-LD identity and type metadata.");
+        }
+
+        const string invalid = "The scratch expansion returned invalid JSON-LD identity or type provenance.";
+        var unresolved = new HashSet<KeywordProbeOwner>(expectedOwners, ReferenceEqualityComparer.Instance);
+        var owners = new Dictionary<KeywordProbeOwner, JObject>(ReferenceEqualityComparer.Instance);
+        foreach (var node in expanded.Descendants().OfType<JObject>())
+        {
+            if (!node.TryGetValue(ownerProperty, out var metadata))
+            {
+                continue;
+            }
+
+            if (metadata is not JArray { Count: > 0 } tags)
+            {
+                throw new RdfCanonicalizationException(invalid);
+            }
+
+            foreach (var tag in tags)
+            {
+                if (tag is not JObject value || value["@value"]?.Annotation<KeywordProbeOwner>() is not { } owner
+                    || !unresolved.Remove(owner))
+                {
+                    throw new RdfCanonicalizationException(invalid);
+                }
+
+                owners.Add(owner, node);
+            }
+        }
 
         if (unresolved.Count > 0)
         {
-            throw new RdfCanonicalizationException("The active JSON-LD identity and type metadata could not be resolved.");
+            throw new RdfCanonicalizationException("The scratch expansion lost JSON-LD identity or type provenance.");
         }
+
+        return owners;
     }
 
     private void AddKeyword(JsonObject source, NodeKeyword keyword)

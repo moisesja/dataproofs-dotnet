@@ -34,8 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whole JSON literals, language, ID and type maps, and value aliases. Pointers
   address the issuer's original JSON, and selected values retain their original
   spelling. The selector carries direct node IDs and types resolved in the active
-  context. Some nested metadata layouts and a member spelling that can alias
-  both identity and type across scopes remain unsupported. The published W3C
+  context. Identity or type metadata supplied inside an `@nest` group may
+  require a pointer through that group. A member spelling that can alias both
+  identity and type across scopes remains unsupported. The published W3C
   baseline base proof still matches byte-for-byte.
   Holders need this release to derive from newly supported layouts that older
   holders reject, even when the requested fields are elsewhere in the document.
@@ -47,8 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Expanded projection and per-selection RDF comparison add work to issuance and
   holder derivation. A transform can run up to two additional metadata expansions.
   One resolves qualified value wrappers, and the other resolves identity and type
-  roles. Ordinary documents using aliases such as `id` or `type` can need the
-  keyword pass. Verification continues to canonicalize the reveal as given.
+  roles. A typical credential using the VC Data Model v1 or v2 context has a
+  root `type` alias and runs the keyword pass during issuance and each
+  derivation. The metadata passes use token behavior verified with dotNetRDF
+  3.5.1. Verification continues to canonicalize the reveal as given.
   [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
 
 - Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
