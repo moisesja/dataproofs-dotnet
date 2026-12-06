@@ -966,6 +966,10 @@ public sealed class Bbs2023KeyStoreTests
         var reveal = suite.DeriveProof(secured, ["/credentialSubject/sails/0"], header);
 
         hook.Calls.Should().BePositive();
+
+        // A proof that verifies may still carry another header, read once after the hook ran.
+        var derived = Bbs2023ProofValue.ParseDerivedProof(reveal.GetProperty("proof").GetProperty("proofValue").GetString()!);
+        derived.PresentationHeader.Should().Equal(Convert.FromHexString("113377aa"));
         VerifyReveal(new Bbs2023Cryptosuite(), reveal, PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, info.PublicKey)).Verified.Should().BeTrue();
     }
 

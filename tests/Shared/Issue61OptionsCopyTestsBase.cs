@@ -446,7 +446,8 @@ public abstract class Issue61OptionsCopyTestsBase
         Suite.VerifyProof(Document(), proof, PublicKey).Verified.Should().BeTrue();
     }
 
-    protected async Task AssertSigningKeyTypeSnapshotAsync(bool throughThePipeline, ICryptosuite? suite = null, ISigner? signer = null)
+    protected async Task AssertSigningKeyTypeSnapshotAsync(
+        bool throughThePipeline, ICryptosuite? suite = null, ISigner? signer = null, Action? beforeVerify = null)
     {
         // The steps that depend on the key type (the support check, the hash, the RDFC canonicalization hash, the
         // signature encoding) each read KeyType again, so a signer that answered differently got a proof made with
@@ -456,7 +457,7 @@ public abstract class Issue61OptionsCopyTestsBase
         var later = signer.KeyType == KeyType.P384 ? KeyType.P256 : KeyType.P384;
 
         var proof = await IssueAsync(
-            Document(), WithNote(), new ShiftingKeyTypeSigner(signer, later), throughThePipeline, suite, publicKey);
+            Document(), WithNote(), new ShiftingKeyTypeSigner(signer, later), throughThePipeline, suite, publicKey, beforeVerify);
 
         WithoutSignature(proof).Should().Be(WithoutSignature(await Suite.CreateProofAsync(Document(), WithNote(), signer)));
         Suite.VerifyProof(Document(), proof, publicKey).Verified.Should().BeTrue();
@@ -855,7 +856,7 @@ public abstract class Issue61OptionsCopyTestsBase
 
     private async Task<DataIntegrityProof> IssueAsync(
         JsonElement document, DataIntegrityProof options, ISigner signer, bool throughThePipeline,
-        ICryptosuite? suite = null, PublicKeyMaterial? publicKey = null)
+        ICryptosuite? suite = null, PublicKeyMaterial? publicKey = null, Action? beforeVerify = null)
     {
         if (!throughThePipeline)
         {
@@ -864,6 +865,7 @@ public abstract class Issue61OptionsCopyTestsBase
 
         var pipeline = Pipeline(suite);
         var secured = await pipeline.AddProofAsync(document, options, signer);
+        beforeVerify?.Invoke();
         pipeline.Verify(secured, publicKey ?? PublicKey).Verified.Should().BeTrue();
         secured.GetProperty("proof").EnumerateObject().Count(member => member.Name == "proofValue").Should().Be(1);
         return secured.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;

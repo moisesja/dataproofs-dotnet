@@ -86,12 +86,22 @@ public sealed class Issue61EcdsaRdfcOptionsCopyTests : Issue61RdfcOptionsCopyTes
         var calls = new List<(string Input, RdfCanonicalizationHashAlgorithm Hash)>();
         var canonicalizer = new DuringCanonicalizer(() => { }, (input, hash) =>
             calls.Add((input.TryGetProperty("cryptosuite", out _) ? "proof configuration" : "document", hash)));
-        await AssertSigningKeyTypeSnapshotAsync(throughThePipeline, new EcdsaRdfc2019Cryptosuite(canonicalizer), signer);
+        int? signingCalls = null;
+        await AssertSigningKeyTypeSnapshotAsync(
+            throughThePipeline, new EcdsaRdfc2019Cryptosuite(canonicalizer), signer, beforeVerify: () => signingCalls = calls.Count);
 
-        // Signing canonicalizes the proof configuration and the document, each with the key's hash.
-        calls.Take(2).Should().BeEquivalentTo([("proof configuration", expected), ("document", expected)]);
+        // Signing canonicalizes the proof configuration and the document, each with the key's hash. Only the pipeline
+        // verifies through this suite, and the count taken just before it does separates signing from verification.
+        var signing = throughThePipeline ? calls.Take(signingCalls!.Value).ToList() : calls;
+        signing.Should().Contain(("proof configuration", expected)).And.Contain(("document", expected));
 
-        // Through the pipeline, the same suite then verifies with the public key, which must select the same hash.
+        if (throughThePipeline)
+        {
+            // Verification uses the public key. Both inputs must reach the recorder again with the key's hash;
+            // otherwise the signing calls alone would satisfy the check below.
+            calls.Skip(signingCalls!.Value).Should().Contain(("proof configuration", expected)).And.Contain(("document", expected));
+        }
+
         calls.Should().OnlyContain(call => call.Hash == expected);
     }
 }
