@@ -92,6 +92,16 @@ public class ProofOptionsBindingTests
 
     private static ProofVerificationOptions At(DateTimeOffset time) => new() { VerificationTime = time };
 
+    // Issuance copies the document context into the proof, and the legacy RDFC verifier refuses a
+    // proof context that differs from the document's (issue #65). An attack that respells the
+    // document context rewrites the proof's copy too; otherwise that check refuses it before the
+    // comparison these tests are about. Each test shows the respelled document still verifies.
+    private static JsonElement Recontext(JsonElement secured, JsonNode context) => Fx.Mutate(secured, node =>
+    {
+        node["@context"] = context;
+        ((JsonObject)node["proof"]!)["@context"] = context.DeepClone();
+    });
+
     [Theory]
     [InlineData(Ed25519Signature2020Cryptosuite.ProofType)]
     [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType)]
@@ -102,9 +112,11 @@ public class ProofOptionsBindingTests
         pipeline.Verify(secured, publicKey, At(BeforeExpiry)).Verified.Should().BeTrue();
         pipeline.Verify(secured, publicKey, At(AfterExpiry)).Verified.Should().BeFalse();
 
-        var attacked = Fx.Mutate(secured, node =>
+        var recontexted = Recontext(secured, JsonNode.Parse(ContextArray(contexts, Renamed))!);
+        pipeline.Verify(recontexted, publicKey, At(BeforeExpiry)).Verified.Should().BeTrue();
+
+        var attacked = Fx.Mutate(recontexted, node =>
         {
-            node["@context"] = JsonNode.Parse(ContextArray(contexts, Renamed));
             var proof = (JsonObject)node["proof"]!;
             proof.Remove("expires");
             proof["renamed"] = Expiry;
@@ -120,11 +132,11 @@ public class ProofOptionsBindingTests
         var secured = await pipeline.AddProofAsync(Inline(string.Empty), Options(type), signer);
         pipeline.Verify(secured, publicKey).Verified.Should().BeTrue();
 
-        var attacked = Fx.Mutate(secured, node =>
-        {
-            node["@context"] = Inline(",\"challenge\":\"@type\",\"abc\":\"" + Sec + "Ed25519Signature2020\"").GetProperty("@context").Deserialize<JsonNode>();
-            ((JsonObject)node["proof"]!)["challenge"] = "abc";
-        });
+        var recontexted = Recontext(secured,
+            Inline(",\"challenge\":\"@type\",\"abc\":\"" + Sec + "Ed25519Signature2020\"").GetProperty("@context").Deserialize<JsonNode>()!);
+        pipeline.Verify(recontexted, publicKey).Verified.Should().BeTrue();
+
+        var attacked = Fx.Mutate(recontexted, node => ((JsonObject)node["proof"]!)["challenge"] = "abc");
 
         pipeline.Verify(attacked, publicKey, new ProofVerificationOptions { ExpectedChallenge = "abc" }).Verified.Should().BeFalse();
     }
@@ -141,9 +153,11 @@ public class ProofOptionsBindingTests
         pipeline.Verify(secured, publicKey, At(BeforeExpiry)).Verified.Should().BeTrue();
         pipeline.Verify(secured, publicKey, At(AfterExpiry)).Verified.Should().BeFalse();
 
-        var attacked = Fx.Mutate(secured, node =>
+        var recontexted = Recontext(secured, JsonNode.Parse(ContextArray(contexts, "{\"renamed\":\"" + UndefinedTerm + "expires\"}"))!);
+        pipeline.Verify(recontexted, publicKey, At(BeforeExpiry)).Verified.Should().BeTrue();
+
+        var attacked = Fx.Mutate(recontexted, node =>
         {
-            node["@context"] = JsonNode.Parse(ContextArray(contexts, "{\"renamed\":\"" + UndefinedTerm + "expires\"}"));
             var proof = (JsonObject)node["proof"]!;
             proof.Remove("expires");
             proof["renamed"] = Expiry;
@@ -217,11 +231,14 @@ public class ProofOptionsBindingTests
         }, signer);
         pipeline.Verify(secured, publicKey).Verified.Should().BeTrue();
 
-        var attacked = Fx.Mutate(secured, node =>
+        var context = secured.GetProperty("@context").Deserialize<JsonObject>()!;
+        context[Ed25519Signature2020Cryptosuite.ProofType] = Sec + "DataIntegrityProof";
+        context["suite"] = Sec + "cryptosuite";
+        var recontexted = Recontext(secured, context);
+        pipeline.Verify(recontexted, publicKey).Verified.Should().BeTrue();
+
+        var attacked = Fx.Mutate(recontexted, node =>
         {
-            var context = (JsonObject)node["@context"]!;
-            context[Ed25519Signature2020Cryptosuite.ProofType] = Sec + "DataIntegrityProof";
-            context["suite"] = Sec + "cryptosuite";
             var proof = (JsonObject)node["proof"]!;
             proof["type"] = Ed25519Signature2020Cryptosuite.ProofType;
             proof["suite"] = proof["cryptosuite"]!.DeepClone();
