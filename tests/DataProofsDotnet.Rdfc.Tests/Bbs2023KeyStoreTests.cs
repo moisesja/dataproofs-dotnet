@@ -1043,6 +1043,55 @@ public sealed class Bbs2023KeyStoreTests
         proof.ProofValue.Should().Be(expected.ProofValue);
     }
 
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BaseProof_ValidatesTheMandatoryPointerSnapshotItPacks(bool keyStore)
+    {
+        var (store, info) = await StoreWithVectorKeyAsync();
+        var expected = await Issue(false, BaseOptions(), store, info)();
+        var pointers = ChangePointersAfterFirstRead(WindMandatory());
+
+        var proof = await Issue(keyStore, BaseOptions(), store, info, pointers)();
+
+        proof.ProofValue.Should().Be(expected.ProofValue);
+    }
+
+    [BbsFact]
+    public async Task DeriveProof_ValidatesTheSelectivePointerSnapshotItDiscloses()
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = WindDoc();
+        var proof = await suite.CreateBaseProofAsync(document, BaseOptions(), sk, hmacKey, WindMandatory());
+        var secured = Embed(document, proof);
+        const string selective = "/credentialSubject/sails/0";
+        var header = Convert.FromHexString("113377aa");
+
+        var reveal = suite.DeriveProof(secured, ChangePointersAfterFirstRead([selective]), header);
+
+        var expected = suite.DeriveProof(secured, [selective], header);
+        JsonElement.DeepEquals(WithoutProof(reveal), WithoutProof(expected)).Should().BeTrue();
+        var key = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey);
+        VerifyReveal(suite, reveal, key).Verified.Should().BeTrue();
+    }
+
+    private static CapturingIds ChangePointersAfterFirstRead(string[] pointers)
+    {
+        var reads = 0;
+        return new CapturingIds(pointers)
+        {
+            OnRead = () =>
+            {
+                if (++reads > 1)
+                {
+                    // The first enumeration is valid. Validating the caller's list again would fail.
+                    pointers[0] = "not a JSON Pointer";
+                }
+            },
+        };
+    }
+
     [BbsFact]
     public async Task DeriveProof_CopiesTheHeaderAndTheDocumentBeforeThePointersAreRead()
     {

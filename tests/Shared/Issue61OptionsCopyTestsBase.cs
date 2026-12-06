@@ -33,20 +33,11 @@ public abstract class Issue61OptionsCopyTestsBase
     /// <summary>The <c>type</c> the suite emits.</summary>
     protected virtual string ProofType => DataIntegrityProof.DataIntegrityProofType;
 
-    /// <summary>Whether the suite secures a proof chain; the legacy JCS variant refuses one.</summary>
-    protected virtual bool SecuresAProofChain => true;
-
     /// <summary>
     /// Whether the proof takes the options' <c>@context</c> for a document without one. The JCS suites refuse such
     /// options, since their verifier would refuse the proof (PR #62 follow-up b).
     /// </summary>
     protected virtual bool TakesTheOptionsContext => true;
-
-    /// <summary>
-    /// The suite over an RDF canonicalizer that runs <paramref name="during"/> before each canonicalization, as a
-    /// canonicalizer of the caller's may; <see langword="null"/> for a suite that takes none.
-    /// </summary>
-    protected virtual ICryptosuite? SuiteWhoseCanonicalizerRuns(Action during) => null;
 
     private PublicKeyMaterial PublicKey => PublicKeyMaterial.FromRaw(Signer.KeyType, Signer.PublicKey.Span);
 
@@ -77,10 +68,10 @@ public abstract class Issue61OptionsCopyTestsBase
     private static string WithoutSignature(DataIntegrityProof proof)
         => JsonSerializer.Serialize(proof with { ProofValue = null }, DataProofsJsonOptions.Default);
 
-    private DataIntegrityProofPipeline Pipeline()
+    private DataIntegrityProofPipeline Pipeline(ICryptosuite? suite = null)
     {
         var registry = new CryptosuiteRegistry();
-        registry.Register(Suite);
+        registry.Register(suite ?? Suite);
         return new DataIntegrityProofPipeline(registry);
     }
 
@@ -235,23 +226,13 @@ public abstract class Issue61OptionsCopyTestsBase
         Suite.VerifyProof(Document(), proof, PublicKey).Verified.Should().BeTrue();
     }
 
-    [Theory]
-    [MemberData(nameof(PreviousProofForms), MemberType = typeof(Issue61OptionsCopyTestsBase))]
-    public async Task ThroughThePipeline_ACallerThatTriesToRewriteItsPreviousProof_GetsTheProofItAskedFor(string form)
+    protected async Task AssertPreviousProofSnapshotAsync(string form)
     {
         // The proofs previousProof names are already in the document, so the pipeline's lookup finds them.
         var pipeline = Pipeline();
         var chain = await pipeline.AddProofAsync(Document(), Options() with { Id = "urn:proof:original" }, Signer);
         chain = await pipeline.AddProofAsync(chain, Options() with { Id = "urn:proof:second" }, Signer);
         var (previousProof, rewrite) = CallersPreviousProof(form);
-        if (!SecuresAProofChain)
-        {
-            // No chain to rewrite: the pipeline hands the suite the predecessors under "proof", which it refuses.
-            await FluentActions.Awaiting(() => pipeline.AddProofAsync(chain, Options() with { PreviousProof = previousProof }, Signer))
-                .Should().ThrowAsync<ProofGenerationException>().WithMessage("*already carries a 'proof' member*");
-            return;
-        }
-
         var secured = await pipeline.AddProofAsync(
             chain, Options() with { PreviousProof = previousProof }, new MutatingSigner(Signer, rewrite));
 
@@ -259,6 +240,16 @@ public abstract class Issue61OptionsCopyTestsBase
         JsonSerializer.Serialize(proof.GetProperty("previousProof")).Should().Be(
             form == "string" ? "\"urn:proof:original\"" : "[\"urn:proof:original\",\"urn:proof:second\"]");
         pipeline.Verify(secured, PublicKey).Verified.Should().BeTrue();
+    }
+
+    protected async Task AssertPipelineRefusesChainAsync()
+    {
+        var pipeline = Pipeline();
+        var secured = await pipeline.AddProofAsync(Document(), Options() with { Id = "urn:proof:original" }, Signer);
+
+        await FluentActions.Awaiting(() => pipeline.AddProofAsync(
+                secured, Options() with { PreviousProof = PreviousProofReference.FromSingle("urn:proof:original") }, Signer))
+            .Should().ThrowAsync<ProofGenerationException>().WithMessage("*already carries a 'proof' member*");
     }
 
     [Fact]
@@ -324,20 +315,33 @@ public abstract class Issue61OptionsCopyTestsBase
         thrown.Which.ToString().Should().NotContain("secret-claim-name");
     }
 
-    [Fact]
-    public async Task ExtensionMembers_AreCopiedAsTheyEnumerate_NotSizedByTheCallersCount()
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(-1, true)]
+    public async Task ExtensionMembers_AreCopiedAsTheyEnumerate_NotSizedByTheCallersCount(int reportedCount, bool throughThePipeline)
     {
-        // A count of 0 once made the copy skip enumeration and drop the member that serialization would have written.
+        // Zero exposed omission of the enumerated member. A negative count detects capacity allocation from Count.
         var options = Options() with
         {
-            AdditionalProperties = new ScriptedDictionary([new(NoteName, HostileJson.Parse("\"as signed\""))], count: 0),
+            AdditionalProperties = new ScriptedDictionary([new(NoteName, HostileJson.Parse("\"as signed\""))], count: reportedCount),
         };
 
-        var proof = await Suite.CreateProofAsync(Document(), options, Signer);
+        var proof = await IssueAsync(options, Signer, throughThePipeline);
 
         proof.AdditionalProperties![NoteName].GetString().Should().Be("as signed");
         WithoutSignature(proof).Should().Be(WithoutSignature(await Suite.CreateProofAsync(Document(), WithNote(), Signer)));
         Suite.VerifyProof(Document(), proof, PublicKey).Verified.Should().BeTrue();
+    }
+
+    protected static void AssertOptionsWithoutJsonAreCopied(Func<DataIntegrityProof, DataIntegrityProof> copyOptions)
+    {
+        var original = new DataIntegrityProof { Type = DataIntegrityProof.DataIntegrityProofType };
+        var copy = copyOptions(original);
+
+        original.Type = "ChangedType";
+
+        copy.Type.Should().Be(DataIntegrityProof.DataIntegrityProofType);
     }
 
     public static TheoryData<bool> DirectAndThroughThePipeline() => [false, true];
@@ -442,16 +446,14 @@ public abstract class Issue61OptionsCopyTestsBase
         Suite.VerifyProof(Document(), proof, PublicKey).Verified.Should().BeTrue();
     }
 
-    [Theory]
-    [MemberData(nameof(DirectAndThroughThePipeline), MemberType = typeof(Issue61OptionsCopyTestsBase))]
-    public async Task ASignerWhoseKeyTypeChangesAfterItsFirstRead_StillGetsTheProofItAskedFor(bool throughThePipeline)
+    protected async Task AssertSigningKeyTypeSnapshotAsync(bool throughThePipeline, ICryptosuite? suite = null)
     {
         // The steps that depend on the key type (the support check, the hash, the RDFC canonicalization hash, the
         // signature encoding) each read KeyType again, so a signer that answered differently got a proof made with
         // two key types. The suites now read it once (PR #62 follow-up d3).
         var later = Signer.KeyType == KeyType.P384 ? KeyType.P256 : KeyType.P384;
 
-        var proof = await IssueAsync(WithNote(), new ShiftingKeyTypeSigner(Signer, later), throughThePipeline);
+        var proof = await IssueAsync(Document(), WithNote(), new ShiftingKeyTypeSigner(Signer, later), throughThePipeline, suite);
 
         WithoutSignature(proof).Should().Be(WithoutSignature(await Suite.CreateProofAsync(Document(), WithNote(), Signer)));
         Suite.VerifyProof(Document(), proof, PublicKey).Verified.Should().BeTrue();
@@ -684,20 +686,15 @@ public abstract class Issue61OptionsCopyTestsBase
         Suite.VerifyProof(document.RootElement, proof, PublicKey).Verified.Should().Be(!tampered);
     }
 
-    [Theory]
-    [MemberData(nameof(RewritingProofCases), MemberType = typeof(Issue61OptionsCopyTestsBase))]
-    public async Task VerifyProof_IsAboutTheDocumentAsGiven_WhateverTheCallersCanonicalizerDoes(bool documentHasContext, bool tampered)
+    protected async Task AssertVerifyProofSnapshotsDocumentAsync(
+        Func<Action, ICryptosuite> createSuite, bool documentHasContext, bool tampered)
     {
         // An RDF canonicalizer of the caller's runs during verification and is handed the suite's copy, so rewriting
         // the caller's buffer cannot make a tampered document verify, nor a signed one fail (PR #62 review: no row
         // covered this route, which gave the wrong verdict before). Suites that take no canonicalizer have no such route.
         var (buffer, at, original) = SignedBuffer(documentHasContext);
         var other = (byte)(original + 1);
-        var suite = SuiteWhoseCanonicalizerRuns(() => buffer[at] = tampered ? original : other);
-        if (suite is null)
-        {
-            return;
-        }
+        var suite = createSuite(() => buffer[at] = tampered ? original : other);
 
         var signed = await Suite.CreateProofAsync(HostileJson.Parse(Encoding.UTF8.GetString(buffer)), NoteOptions(documentHasContext), Signer);
         if (tampered)
@@ -845,14 +842,14 @@ public abstract class Issue61OptionsCopyTestsBase
         => IssueAsync(Document(), options, signer, throughThePipeline);
 
     private async Task<DataIntegrityProof> IssueAsync(
-        JsonElement document, DataIntegrityProof options, ISigner signer, bool throughThePipeline)
+        JsonElement document, DataIntegrityProof options, ISigner signer, bool throughThePipeline, ICryptosuite? suite = null)
     {
         if (!throughThePipeline)
         {
-            return await Suite.CreateProofAsync(document, options, signer);
+            return await (suite ?? Suite).CreateProofAsync(document, options, signer);
         }
 
-        var pipeline = Pipeline();
+        var pipeline = Pipeline(suite);
         var secured = await pipeline.AddProofAsync(document, options, signer);
         pipeline.Verify(secured, PublicKey).Verified.Should().BeTrue();
         secured.GetProperty("proof").EnumerateObject().Count(member => member.Name == "proofValue").Should().Be(1);
