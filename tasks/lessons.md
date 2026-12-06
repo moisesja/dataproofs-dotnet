@@ -5,6 +5,22 @@ Rules that recur in this log are promoted to project skills in `.claude/skills/`
 `dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
 the skill in the same change.
 
+## 2026-12-06 — A check that rejects earlier can mask the tests behind it (PR #85)
+
+**Mistake:** Issue #65 added a context check ahead of the legacy RDFC binding comparison. Five binding
+attacks edited only the document's context, so the new check refused them first. They stayed green with
+the binding comparison disabled. I noticed that they now "reject earlier", recorded it as acceptable, and
+the owner's review caught it. A mutant sweep later found a fifth masked test the review had not listed.
+The same check also hid the data-loss result code, which only the adversarial pass caught.
+
+**The rule for myself:**
+- After adding any check that can refuse input sooner, disable each mechanism behind it twice: once with
+  the new check on and once with it off. A test that fails only with the check off is masked; fix its
+  fixture, and give it a positive control that fails if anything refuses earlier.
+- Put a new refusal after the steps whose results already have documented codes, unless refusing first
+  is the point, so their codes survive.
+- "Rejects earlier" in my own notes is a finding, not a disposition.
+
 ## 2026-12-05 — Apply the prerelease BBS input policy to #81
 
 The owner said there were no legacy credentials and requested strict timestamp checks and
