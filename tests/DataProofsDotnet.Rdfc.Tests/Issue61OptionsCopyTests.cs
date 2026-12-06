@@ -65,29 +65,46 @@ public sealed class Issue61EcdsaRdfcOptionsCopyTests : Issue61RdfcOptionsCopyTes
         ProofPurpose = ProofPurposes.AssertionMethod,
     };
 
-    [Theory]
-    [MemberData(nameof(DirectAndThroughThePipeline))]
-    public async Task ASignerWhoseKeyTypeChangesAfterItsFirstRead_StillGetsTheProofItAskedFor(bool throughThePipeline)
-    {
-        // This fixture canonicalizes identically with either hash. Record the actual arguments for
-        // proof configuration and document canonicalization before any pipeline verification.
-        var hashes = new List<RdfCanonicalizationHashAlgorithm>();
-        var canonicalizer = new DuringCanonicalizer(() => { }, hashes.Add);
-        await AssertSigningKeyTypeSnapshotAsync(throughThePipeline, new EcdsaRdfc2019Cryptosuite(canonicalizer));
+    private static readonly ISigner P384Signer =
+        Fx.Signer(Fx.KeyGen.FromPrivateKey(KeyType.P384, Enumerable.Repeat((byte)0x21, 48).ToArray()));
 
-        hashes.Take(2).Should().Equal(RdfCanonicalizationHashAlgorithm.Sha256, RdfCanonicalizationHashAlgorithm.Sha256);
+    // (the signer's key type on its first read, through the pipeline). The signer reports the other curve after that.
+    public static TheoryData<KeyType, bool> FirstKeyTypes() => new()
+    {
+        { KeyType.P256, false }, { KeyType.P256, true }, { KeyType.P384, false }, { KeyType.P384, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(FirstKeyTypes))]
+    public async Task ASignerWhoseKeyTypeChangesAfterItsFirstRead_StillGetsTheProofItAskedFor(KeyType firstKeyType, bool throughThePipeline)
+    {
+        // This fixture canonicalizes identically with either hash, so record which input each call
+        // canonicalizes and with which hash. Both directions are needed: a suite that always used
+        // SHA-256 would pass the P-256 rows alone.
+        var signer = firstKeyType == KeyType.P384 ? P384Signer : Signer;
+        var expected = firstKeyType == KeyType.P384 ? RdfCanonicalizationHashAlgorithm.Sha384 : RdfCanonicalizationHashAlgorithm.Sha256;
+        var calls = new List<(string Input, RdfCanonicalizationHashAlgorithm Hash)>();
+        var canonicalizer = new DuringCanonicalizer(() => { }, (input, hash) =>
+            calls.Add((input.TryGetProperty("cryptosuite", out _) ? "proof configuration" : "document", hash)));
+        await AssertSigningKeyTypeSnapshotAsync(throughThePipeline, new EcdsaRdfc2019Cryptosuite(canonicalizer), signer);
+
+        // Signing canonicalizes the proof configuration and the document, each with the key's hash.
+        calls.Take(2).Should().BeEquivalentTo([("proof configuration", expected), ("document", expected)]);
     }
 }
 
-/// <summary>A canonicalizer of the caller's: the RDFC one, after running <paramref name="during"/> on every call.</summary>
-internal sealed class DuringCanonicalizer(Action during, Action<RdfCanonicalizationHashAlgorithm>? onHash = null) : IRdfCanonicalizer
+/// <summary>
+/// A canonicalizer of the caller's: the RDFC one, after running <paramref name="during"/> on every call, and
+/// <paramref name="onJsonLd"/>, if given, with each JSON-LD input and the hash it is canonicalized with.
+/// </summary>
+internal sealed class DuringCanonicalizer(Action during, Action<System.Text.Json.JsonElement, RdfCanonicalizationHashAlgorithm>? onJsonLd = null) : IRdfCanonicalizer
 {
     private readonly RdfcDocumentCanonicalizer _inner = new();
 
     public byte[] CanonicalizeJsonLd(System.Text.Json.JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
     {
         during();
-        onHash?.Invoke(hashAlgorithm);
+        onJsonLd?.Invoke(document, hashAlgorithm);
         return _inner.CanonicalizeJsonLd(document, hashAlgorithm);
     }
 
