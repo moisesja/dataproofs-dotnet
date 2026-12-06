@@ -262,6 +262,31 @@ public class ConstructedVariantOnlyTests
             "Both keeps its dual-variant result codes");
     }
 
+    [Theory]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, false)]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, true)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, false)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, true)]
+    public async Task Rdfc_DataLoss_IsReportedWhenTheProofKeepsItsIssuedContext(string legacyType, bool throughPipeline)
+    {
+        var (issued, publicKey) = await SignAsync(legacyType, LegacyCanonicalization.Rdfc);
+        issued.Context.Should().NotBeNull("an issued RDFC proof carries the document's context");
+
+        // Without undefined-terms/v2, its last entry, nothing defines "claim", so RDFC would drop it.
+        var tampered = Fx.Mutate(Document(legacyType), document =>
+        {
+            var context = document["@context"]!.AsArray();
+            context.RemoveAt(context.Count - 1);
+        });
+        var strict = Suite(legacyType, LegacyCanonicalization.Rdfc, LegacyVariantVerification.ConstructedVariantOnly);
+
+        var result = throughPipeline
+            ? VerifyThroughPipeline(strict, tampered, issued, publicKey)
+            : strict.VerifyProof(tampered, issued, publicKey);
+
+        result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+    }
+
     [Fact]
     public async Task Rdfc_SignsAStringsBaseDirection()
     {
