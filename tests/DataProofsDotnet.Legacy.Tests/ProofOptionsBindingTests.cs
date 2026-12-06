@@ -94,8 +94,9 @@ public class ProofOptionsBindingTests
 
     // Issuance copies the document context into the proof, and the legacy RDFC verifier refuses a
     // proof context that differs from the document's (issue #65). An attack that respells the
-    // document context rewrites the proof's copy too; otherwise that check refuses it before the
-    // comparison these tests are about. Each test shows the respelled document still verifies.
+    // document context rewrites the proof's copy too; otherwise that check refuses it whatever the
+    // comparison these tests are about finds. Each test first shows the respelled document still
+    // verifies, which for a legacy proof means it passes that check.
     private static JsonElement Recontext(JsonElement secured, JsonNode context) => Fx.Mutate(secured, node =>
     {
         node["@context"] = context;
