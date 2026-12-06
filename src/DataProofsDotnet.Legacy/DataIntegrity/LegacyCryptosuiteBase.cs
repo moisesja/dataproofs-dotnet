@@ -438,7 +438,8 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
 
         // RDFC uses the document context when present. Only accept a supplied proof
         // context when it agrees with that configuration. JCS signs its own nested proof.
-        // This runs after canonicalization, so data loss keeps its own result.
+        // This runs after canonicalization, so canonicalization failures, data loss included,
+        // keep their own results.
         if (variant == LegacyCanonicalization.Rdfc
             && proofConfig.Context is { } proofContext
             && unsecuredDocument.TryGetProperty("@context", out var documentContext)

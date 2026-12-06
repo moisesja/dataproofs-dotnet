@@ -160,6 +160,38 @@ public class ConstructedVariantOnlyTests
     }
 
     [Theory]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, false)]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, true)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, false)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, true)]
+    public async Task Rdfc_ComparesTheProofContextAsJson(string legacyType, bool throughPipeline)
+    {
+        var document = Fx.Mutate(Document(legacyType), value => value["@context"]!.AsArray().Add(new JsonObject
+        {
+            ["title"] = "https://schema.org/name",
+            ["summary"] = "https://schema.org/description",
+        }));
+        var (issued, publicKey) = await SignAsync(legacyType, LegacyCanonicalization.Rdfc, document);
+        var strict = Suite(legacyType, LegacyCanonicalization.Rdfc, LegacyVariantVerification.ConstructedVariantOnly);
+
+        // The same members in another order: equal as JSON, different as text.
+        var context = document.GetProperty("@context").Deserialize<JsonArray>()!;
+        context[^1] = new JsonObject
+        {
+            ["summary"] = "https://schema.org/description",
+            ["title"] = "https://schema.org/name",
+        };
+        var reordered = issued with { Context = Fx.ToElement(context) };
+        reordered.Context!.Value.GetRawText().Should().NotBe(document.GetProperty("@context").GetRawText());
+
+        var result = throughPipeline
+            ? VerifyThroughPipeline(strict, document, reordered, publicKey)
+            : strict.VerifyProof(document, reordered, publicKey);
+
+        result.Verified.Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData(Ed25519Signature2020Cryptosuite.ProofType)]
     [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType)]
     public async Task Rdfc_UsesTheDocumentContextWhenTheProofOmitsIt(string legacyType)
