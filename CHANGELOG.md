@@ -29,12 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Legacy RDFC verification now requires an explicit proof `@context` to match the
-  document's when both are present. A proof without its own context still inherits the
-  document context. The pipeline reads a JSON null proof context as absent. External proofs
-  with conflicting values that earlier verifiers accepted now require a proof with a matching
-  or inherited context from the issuer. Proofs issued by DataProofsDotnet retain their context
-  compatibility as issued. Legacy JCS uses its own proof configuration.
+- Legacy RDFC verification now refuses a proof whose explicit `@context` differs from the
+  document's. It accepts a proof with no `@context`, which inherits the document's, and a
+  proof whose `@context` equals the document's as JSON. When the document has no `@context`,
+  the proof's own is used. The pipeline reads a JSON null proof context as absent. The RDFC
+  signing input already took the document's context, so a proof refused for a conflicting
+  context verifies with the same `proofValue` once its `@context` is removed or set to the
+  document's. Legacy RDFC proofs issued by DataProofsDotnet carry the document's context and
+  verify as issued. Legacy JCS uses its own proof configuration.
   [Issue #65](https://github.com/moisesja/dataproofs-dotnet/issues/65)
 
 - With the built-in RDFC canonicalizer, `bbs-2023` assigns blank-node identifiers

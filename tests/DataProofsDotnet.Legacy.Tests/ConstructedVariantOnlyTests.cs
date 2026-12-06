@@ -148,6 +148,11 @@ public class ConstructedVariantOnlyTests
         result.Verified.Should().BeFalse();
         result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
 
+        // The signing input took the document's context, so the same proofValue verifies once the
+        // conflicting context is removed or set to the document's.
+        Verify(strict, differentContext with { Context = null }).Verified.Should().BeTrue();
+        Verify(strict, differentContext with { Context = document.GetProperty("@context").Clone() }).Verified.Should().BeTrue();
+
         // A JCS-first verifier also applies the context rule when it tries RDFC.
         var fallback = Suite(legacyType, LegacyCanonicalization.Jcs, LegacyVariantVerification.Both);
         Verify(fallback, issued).Verified.Should().BeTrue();
