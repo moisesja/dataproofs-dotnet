@@ -30,6 +30,7 @@ intended cases.
 - [x] Run solution build, full tests, local gates, and independent defensive review.
 - [x] Open the stacked PR for external review (PR #84).
 - [x] Round 1: answer review 6211167095 (see below).
+- [x] Round 2: answer review 6212036733 (see below).
 
 ## Review
 
@@ -96,7 +97,9 @@ round's commits.
     `VerifyProof`, alongside the verdict.
 - 8f11ad6 (same-class sweep, separable):
   - The key-type row also asserts that every recorded hash matches the key. That covers the
-    pipeline's own verification.
+    pipeline's own verification. (Correction, 2026-12-06, round 2: only when verification reaches the
+    recorder. Review 6212036733 showed that a verification bypassing it still passed, because the
+    signing calls alone satisfied the check. Fixed in a8f32ab.)
   - `HookedCanonicalizer` in `Bbs2023KeyStoreTests` counts its calls. The five hooked tests whose
     expected result is the same whether or not the hook runs now assert the count.
 - At 503c66c, before the sweep commit, both sweep gaps were still open:
@@ -157,3 +160,73 @@ results; stopped early at my request with 10 production mutants run, all caught)
   - Cost: about four small tests in the DI and RDFC test projects, each asserting that a counting
     canonicalizer is called by every registered suite.
   - Proposed home: a follow-up issue.
+
+### PR #84 review, round 2 (review 6212036733 on 72d1151, 2026-12-06T17:14:22Z)
+
+The round holds one thorough review, with no PR comments or inline comments. It confirms both round-1
+findings fixed at 72d1151 and leaves both owner's-call items as follow-ups.
+
+**Findings**
+
+1. On pipeline rows, the all-hashes check passed when verification contributed no calls, because the
+   two signing calls satisfied it.
+2. The presentation-header test checked only that the derived proof verified, so a proof carrying
+   another header passed.
+
+**Fix (a8f32ab)**
+
+- The shared key-type helper takes an optional callback, which `IssueAsync` invokes just before the
+  pipeline verifies. The row records the call count there to separate signing from verification.
+  - Signing must include the proof configuration and the document, each with the key's hash.
+  - On pipeline rows, verification must include both of them again, with the same hash.
+  - Every recorded call must use the key's hash.
+- The header test parses the derived proofValue and requires `PresentationHeader` to equal
+  `113377aa`. It keeps the hook count and the verification check.
+
+**Mutants** (isolated control worktrees, one mutant at a time; 4 key-type rows unless named)
+
+| Mutant | Failed at 72d1151 | Failed at a8f32ab |
+| --- | ---: | ---: |
+| None (control): 158 RDFC and 295 Legacy `Issue61` rows | not run | 0 |
+| Review item 1: the pipeline row verifies with the ordinary suite | 0 | 2 (both pipeline rows) |
+| Verification sends the document to a fresh canonicalizer with the right hash | 0 of these rows; 3 `ContextValidationRdfcTests` of all 1,380 | 2 (both pipeline rows) |
+| Signing canonicalizes both inputs twice, and verification bypasses the injected canonicalizer | 0 | 2 (both pipeline rows) |
+| Signing bypasses the injected canonicalizer for both inputs | 2 (direct rows only) | 4 |
+| Review item 2: derive with `223377aa` (header test) | 0 | 1 |
+| `DeriveProof` uses the caller's header array instead of a copy (all 1,380 RDFC) | 2 | 2, measured at the pre-amend 4e9cb49 |
+| SHA-256 for every key | not run | 2 |
+| Signing re-reads `signer.KeyType` for the canonicalization hash | not run | 4 |
+| Verification with SHA-256 for every key | not run | 1 |
+| Signing sends the document to a separate SHA-256 canonicalizer | not run | 4 |
+
+The no-copy header mutant was already caught at 72d1151. The hook runs between the suite's two reads
+of the header, so the proof does not verify. Only the test-side mutant shows the new header assertion's
+added detection.
+
+**Adversarial pass** (one fresh sub-agent on the pre-amend 4e9cb49 with the review text and the commit,
+not my results; 2 mutant builds with many switched variants)
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | "After signing" was "after the first two recorded calls". A suite that canonicalized more than twice while signing could bypass the recorder in verification and pass | P3 | No (open at 72d1151 too; 4e9cb49 did not close it) | Fixed in a8f32ab with the boundary callback. Reproduced: 4 of 4 rows passed at 72d1151; both pipeline rows fail at a8f32ab |
+| 2 | The 4e9cb49 commit message said "after signing" for a position-based check | P3 | Yes (4e9cb49) | Fixed: the unpushed commit was amended as a8f32ab, with a message that describes the boundary |
+| 3 | On pipeline rows, a signing bypass passed the signing check on verification calls and failed only at the verification check | P3 | No (72d1151 hid it on pipeline rows) | Fixed by the same boundary. Reproduced: at 72d1151 only the direct rows failed; at a8f32ab all four fail |
+| - | The recorder sees the requested hash, not which canonical form is used | P3 | No | The hash-sensitive fixture is the owner's accepted follow-up |
+
+The agent reported that every other variant was caught, including both single-input verification
+bypasses, a constant or empty header, and a header read once after the hook. The table above re-runs
+the ones it lists; the rest are reported, not re-run.
+
+**Verification at a8f32ab**
+
+- The Release `/warnaserror --no-incremental` build had zero warnings and zero errors.
+- 4,980 tests passed, with zero failed or skipped: API surface 8, dependency injection 11, COSE 129,
+  JOSE 2,071, Core 789, Legacy 592 and RDFC 1,380.
+- ac-6, ac-7 and the ac-9 coverage gate exited 0, and all 16 samples exited 0.
+- `git diff --check` was clean on the branch against origin/main and on the tree.
+- Not run: ac-1, ac-10 and ac-12. This round changes only tests and the plan.
+
+**Not folded in (owner's call)**
+
+- The owner accepted both round-1 items as follow-ups: the default-canonicalizer P-384 hash test, and
+  the DI and registration canonicalizer wiring tests. No issues are opened yet.
