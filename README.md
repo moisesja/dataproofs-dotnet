@@ -46,7 +46,8 @@ such input instead of signing less than the document says (VC Data Integrity 1.0
 
 Legacy RDFC verification uses the document's context when present. An explicit proof context
 must match it as JSON. A proof without a context inherits the document's. The pipeline reads a
-JSON null proof context as absent. When the document has no `@context`, the proof can supply its own.
+JSON null proof context as absent. When the document has no `@context` member, the proof can supply
+its own.
 
 Typical causes:
 
