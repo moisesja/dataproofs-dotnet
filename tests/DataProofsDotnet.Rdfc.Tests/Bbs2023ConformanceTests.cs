@@ -484,10 +484,8 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsFact]
-    public async Task LanguageMap_IsRefusedAsSkolemizationThatWouldChangeTheDocument()
+    public async Task LanguageMap_WithANoneEntry_DisclosesOnlyTheSelectedLanguage()
     {
-        // The compact skolemizer adds an @id to the map, which reads as a language key; the document as
-        // written canonicalizes, so the refusal names skolemization, not the language tag (#43 review).
         var (sk, hmacKey) = KeyMaterial();
         var document = Fx.Mutate(Vector("windDoc.json"), vc =>
         {
@@ -495,10 +493,16 @@ public sealed class Bbs2023ConformanceTests
             vc["credentialSubject"]!["label"] = new JsonObject { ["en"] = "x", ["@none"] = "y" };
         });
 
-        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, Pointers("windMandatory.json"));
+        var suite = new Bbs2023Cryptosuite();
+        var baseProof = await suite.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, Pointers("windMandatory.json"));
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var reveal = suite.DeriveProof(secured, ["/credentialSubject/label/en"], default);
+        var (proof, unsecured) = Split(reveal);
 
-        (await act.Should().ThrowAsync<ProofGenerationException>())
-            .WithInnerException<JsonLdDataLossException>().WithMessage("*skolemization would change it*");
+        var label = unsecured.GetProperty("credentialSubject").GetProperty("label");
+        label.GetProperty("en").GetString().Should().Be("x");
+        label.TryGetProperty("@none", out _).Should().BeFalse();
+        suite.VerifyProof(unsecured, proof, VectorPublicKey(proof.VerificationMethod!)).Verified.Should().BeTrue();
     }
 
     [BbsTheory]
@@ -581,7 +585,7 @@ public sealed class Bbs2023ConformanceTests
         var differentIssuer = Fx.Mutate(secured, node => node["issuer"] = "https://vc.example/another-issuer");
         var deriveFromMismatchedDocument = () => holder.DeriveProof(differentIssuer, [], new byte[4]);
         deriveFromMismatchedDocument.Should().Throw<ProofGenerationException>().WithMessage(
-            "The base proof's BBS header does not match the document and proof configuration:*");
+            "The base proof's BBS header does not match the document and proof configuration.*");
         provider.VerifiedMessageCounts.Should().BeEmpty();
         provider.DeriveCalls.Should().Be(0);
 

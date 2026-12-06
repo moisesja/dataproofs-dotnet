@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DataProofsDotnet;
 using DataProofsDotnet.Rdfc.Internal;
 using VDS.RDF;
+using VDS.RDF.JsonLd;
 using VDS.RDF.Parsing;
 
 namespace DataProofsDotnet.Rdfc;
@@ -98,6 +100,10 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
 
     /// <inheritdoc />
     public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
+        => CanonicalizeJsonLd(document, hashAlgorithm, new JsonLdContextCache(_documentLoader));
+
+    internal byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm,
+        JsonLdContextCache contexts)
     {
         if (document.ValueKind != JsonValueKind.Object && document.ValueKind != JsonValueKind.Array)
         {
@@ -114,7 +120,7 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
         }
 
         var json = accepted.GetRawText();
-        var store = ParseJsonLd(json);
+        var store = ParseJsonLd(json, contexts);
         return Encoding.UTF8.GetBytes(Canonicalize(store, hashAlgorithm).SerializedNQuads);
     }
 
@@ -144,11 +150,37 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
         return map;
     }
 
-    private TripleStore ParseJsonLd(string json)
+    internal JsonLdContextCache CreateContextCache() => new(_documentLoader);
+
+    // Use the same offline or caller-supplied loader and audit as canonicalization.
+    internal ExpandedSkolemization SkolemizeJsonLd(JsonElement document, JsonLdContextCache contexts)
+    {
+        try
+        {
+            var json = document.GetRawText();
+            var source = (JsonObject)JsonNode.Parse(json)!;
+            if (JsonLdLossAudit.FindLoss(json, contexts, out var expanded,
+                token => ExpandedSkolemization.AnnotateSource(token, source)) is { } loss)
+            {
+                throw new JsonLdDataLossException(DataLossMessage(loss));
+            }
+
+            return ExpandedSkolemization.Project(expanded!, source, json, contexts);
+        }
+        catch (JsonLdProcessorException ex)
+        {
+            if (Unwrap(ex) is { } recovered)
+            {
+                throw recovered;
+            }
+
+            throw new RdfCanonicalizationException("JSON-LD processing failed while preparing identifiers.", ex);
+        }
+    }
+
+    private static TripleStore ParseJsonLd(string json, JsonLdContextCache contexts)
     {
         // The audit and the parse expand the input separately, so they must see the same contexts.
-        var contexts = new JsonLdContextCache(_documentLoader);
-
         var store = new TripleStore();
         string? loss;
         try

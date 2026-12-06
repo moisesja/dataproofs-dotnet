@@ -77,8 +77,14 @@ internal static class JsonLdLossAudit
     /// </summary>
     /// <remarks>Processing faults (invalid JSON-LD, a context the loader refuses) propagate.</remarks>
     public static string? FindLoss(string json, JsonLdContextCache contexts)
+        => FindLoss(json, contexts, out _);
+
+    internal static string? FindLoss(string json, JsonLdContextCache contexts, out JArray? expanded,
+        Action<JToken>? annotate = null)
     {
+        expanded = null;
         var input = ReadJson(json);
+        annotate?.Invoke(input);
 
         // Newtonsoft reads a number beyond the double range as an infinity, so 1e400 and 2e400 would
         // sign as one "Infinity", inside @json literals too (adversarial review, F5).
@@ -91,7 +97,7 @@ internal static class JsonLdLossAudit
         var inputNamesIndex = NamesIndex(input);
 
         var warnings = new List<JsonLdProcessorWarning>();
-        var expanded = JsonLdProcessor.Expand(input, contexts.Options(), warnings);
+        expanded = JsonLdProcessor.Expand(input, contexts.Options(), warnings);
         if (warnings.Count > 0)
         {
             return warnings[0].ErrorCode switch
@@ -257,7 +263,7 @@ internal static class JsonLdLossAudit
             : MalformedIri;
     }
 
-    private static JToken ReadJson(string json)
+    internal static JToken ReadJson(string json)
     {
         using var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None };
         return JToken.ReadFrom(reader);

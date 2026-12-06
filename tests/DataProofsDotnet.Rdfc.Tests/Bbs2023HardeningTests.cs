@@ -24,7 +24,7 @@ public sealed class Bbs2023HardeningTests
     private const string V2 = "https://www.w3.org/ns/credentials/v2";
     private const string PointerMismatch = "A JSON pointer does not match the document.";
     private const string UnusableSignature = "The base proof's BBS signature could not be used to derive a proof.";
-    private const string AlteredHeader = "The base proof's BBS header does not match the document and proof configuration: a mandatory value or the proof was altered after signing.";
+    private const string AlteredHeader = "The base proof's BBS header does not match the document and proof configuration. The input or the issuer's mandatory selection rules may differ.";
     private const string MalformedBase = "The base proofValue is not a valid bbs-2023 base proof.";
     private const string HmacKeyLength = "The bbs-2023 HMAC key must be 32 bytes.";
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
@@ -490,18 +490,18 @@ public sealed class Bbs2023HardeningTests
     }
 
     [BbsFact]
-    public async Task NestedProperties_AreRefusedAsSkolemizationThatWouldChangeTheDocument()
+    public async Task NestedProperties_KeepTheOriginalPathAndVerify()
     {
-        // The skolemizer adds an @id inside a @nest object, which is invalid JSON-LD; the document as
-        // written canonicalizes, so the refusal names skolemization rather than "could not be canonicalized".
         var (sk, hmacKey) = KeyMaterial();
         var document = JsonDocument.Parse("{\"@context\":[\"" + V2 + "\",{\"@vocab\":\"https://e.example/vocab#\",\"details\":\"@nest\"}],"
             + "\"type\":\"VerifiableCredential\",\"issuer\":\"did:example:issuer\",\"credentialSubject\":{\"id\":\"did:example:alice\",\"details\":{\"shoeSize\":42}}}").RootElement.Clone();
 
-        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(document, Options(), sk, hmacKey, ["/issuer"]);
+        var suite = new Bbs2023Cryptosuite();
+        var secured = await SecuredAsync(suite, document, ["/issuer"], sk, hmacKey);
+        var reveal = suite.DeriveProof(secured, ["/credentialSubject/details/shoeSize"], Header);
 
-        (await act.Should().ThrowAsync<ProofGenerationException>())
-            .WithInnerException<JsonLdDataLossException>().WithMessage("*skolemization would change it*");
+        reveal.GetProperty("credentialSubject").GetProperty("details").GetProperty("shoeSize").GetInt32().Should().Be(42);
+        Verifies(suite, reveal, sk).Should().BeTrue();
     }
 
     // ------------------------------------------------------------------ the derived proof

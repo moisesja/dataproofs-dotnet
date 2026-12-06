@@ -29,6 +29,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With the built-in RDFC canonicalizer, `bbs-2023` assigns blank-node identifiers
+  after JSON-LD expansion. Base proofs and selective disclosures now support
+  whole JSON literals, language, ID and type maps, and value aliases. Pointers
+  address the issuer's original JSON, and selected values retain their original
+  spelling. The selector carries direct node IDs and types resolved in the active
+  context. Identity or type metadata supplied inside an `@nest` group may
+  require a pointer through that group. A member spelling that can alias both
+  identity and type across scopes remains unsupported. The published W3C
+  baseline base proof still matches byte-for-byte.
+  Holders need this release to derive from newly supported layouts that older
+  holders reject, even when the requested fields are elsewhere in the document.
+  Some mixed layouts still fail the identifier projection and the compact
+  fallback. An independently implemented canonicalizer, including a wrapper
+  around the built-in implementation, uses the checked compact path. The wrapped
+  canonicalizer test confirms that path still refuses a representative JSON literal
+  layout newly supported by the built-in implementation.
+  Expanded projection and per-selection RDF comparison add work to issuance and
+  holder derivation. A transform can run up to two additional metadata expansions.
+  One resolves qualified value wrappers, and the other resolves identity and type
+  roles. A typical credential using the VC Data Model v1 or v2 context has a
+  root `type` alias and runs the keyword pass during issuance and each
+  derivation. The metadata passes use token behavior verified with dotNetRDF
+  3.5.1. Verification continues to canonicalize the reveal as given.
+  [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
+
 - Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
   verification also validate the format of both timestamps. Earlier versions of this library could
   issue credentials with invalid timestamps. Holders of affected credentials must ask their issuer
@@ -71,6 +96,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Changed
+
+- A built-in `bbs-2023` language-map pointer discloses the requested translation.
+  Earlier selectors could also copy a sibling language key such as `id`. If that
+  extra translation was bound by a mandatory child pointer, the issuer must
+  reissue the affected base proof for the updated holder. Published .NET 2.1.0
+  and the pinned Digital Bazaar JavaScript holder do not produce valid
+  presentations from a new base that binds only that child in this case.
+  Correctly derived presentations can be verified across the tested stacks.
+  If every translation should be mandatory, point to the whole map. Issuance,
+  derivation, and verification interoperated across the four tested stacks
+  with that selection.
+  [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
+
+- With the built-in RDFC canonicalizer, a `bbs-2023` pointer can select a whole
+  JSON literal or an enclosing value. An earlier holder could sometimes use
+  descendant pointers whose combined selection reconstructed the literal. Such
+  pointer lists are now refused. Holders can select the enclosing literal instead.
+  An issuer must reissue an existing base proof that carries a mandatory pointer
+  into a literal.
+  [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
 
 - Rechecked the `bbs-2023` baseline against the 10 September 2026 W3C draft. The published
   baseline fixture bytes are unchanged. Tests check byte-exact base issuance and derivation
@@ -1129,6 +1174,9 @@ require the combined release classification stated at the top of this entry.
   `@type`) or keyword aliases. Its skolemization works on compact JSON, so for these it refuses rather
   than alter the data. A `@json` value that already carries an `@id` member is signed as written. The fix is the expanded-form skolemization the spec describes
   ([#38](https://github.com/moisesja/dataproofs-dotnet/issues/38)).
+  **Update (2026-12-04).** The Unreleased fix adds expanded skolemization for
+  the built-in RDFC canonicalizer and removes the restrictions on the supported
+  JSON literal, container map, and value alias shapes.
 - The Legacy suites' verification keeps its dual-variant result codes. A data-loss failure of the RDFC
   variant fails closed, but it is reported as `PROOF_VERIFICATION_ERROR` or `PROOF_TRANSFORMATION_ERROR`.
 - The COSE lossy-UTF-8 limitation listed under 1.4.0 remains open
