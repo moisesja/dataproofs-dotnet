@@ -9,8 +9,19 @@ using Xunit;
 
 namespace DataProofsDotnet.Core.Tests.Unit;
 
+public abstract class Issue61JcsOptionsCopyTestsBase : Issue61OptionsCopyTestsBase
+{
+    // The JCS suites refuse an options @context for a document without one (PR #62 follow-up b).
+    protected override bool TakesTheOptionsContext => false;
+
+    [Theory]
+    [MemberData(nameof(PreviousProofForms))]
+    public Task ThroughThePipeline_ACallerThatTriesToRewriteItsPreviousProof_GetsTheProofItAskedFor(string form)
+        => AssertPreviousProofSnapshotAsync(form);
+}
+
 /// <summary>Issue #61: the shared options-copy matrix through <c>eddsa-jcs-2022</c>.</summary>
-public sealed class Issue61EddsaJcsOptionsCopyTests : Issue61OptionsCopyTestsBase
+public sealed class Issue61EddsaJcsOptionsCopyTests : Issue61JcsOptionsCopyTestsBase
 {
     protected override ICryptosuite Suite { get; } = new EddsaJcs2022Cryptosuite();
 
@@ -24,12 +35,13 @@ public sealed class Issue61EddsaJcsOptionsCopyTests : Issue61OptionsCopyTestsBas
         ProofPurpose = ProofPurposes.AssertionMethod,
     };
 
-    // The JCS suites refuse an options @context for a document without one (PR #62 follow-up b).
-    protected override bool TakesTheOptionsContext => false;
+    [Fact]
+    public void OwnedCopy_SnapshotsOptionsWithoutContextOrExtensions()
+        => AssertOptionsWithoutJsonAreCopied(Internal.JsonInputCheck.OwnedCopy);
 }
 
 /// <summary>Issue #61: the shared options-copy matrix through <c>ecdsa-jcs-2019</c>.</summary>
-public sealed class Issue61EcdsaJcsOptionsCopyTests : Issue61OptionsCopyTestsBase
+public sealed class Issue61EcdsaJcsOptionsCopyTests : Issue61JcsOptionsCopyTestsBase
 {
     protected override ICryptosuite Suite { get; } = new EcdsaJcs2019Cryptosuite();
 
@@ -43,8 +55,10 @@ public sealed class Issue61EcdsaJcsOptionsCopyTests : Issue61OptionsCopyTestsBas
         ProofPurpose = ProofPurposes.AssertionMethod,
     };
 
-    // The JCS suites refuse an options @context for a document without one (PR #62 follow-up b).
-    protected override bool TakesTheOptionsContext => false;
+    [Theory]
+    [MemberData(nameof(DirectAndThroughThePipeline))]
+    public Task ASignerWhoseKeyTypeChangesAfterItsFirstRead_StillGetsTheProofItAskedFor(bool throughThePipeline)
+        => AssertSigningKeyTypeSnapshotAsync(throughThePipeline);
 }
 
 /// <summary>
@@ -81,6 +95,42 @@ public sealed class Issue61PipelineOptionsCopyTests
         context.Dispose();
         received.AdditionalProperties!["note"].GetString().Should().Be("x");
         received.Context!.Value.GetString().Should().Be("https://www.w3.org/ns/credentials/v2");
+    }
+
+    [Fact]
+    public async Task AddProofAsync_UsesItsDocumentCopyToFindAnExistingProof()
+    {
+        var suite = new EddsaJcs2022Cryptosuite();
+        var registry = new CryptosuiteRegistry();
+        registry.Register(suite);
+        var pipeline = new DataIntegrityProofPipeline(registry);
+        var signer = Fx.Signer(Fx.SeedKey(0x21));
+        var options = new DataIntegrityProof
+        {
+            Cryptosuite = suite.Name,
+            Id = "urn:proof:first",
+            VerificationMethod = "did:example:x#k",
+            ProofPurpose = ProofPurposes.AssertionMethod,
+        };
+        var secured = await pipeline.AddProofAsync(HostileJson.Parse(HostileJson.BaseDocument), options, signer);
+
+        using var original = JsonDocument.Parse(secured.GetRawText());
+        var nextOptions = options with
+        {
+            Id = "urn:proof:second",
+            PreviousProof = PreviousProofReference.FromSingle("urn:proof:first"),
+            // The pipeline copies the document before enumerating any options extensions.
+            AdditionalProperties = new ScriptedDictionary([], count: 0, onRead: original.Dispose),
+        };
+
+        var chain = await pipeline.AddProofAsync(original.RootElement, nextOptions, signer);
+        var proofs = chain.GetProperty("proof").EnumerateArray().ToArray();
+        proofs.Should().HaveCount(2);
+        JsonElement.DeepEquals(proofs[0], secured.GetProperty("proof")).Should().BeTrue();
+        proofs[1].GetProperty("previousProof").GetString().Should().Be(options.Id);
+
+        var key = PublicKeyMaterial.FromRaw(signer.KeyType, signer.PublicKey.Span);
+        pipeline.Verify(chain, key).Verified.Should().BeTrue();
     }
 
     private sealed class RecordingSuite : ICryptosuite

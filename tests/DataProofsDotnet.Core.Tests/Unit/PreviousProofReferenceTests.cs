@@ -27,6 +27,27 @@ public class PreviousProofReferenceTests
     }
 
     [Fact]
+    public void Values_CountsEveryId()
+    {
+        var ids = PreviousProofReference.FromValues(["urn:uuid:0", "urn:uuid:1"]).Values;
+        ids.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public void Values_EnumeratesThroughTheNonGenericInterface()
+    {
+        var ids = PreviousProofReference.FromValues(["urn:uuid:0", "urn:uuid:1"]).Values;
+        var nonGeneric = ((System.Collections.IEnumerable)ids).GetEnumerator();
+        var enumerated = new List<object?>();
+        while (nonGeneric.MoveNext())
+        {
+            enumerated.Add(nonGeneric.Current);
+        }
+
+        enumerated.Should().Equal("urn:uuid:0", "urn:uuid:1");
+    }
+
+    [Fact]
     public void FromSingle_RejectsNullOrEmpty()
     {
         FluentActions.Invoking(() => PreviousProofReference.FromSingle("")).Should().Throw<ArgumentException>();
