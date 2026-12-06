@@ -43,14 +43,14 @@ Test oracles are dev-dependencies of the test project only. No runtime package o
 
 ## 2. Specifications
 
-Statuses verified 2026-06-10.
+Statuses verified 2026-06-10. The BBS pin was updated 2026-12-04.
 
 | Specification | Version targeted | Status | Notes |
 |---|---|---|---|
 | VC Data Integrity | 1.0 | W3C Recommendation (2025-05-15) | A 1.1 Working Draft track exists (with VCDM 2.1); v1 targets 1.0 and tracks 1.1. |
 | DI EdDSA Cryptosuites (`eddsa-rdfc-2022`, `eddsa-jcs-2022`) | 1.0 | W3C Recommendation | 1.1 WD published 2026-04-16; tracked, not targeted. |
 | DI ECDSA Cryptosuites (`ecdsa-rdfc-2019`, `ecdsa-jcs-2019`) | 1.0 | W3C Recommendation | 1.1 WD published 2026-04-16; tracked, not targeted. `ecdsa-sd-2023` deferred (decision 3). |
-| DI BBS Cryptosuites (`bbs-2023`) | 1.0 | W3C Candidate Recommendation Draft (CRD, 7 April 2026) | Pre-final; re-pinned 2026-06-10 to the 2026-04-07 CRD snapshot (confirmed still a CRD, not advanced to CR/REC). Churn risk accepted (decision 2), managed as in NetCrypto; Phase-E re-verify checkpoint. |
+| DI BBS Cryptosuites (`bbs-2023`) | 1.0 | W3C Candidate Recommendation Draft ([10 September 2026](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260910/)) | Pre-final. The 2026-12-04 recheck updated the April pin. The fixture provenance linked in the PRD records the draft comparison. Churn risk accepted (decision 2). |
 | Securing VCs using JOSE & COSE (VC-JOSE-COSE) | 1.0 | W3C Recommendation (2025-05-15) | Both JOSE and COSE halves in v1. |
 | RDF Dataset Canonicalization (RDFC-1.0) | 1.0 | W3C Recommendation (2024-05-21) | Via dotNetRDF, isolated in the `Rdfc` package (§5). |
 | JSON-LD | 1.1 | W3C Recommendation | Processing (expansion/compaction) via dotNetRDF, isolated in `Rdfc`. |
@@ -201,7 +201,7 @@ Recorded so the shape isn't lost; each executes in its own repository, sequenced
 
 ## 11. Risks and open items
 
-- **Pre-final specs in v1:** `bbs-2023` (W3C CRD, 2026-04-07 snapshot) and SD-JWT VC (`draft -16`) may change normatively. Mitigation: versions pinned in §2 and re-pinned at PRD time (2026-06-10 — BBS to the 2026-04-07 CRD; SD-JWT VC -16 confirmed latest), draft-sensitive logic isolated behind the suite registry and profile types, and per-phase re-verify / normative-diff checkpoints (BBS at Phase E, SD-JWT VC at Phase C).
+- **Pre-final specs in v1:** `bbs-2023` and SD-JWT VC may change normatively. The PRD records the pins and comparison checkpoints. BBS moved to the 10 September 2026 CRD after the April snapshot. Draft-sensitive logic stays behind the suite registry and profile types.
 - **The 1.1 track:** Data Integrity 1.1 and the EdDSA/ECDSA 1.1 cryptosuites (WDs, April 2026) accompany VCDM 2.1. v1 targets the 1.0 Recommendations; the suite registry must not preclude registering 1.1 revisions side by side.
 - **dotNetRDF as a load-bearing dependency:** JSON-LD 1.1 + RDFC-1.0 correctness is delegated to it inside `Rdfc`. Its conformance against the RDFC-1.0 test suite is verified by our own fixture runs (criterion 1), not assumed.
 - **`bbs-2023` is the long pole** (per the architecture build-vs-reuse analysis): the only suite combining RDFC machinery, HMAC relabeling, CBOR structures, and the BBS primitive. Phasing within the PRD should sequence it after the four EdDSA/ECDSA suites prove the pipeline.
