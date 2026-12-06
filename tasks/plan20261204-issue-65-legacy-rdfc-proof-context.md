@@ -79,3 +79,19 @@ exercise the shared comparison directly.
 | Proof-only context and supported earlier artifacts | Contextless-document rows and the vendored W3C `signedEdSig.json` pass. The existing legacy round-trip suite also passes. |
 | Independent JCS behavior | Valid JCS proofs with their own context verify through the RDFC-first fallback. |
 | Specification citation | §A.2.1.5 step 4 sets the proof configuration context from the unsecured document. |
+
+### Main merged in after PR #84 landed (2026-12-06)
+
+PR #84 merged into main as 131453a, and main CI passed on it. This branch took main by merge as
+96f4adf; there were no conflicts. Against main, the PR still changes the same seven files with the
+same line counts. GitHub had already retargeted PR #85 to `main`.
+
+Verification at 96f4adf:
+
+- The Release `/warnaserror --no-incremental` build had zero warnings and zero errors.
+- 4,992 tests passed, with zero failed or skipped: API surface 8, dependency injection 11, COSE 129,
+  JOSE 2,071, Core 789, Legacy 604 and RDFC 1,380.
+- ac-6, ac-7 and the ac-9 coverage gate exited 0, and all 16 samples exited 0.
+- `git diff --check` was clean on the branch against origin/main and on the tree.
+- Not rerun locally: ac-1 interop and ac-12 AOT parity, which passed at 182d4a5, and ac-10. PR CI
+  runs all three on this head; the branch never had PR CI before, because its base was not main.
