@@ -33,15 +33,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after JSON-LD expansion. Base proofs and selective disclosures now support
   whole JSON literals, language, ID and type maps, and value aliases. Pointers
   address the issuer's original JSON, and selected values retain their original
-  spelling. The published W3C baseline base proof still matches byte-for-byte.
+  spelling. The selector carries direct node IDs and types resolved in the active
+  context. Some nested metadata layouts and a member spelling that can alias
+  both identity and type across scopes remain unsupported. The published W3C
+  baseline base proof still matches byte-for-byte.
   Holders need this release to derive from newly supported layouts that older
   holders reject, even when the requested fields are elsewhere in the document.
   Some mixed layouts still fail the identifier projection and the compact
   fallback. An independently implemented canonicalizer, including a wrapper
-  around the built-in implementation, continues to use the checked compact path.
-  The additional JSON-LD and per-selection RDF processing adds work to issuance
-  and holder derivation. Derived-proof verification continues to canonicalize the
-  reveal document as given.
+  around the built-in implementation, uses the checked compact path. The wrapped
+  canonicalizer test confirms that path still refuses a representative JSON literal
+  layout newly supported by the built-in implementation.
+  Expanded projection and per-selection RDF comparison add work to issuance and
+  holder derivation. A transform can run up to two additional metadata expansions.
+  One resolves qualified value wrappers, and the other resolves identity and type
+  roles. Ordinary documents using aliases such as `id` or `type` can need the
+  keyword pass. Verification continues to canonicalize the reveal as given.
   [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
 
 - Base `bbs-2023` issuance validates supplied `created` and `expires` timestamps. Derivation and
@@ -86,6 +93,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Changed
+
+- A built-in `bbs-2023` language-map pointer discloses the requested translation.
+  Earlier selectors could also copy a sibling language key such as `id`. If that
+  extra translation was bound by a mandatory child pointer, the issuer must
+  reissue the affected base proof for the updated holder. Published .NET 2.1.0
+  and the pinned Digital Bazaar JavaScript holder do not produce valid
+  presentations from a new base that binds only that child in this case.
+  Correctly derived presentations can be verified across the tested stacks.
+  If every translation should be mandatory, point to the whole map. Issuance,
+  derivation, and verification interoperated across the four tested stacks
+  with that selection.
+  [Issue #38](https://github.com/moisesja/dataproofs-dotnet/issues/38)
 
 - With the built-in RDFC canonicalizer, a `bbs-2023` pointer can select a whole
   JSON literal or an enclosing value. An earlier holder could sometimes use

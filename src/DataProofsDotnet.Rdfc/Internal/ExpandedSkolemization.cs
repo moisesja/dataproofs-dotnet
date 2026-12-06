@@ -10,7 +10,11 @@ internal sealed class ExpandedSkolemization(JsonObject document)
 {
     public JsonObject Document { get; } = document;
     public HashSet<JsonNode> WholeValues { get; } = new(ReferenceEqualityComparer.Instance);
-    public HashSet<JsonNode> OrdinaryMembers { get; } = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<JsonNode> _ordinaryMembers = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<JsonObject, List<NodeKeyword>> _nodeKeywords = new(ReferenceEqualityComparer.Instance);
+
+    public IEnumerable<string> KeywordsAt(JsonObject source)
+        => _nodeKeywords.TryGetValue(source, out var keywords) ? keywords.Select(keyword => keyword.Name) : [];
 
     private readonly string _run = Guid.NewGuid().ToString("N");
     private readonly Dictionary<string, string?> _ids = new(StringComparer.Ordinal);
@@ -23,6 +27,7 @@ internal sealed class ExpandedSkolemization(JsonObject document)
         var projection = new ExpandedSkolemization(source);
         projection.Skolemize(expanded);
         projection.MarkAliasedValueWrappers(sourceJson, contexts);
+        projection.ResolveNodeKeywords(sourceJson, contexts);
         var context = source["@context"] is { } original
             ? JToken.Parse(original.ToJsonString()) : new JObject();
         var compacted = JsonLdProcessor.Compact(expanded, context, contexts.Options());
@@ -228,13 +233,137 @@ internal sealed class ExpandedSkolemization(JsonObject document)
             literal = values;
         }
 
-        // A language map can have an ordinary entry named "id" (Indonesian).
-        // Expanded value provenance distinguishes it from an identity keyword.
-        if (literal.Parent is JsonObject parent
-            && (ReferenceEquals(parent["id"], literal) || ReferenceEquals(parent["type"], literal)))
+        // Expanded literals are data, including entries such as "id" in
+        // language maps and fields with similarly spelled scoped terms.
+        _ordinaryMembers.Add(literal);
+    }
+
+    private sealed record NodeKeyword(string Name, bool Identity);
+    private sealed record KeywordMarker(string Iri, NodeKeyword Keyword);
+    private sealed record KeywordProbe(JsonObject Source, List<KeywordMarker> Markers);
+
+    private void ResolveNodeKeywords(string sourceJson, JsonLdContextCache contexts)
+    {
+        var probe = (JObject)JsonLdLossAudit.ReadJson(sourceJson);
+        var identityAliases = contexts.PossibleAliases(probe["@context"], "@id");
+        var typeAliases = contexts.PossibleAliases(probe["@context"], "@type");
+        AnnotateSource(probe, Document);
+
+        var unresolved = new HashSet<KeywordProbe>(ReferenceEqualityComparer.Instance);
+        var ordinal = 0;
+        foreach (var obj in probe.DescendantsAndSelf().OfType<JObject>().ToArray())
         {
-            OrdinaryMembers.Add(literal);
+            if (obj.Annotation<JsonNode>() is not JsonObject source
+                || obj.AncestorsAndSelf().Any(node => node.Annotation<JsonNode>() is { } original && WholeValues.Contains(original)))
+            {
+                continue;
+            }
+
+            var markers = new List<KeywordMarker>();
+            foreach (var member in obj.Properties().ToArray())
+            {
+                if (source[member.Name] is not { } original || _ordinaryMembers.Contains(original))
+                {
+                    continue;
+                }
+
+                var isIdentity = identityAliases.Contains(member.Name) && member.Value.Type == JTokenType.String;
+                var isType = typeAliases.Contains(member.Name)
+                    && (member.Value.Type == JTokenType.String
+                        || member.Value is JArray { Count: > 0 } entries && entries.All(item => item.Type == JTokenType.String));
+                if (!isIdentity && !isType)
+                {
+                    continue;
+                }
+
+                if (isIdentity && isType)
+                {
+                    throw new RdfCanonicalizationException("A JSON-LD member has unresolved identity or type metadata.");
+                }
+
+                var keyword = new NodeKeyword(member.Name, isIdentity);
+                if (member.Name is "@id" or "@type")
+                {
+                    AddKeyword(source, keyword);
+                    continue;
+                }
+
+                var iri = $"https://example.invalid/bbs-keyword/{_run}/{(ordinal++).ToString(CultureInfo.InvariantCulture)}";
+                markers.Add(new KeywordMarker(iri, keyword));
+                if (isIdentity)
+                {
+                    member.Value = iri;
+                }
+                else
+                {
+                    // Preserve every existing type, including the type terms
+                    // that activate scoped contexts for descendant properties.
+                    var types = member.Value as JArray ?? new JArray(member.Value);
+                    types.Add(iri);
+                    member.Value = types;
+                }
+            }
+
+            if (markers.Count > 0)
+            {
+                var owner = new KeywordProbe(source, markers);
+                unresolved.Add(owner);
+                var tag = new JValue("selection-keywords");
+                tag.AddAnnotation(owner);
+                obj.Add("@index", tag);
+            }
         }
+
+        if (unresolved.Count == 0)
+        {
+            return;
+        }
+
+        // The markers exist only in this scratch expansion. An IRI-valued
+        // ordinary field can expand to an @id in a separate node reference;
+        // only a marker on the tagged owner proves a source keyword.
+        var warnings = new List<JsonLdProcessorWarning>();
+        var expanded = JsonLdProcessor.Expand(probe, contexts.Options(), warnings);
+        if (warnings.Count > 0)
+        {
+            throw new RdfCanonicalizationException("The active JSON-LD identity and type metadata could not be resolved.");
+        }
+
+        foreach (var node in expanded.Descendants().OfType<JObject>())
+        {
+            if (node["@index"]?.Annotation<KeywordProbe>() is not { } owner)
+            {
+                continue;
+            }
+
+            unresolved.Remove(owner);
+            foreach (var marker in owner.Markers)
+            {
+                var matches = marker.Keyword.Identity
+                    ? (string?)node["@id"] == marker.Iri
+                    : node["@type"] is JArray types && types.Any(type => (string?)type == marker.Iri);
+                if (matches)
+                {
+                    AddKeyword(owner.Source, marker.Keyword);
+                }
+            }
+        }
+
+        if (unresolved.Count > 0)
+        {
+            throw new RdfCanonicalizationException("The active JSON-LD identity and type metadata could not be resolved.");
+        }
+    }
+
+    private void AddKeyword(JsonObject source, NodeKeyword keyword)
+    {
+        if (!_nodeKeywords.TryGetValue(source, out var keywords))
+        {
+            keywords = [];
+            _nodeKeywords.Add(source, keywords);
+        }
+
+        keywords.Add(keyword);
     }
 
     private void Align(JsonNode source, JsonNode compacted)
@@ -290,10 +419,16 @@ internal sealed class ExpandedSkolemization(JsonObject document)
                     // Its compact alias can differ from the source vocabulary.
                     originalObject["@id"] = id;
                 }
-                else if (key is "@id" or "id" && originalObject[key] is JsonValue given
-                    && given.TryGetValue<string>(out var label) && label == explicitLabel)
+                else if (_nodeKeywords.TryGetValue(originalObject, out var keywords))
                 {
-                    originalObject[key] = id;
+                    foreach (var keyword in keywords.Where(keyword => keyword.Identity))
+                    {
+                        if (originalObject[keyword.Name] is JsonValue given
+                            && given.TryGetValue<string>(out var label) && label == explicitLabel)
+                        {
+                            originalObject[keyword.Name] = id;
+                        }
+                    }
                 }
             }
             else if (normalizedValue is not null && originalObject[key] is { } originalValue)

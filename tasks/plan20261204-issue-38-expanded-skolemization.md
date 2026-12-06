@@ -113,10 +113,19 @@ JSON paths.
   processor creates fresh expanded identifier tokens for both a node identity
   and a type-coerced IRI reference, so that annotation technique does not
   resolve identity roles. No identity-selection policy is changed here.
-- The language-map compatibility outcome above remains an owner decision.
-  Selecting a whole map worked across all 16 issuer-to-holder combinations and
-  all 64 verification results on the four tested stacks. That is a mitigation
-  when disclosure of every translation is intended.
+- The owner approved keeping the requested translation exact. Existing bases
+  whose old mandatory selection included other translations require reissuance.
+  The updated base and older or pinned JavaScript holder are incompatible for
+  this mandatory-child shape. The holder error names a header mismatch without
+  assuming the document was altered. Selecting a whole map worked across all 16
+  issuer-to-holder combinations and all 64 verification results on the four
+  tested stacks when disclosure of every translation was intended.
+- The resolved source metadata now distinguishes a real identity alias from an
+  ordinary scoped IRI-valued field. Type markers are appended on a temporary
+  copy so the original types remain active. The selector carries only proven
+  direct identity/type members and the skolem IDs it assigns. Nested-only
+  metadata and an unresolved alias used as both an identity and type can be
+  refused. The independent wrapper still uses the checked compact projection.
 
 ### Local review checkpoint
 
@@ -127,3 +136,25 @@ JavaScript verifier accepted all four current interoperability disclosures.
 All four local arm64 AOT/JIT legs, BLS resolver probes, and the IL warning
 allowlist passed. The checkpoint is kept local pending the owner decision on
 the mandatory language-map compatibility difference.
+
+
+### Final review response checks
+
+The ordinary language-map recheck produced the same deterministic mandatory-child,
+selective-child, and whole-map bases as the reviewed head. The current child
+reveals contained one requested language and the whole-map reveal contained both.
+Published 2.1.0, accepted main, pinned JavaScript, and the current verifier
+accepted all three correctly derived current presentations.
+
+The added metadata work is bounded to at most one wrapper pass and one keyword
+pass per transform. Ordinary keyword aliases can trigger the second pass.
+The reviewer’s large-input timings were indicative on a shared machine. The
+implementation notes describe work performed and do not claim a measured
+throughput improvement.
+
+The final Release build had zero warnings or errors, and all 4,978 tests passed
+with zero skips. Dependency, API, sample coverage, all 16 samples, and key-store
+filters passed. The pinned JavaScript verifier accepted all four ordinary
+interop disclosures. Local arm64 AOT/JIT parity, both managed and native BLS
+resolver probes, and the known IL diagnostics gate passed. An independent static
+pass checked the repaired role matching and its documented limits.

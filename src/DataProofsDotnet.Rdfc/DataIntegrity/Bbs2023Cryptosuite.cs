@@ -984,7 +984,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (!expectedHeader.AsSpan().SequenceEqual(baseComponents.BbsHeader))
         {
             throw new ProofGenerationException(
-                "The base proof's BBS header does not match the document and proof configuration: a mandatory value or the proof was altered after signing.");
+                "The base proof's BBS header does not match the document and proof configuration. The input or the issuer's mandatory selection rules may differ.");
         }
 
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
@@ -1204,7 +1204,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     private static JsonNode? SelectJsonLd(JsonElement document, IReadOnlyList<string> pointers, ExpandedSkolemization? layout)
-        => JsonPointer.SelectJsonLd(document, pointers, layout?.Document, layout?.OrdinaryMembers);
+        => JsonPointer.SelectJsonLd(document, pointers, layout);
 
     private DataIntegrityProof BuildProofConfig(JsonElement document, DataIntegrityProof proofOptions)
     {

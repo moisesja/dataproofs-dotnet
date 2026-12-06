@@ -585,7 +585,7 @@ public sealed class Bbs2023ConformanceTests
         var differentIssuer = Fx.Mutate(secured, node => node["issuer"] = "https://vc.example/another-issuer");
         var deriveFromMismatchedDocument = () => holder.DeriveProof(differentIssuer, [], new byte[4]);
         deriveFromMismatchedDocument.Should().Throw<ProofGenerationException>().WithMessage(
-            "The base proof's BBS header does not match the document and proof configuration:*");
+            "The base proof's BBS header does not match the document and proof configuration.*");
         provider.VerifiedMessageCounts.Should().BeEmpty();
         provider.DeriveCalls.Should().Be(0);
 
