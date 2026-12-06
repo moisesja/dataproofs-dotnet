@@ -90,6 +90,9 @@ public sealed class Issue61EcdsaRdfcOptionsCopyTests : Issue61RdfcOptionsCopyTes
 
         // Signing canonicalizes the proof configuration and the document, each with the key's hash.
         calls.Take(2).Should().BeEquivalentTo([("proof configuration", expected), ("document", expected)]);
+
+        // Through the pipeline, the same suite then verifies with the public key, which must select the same hash.
+        calls.Should().OnlyContain(call => call.Hash == expected);
     }
 }
 
