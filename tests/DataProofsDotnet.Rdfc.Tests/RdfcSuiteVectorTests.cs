@@ -24,6 +24,52 @@ public sealed class RdfcSuiteVectorTests
     private static DataIntegrityProofPipeline Pipeline()
         => new(RdfcCryptosuiteRegistration.CreateWithRdfcSuites());
 
+    private static JsonElement WithHistoricalCreated(string suite)
+        => Fx.Json("constructed", "rdfc-timestamp-validation", $"{suite}-invalid-created.json");
+
+    [Theory]
+    [InlineData(EddsaRdfc2022Cryptosuite.CryptosuiteName, KeyType.Ed25519, "created")]
+    [InlineData(EcdsaRdfc2019Cryptosuite.CryptosuiteName, KeyType.P256, "created")]
+    [InlineData(EddsaRdfc2022Cryptosuite.CryptosuiteName, KeyType.Ed25519, "expires")]
+    [InlineData(EcdsaRdfc2019Cryptosuite.CryptosuiteName, KeyType.P256, "expires")]
+    public async Task AddProof_RejectsInvalidTimestamp(string suite, KeyType keyType, string member)
+    {
+        var signed = WithHistoricalCreated(suite);
+        var proof = signed.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+        var unsigned = Fx.Mutate(signed, document => document.Remove("proof"));
+        using var key = Fx.KeyGen.FromPrivateKey(keyType, Enumerable.Repeat((byte)0x46, 32).ToArray());
+        var options = member == "created"
+            ? proof with { ProofValue = null }
+            : proof with { ProofValue = null, Created = null, Expires = "tomorrow" };
+        var act = () => Pipeline().AddProofAsync(unsigned, options, Fx.Signer(key));
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage($"*{member}*dateTimeStamp*");
+    }
+
+    [Theory]
+    [InlineData(EddsaRdfc2022Cryptosuite.CryptosuiteName)]
+    [InlineData(EcdsaRdfc2019Cryptosuite.CryptosuiteName)]
+    public void Verify_RejectsHistoricallySignedInvalidCreated(string suiteName)
+    {
+        var signed = WithHistoricalCreated(suiteName);
+        var proof = signed.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+        var unsigned = Fx.Mutate(signed, document => document.Remove("proof"));
+        var publicKey = PublicKeyMaterial.FromMultikey(Fx.MultikeyOf(proof.VerificationMethod!));
+        ICryptosuite suite = suiteName == EddsaRdfc2022Cryptosuite.CryptosuiteName
+            ? new EddsaRdfc2022Cryptosuite()
+            : new EcdsaRdfc2019Cryptosuite();
+
+        var direct = suite.VerifyProof(unsigned, proof, publicKey);
+        direct.Verified.Should().BeFalse();
+        direct.Problems.Should().ContainSingle()
+            .Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        direct.Problems[0].Message.Should().Contain("created").And.Contain("dateTimeStamp");
+
+        var result = Pipeline().Verify(signed, publicKey);
+        result.Verified.Should().BeFalse();
+        result.ProofResults.Should().ContainSingle().Which.Problems.Should().BeEquivalentTo(direct.Problems);
+    }
+
     // ---- eddsa-rdfc-2022 ----
 
     [Fact]

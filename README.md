@@ -94,18 +94,29 @@ cover JSON-LD expansion or native BBS verification.
 
 ### Set the BBS proof-message limit
 
-For network-facing `bbs-2023` verification, set the limit to the maximum number of BBS messages
-covered by a valid proof in your credential profile. The limit counts revealed and undisclosed BBS
-messages together. The default suite uses a limit of 4,096.
+For network-facing `bbs-2023` verification, set the limit to the maximum count of non-mandatory
+N-Quads in an issued credential in your profile. Those N-Quads are the BBS messages, including
+the messages a presentation reveals and those it withholds. The default suite uses a limit of
+4,096. The budget applies to native verification of each derived proof. Bound the number of
+proofs separately when accepting proof sets. Zero permits only proofs covering zero BBS messages.
+Use `int.MaxValue` to disable the message-count budget. The 1 MiB `proofValue` character limit
+still applies, along with any separate canonicalization and application admission limits.
 
 ```csharp
-var registry = CryptosuiteRegistry.CreateDefault();
+var registry = RdfcCryptosuiteRegistration.CreateWithRdfcSuites();
 registry.Register(Bbs2023Cryptosuite.CreateWithProofMessageLimit(maxProofMessageCount: 64));
 var pipeline = new DataIntegrityProofPipeline(registry);
 ```
 
-An over-limit presentation fails verification before NetCrypto calls the native BBS verifier.
-The limit applies within BBS proof verification. For request and document processing limits, see the
+The last registration for a cryptosuite name wins. Register the configured suite after any default
+registration for `bbs-2023`. In a dependency-injection setup, call `builder.Registry.Register(...)`
+after any `builder.AddBbs2023()`.
+
+With an available BBS provider, the suite refuses an over-limit proof before calling the proof
+verifier. The `PROOF_VERIFICATION_ERROR` message gives the count computed from the submitted proof
+and the configured limit before the proof's authenticity is checked. If a proof reaches this
+stage with an unavailable provider, `BbsUnavailableException` propagates. For request and document
+processing limits, see the
 [BBS service admission example](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/README.md).
 
 ## Native AOT and trimming

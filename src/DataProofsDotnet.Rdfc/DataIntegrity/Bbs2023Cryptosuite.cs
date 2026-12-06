@@ -71,8 +71,9 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// non-mandatory messages); the reveal document is selected from the document as the issuer wrote
 /// it, so its blank nodes stay blank; and the derived proof's label map is keyed by the reveal's
 /// canonical (<c>c14n*</c>) labels, which the verifier recomputes by canonicalizing the reveal as
-/// given. The W3C derived-proof vector verifies here. The committed cross-stack check exercises
-/// disclosures including mandatory-only and all-mandatory cases. Unicode code-point ordering differs from the reference's UTF-16
+/// given. The W3C derived-proof vector verifies here; the committed cross-stack check exercises
+/// four sample disclosures, including mandatory-only disclosure and a disclosure from an
+/// all-mandatory base. Unicode code-point ordering differs from the reference's UTF-16
 /// ordering for some character pairs. The suite is pinned to a Candidate Recommendation draft (PRD §12.3).
 /// </para>
 /// <para>
@@ -93,6 +94,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private const string PartOfAValue = "A JSON pointer selects part of a value, not a whole statement of the document.";
     private const string PointerMismatch = "A JSON pointer does not match the document.";
+    private const string StoredMandatoryPointerMismatch =
+        "A mandatory pointer in the base proof does not resolve to a selectable value.";
 
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
 
@@ -114,11 +117,21 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
     }
 
-    /// <summary>Creates a suite with a custom limit on the BBS messages covered by a derived proof.</summary>
-    /// <param name="maxProofMessageCount">The maximum number of revealed and undisclosed BBS messages combined.</param>
+    /// <summary>Creates a suite with a custom message limit for native verification of derived BBS proofs.</summary>
+    /// <param name="maxProofMessageCount">
+    /// The maximum count of non-mandatory N-Quads in the issued credential, including the BBS messages
+    /// revealed in the derived proof and those that remain undisclosed.
+    /// </param>
     /// <param name="canonicalizer">The RDF canonicalizer, or <see langword="null"/> to use the offline default.</param>
     /// <returns>A suite configured with the requested limit.</returns>
-    /// <remarks>The suite rejects an over-limit derived proof as a verification failure.</remarks>
+    /// <remarks>
+    /// The limit applies separately to native verification of each derived proof. Zero permits only
+    /// proofs covering zero BBS messages. <see cref="int.MaxValue"/> disables the message-count budget.
+    /// The 1 MiB <c>proofValue</c> character limit and any separate document-processing or application
+    /// admission limits still apply. With an available BBS provider, an over-limit result reports the
+    /// total message count and the configured limit before calling the verifier. If the provider is
+    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
     public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
         int maxProofMessageCount, IRdfCanonicalizer? canonicalizer = null)
@@ -130,13 +143,17 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         });
     }
 
-    // Lets tests substitute the BBS provider, an unavailable one for instance (PR #60 review). It is
-    // internal, so reflection-based activation still has a single public candidate (PR #39).
-    internal Bbs2023Cryptosuite(IRdfCanonicalizer? canonicalizer, IBbsCryptoProvider bbs)
+    // Tests can substitute a BBS provider and supply a limit for it. The default provider owns
+    // its limit. Reflection-based activation still has a single public candidate (PR #39).
+    internal Bbs2023Cryptosuite(
+        IRdfCanonicalizer? canonicalizer, IBbsCryptoProvider bbs, int? proofMessageLimit = null)
     {
         _canonicalizer = canonicalizer ?? new RdfcDocumentCanonicalizer();
         _bbs = bbs;
+        ProofMessageLimit = (bbs as DefaultBbsCryptoProvider)?.MaxProofMessageCount ?? proofMessageLimit;
     }
+
+    internal int? ProofMessageLimit { get; }
 
     /// <inheritdoc />
     public string Name => CryptosuiteName;
@@ -144,7 +161,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Whether the BBS native library is usable on this host. When <c>false</c>, the
     /// lifecycle methods throw <see cref="BbsUnavailableException"/>; registration and
-    /// construction still succeed (AC-6).
+    /// construction still succeed (AC-6). Importing BLS public keys through
+    /// <see cref="PublicKeyMaterial"/> and generating BLS keys through the default
+    /// key generator use a separate native BLS binding.
     /// </summary>
     public bool IsAvailable => _bbs.IsAvailable;
 
@@ -175,16 +194,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// same key and inputs (issue #44). The key is read once, into a pinned copy that is cleared after use, and the
     /// public key the proof carries and the signature both come from that copy.
     /// </remarks>
-    /// <param name="unsecuredDocument">The JSON-LD object to secure.</param>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
     /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>,
     /// cryptosuite <c>bbs-2023</c>); no <c>proofValue</c>.</param>
     /// <param name="bbsPrivateKey">The issuer's 32-byte BLS12-381-G2 BBS private key.</param>
     /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
-    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting the always-revealed group. Each
-    /// must select whole statements of the document, not part of a value.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the
+    /// always-revealed group. A set covering every statement is valid. The empty pointer
+    /// (<c>""</c>) selects the whole document.</param>
     /// <param name="cancellationToken">Cancels the signing operation.</param>
     /// <returns>The completed base proof including its <c>u2V0C…</c> <c>proofValue</c>.</returns>
-    /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid for this suite.</exception>
+    /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid
+    /// for this suite, or a mandatory pointer selects only part of a value.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "Owner's choice (issue #44): the two overloads' required parameters differ in number and type, so no call binds to both.")]
@@ -272,6 +293,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// the header, as a SHA-256 hash, and the HMAC key does not reach it. A remote key service
     /// therefore learns the credential's selectively disclosable content, which an
     /// <see cref="ISigner"/> for the other suites, signing a hash, never sees.
+    /// When every statement is mandatory, <see cref="ICapableKeyStore.SignBbsAsync"/> receives an
+    /// empty message list and the BBS header. The store must support that request to issue the proof.
     /// </para>
     /// <para>
     /// The HMAC key is not signing-key material: the holder receives it inside the base proof to
@@ -279,7 +302,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <c>RandomNumberGenerator.GetBytes(32)</c>.
     /// </para>
     /// </remarks>
-    /// <param name="unsecuredDocument">The JSON-LD object to secure.</param>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
     /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>,
     /// cryptosuite <c>bbs-2023</c>); no <c>proofValue</c>.</param>
     /// <param name="keyStore">The store that holds the issuer's BLS12-381-G2 key.</param>
@@ -287,8 +310,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="instanceId">The key instance <paramref name="alias"/> must hold, as returned when
     /// the key was generated or imported (<see cref="StoredKeyInfo.InstanceId"/>).</param>
     /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
-    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting the always-revealed group. Each
-    /// must select whole statements of the document, not part of a value.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the
+    /// always-revealed group. A set covering every statement is valid. The empty pointer
+    /// (<c>""</c>) selects the whole document.</param>
     /// <param name="cancellationToken">Cancels the operation; passed to both store calls.</param>
     /// <returns>The completed base proof including its <c>u2V0C…</c> <c>proofValue</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="proofOptions"/>,
@@ -296,11 +320,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="alias"/> is empty or
     /// <paramref name="instanceId"/> is the default value; or the store refuses the alias, the instance
-    /// id or the size of the request (its message-count and <see cref="KeyStoreCapability.MaxInputBytes"/>
-    /// bounds).</exception>
+    /// id or a request exceeding its message-count or <see cref="KeyStoreCapability.MaxInputBytes"/>
+    /// bounds.</exception>
     /// <exception cref="ProofGenerationException">The options, document or pointers are invalid for
-    /// this suite; the stored key is not a BLS12-381-G2 key; or the store's signature does not verify
-    /// under the key's public key.</exception>
+    /// this suite, or a mandatory pointer selects only part of a value. Also thrown when the stored
+    /// key is not a BLS12-381-G2 key or the store's signature does not verify under its public key.</exception>
     /// <exception cref="KeyNotFoundException"><paramref name="alias"/> holds no key in the store, or a
     /// key instance other than <paramref name="instanceId"/>.</exception>
     /// <exception cref="KeyStoreException">The store does not offer BBS signing for the key
@@ -496,10 +520,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// caller's runs, and each is read once, so code that changes them meanwhile does not change the derived proof.
     /// </remarks>
     /// <param name="securedBaseDocument">The document secured with a <c>bbs-2023</c> base proof.</param>
-    /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.</param>
+    /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.
+    /// Pass an empty list to reveal only the mandatory statements when the base proof covers any.</param>
     /// <param name="presentationHeader">The holder's presentation header (binds the derived proof).</param>
     /// <returns>The reveal document carrying the <c>u2V0D…</c> derived proof.</returns>
-    /// <exception cref="ProofGenerationException">The base document or pointers are invalid.</exception>
+    /// <exception cref="ProofGenerationException">The base document or pointers are invalid, or the
+    /// disclosure would reveal no RDF statements.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public JsonElement DeriveProof(
         JsonElement securedBaseDocument,
@@ -528,6 +554,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         securedBaseDocument = JsonInputCheck.RequireValid(securedBaseDocument, "The secured base document");
 
         var (baseProof, unsecured) = SplitProof(securedBaseDocument);
+        if (baseProof.Created is not null && !XmlDateTimeStamp.TryParse(baseProof.Created, out _))
+        {
+            throw new ProofGenerationException("The base proof 'created' is not a valid dateTimeStamp.");
+        }
+
+        if (baseProof.Expires is not null && !XmlDateTimeStamp.TryParse(baseProof.Expires, out _))
+        {
+            throw new ProofGenerationException("The base proof 'expires' is not a valid dateTimeStamp.");
+        }
+
         Bbs2023ProofValue.BaseProofComponents components;
         try
         {
@@ -614,6 +650,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     $"The proof type/cryptosuite is not supported by the {Name} cryptosuite.", proof);
             }
 
+            if (proof.Created is not null && !XmlDateTimeStamp.TryParse(proof.Created, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
+            }
+
+            if (proof.Expires is not null && !XmlDateTimeStamp.TryParse(proof.Expires, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, "The proof 'expires' is not a valid dateTimeStamp.", proof);
+            }
+
             if (publicKey.KeyType != KeyType.Bls12381G2)
             {
                 return ProofVerificationResult.Failure(
@@ -669,12 +717,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             }
 
             var bbsHeader = Concat(Hash.Sha256(canonicalProofConfig), HashMandatory(disclosed.Mandatory));
+            var keyBytes = publicKey.KeyBytes.Span;
+            var messageCount = (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount;
+            if (CheckProofMessageLimit(messageCount, proof) is { } overLimit)
+            {
+                return overLimit;
+            }
 
             // The revealed non-mandatory N-Quads are the disclosed BBS messages, at the selective
             // indexes of the issuer's non-mandatory message list.
             var revealedMessages = disclosed.NonMandatory.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
             var verified = _bbs.VerifyProof(
-                publicKey.KeyBytes.Span,
+                keyBytes,
                 components.BbsProof,
                 revealedMessages,
                 components.SelectiveIndexes,
@@ -704,6 +758,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 ProofProblemCodes.ProofVerificationError,
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
+    }
+
+    internal ProofVerificationResult? CheckProofMessageLimit(long messageCount, DataIntegrityProof proof)
+    {
+        // An unavailable provider still reports its own capability error.
+        return ProofMessageLimit is int limit && messageCount > limit && _bbs.IsAvailable
+            ? ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, FormattableString.Invariant(
+                $"The BBS derived proof has a message count of {messageCount}, exceeding the verification limit of {limit}."), proof)
+            : null;
     }
 
     // ---- spec sub-algorithms (canonicalizeAndGroup family + DI-ECDSA primitives) ----
@@ -758,9 +821,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             {
                 expanded = builtIn.SkolemizeJsonLd(document, contexts!);
             }
-            catch (RdfCanonicalizationException)
+            catch (JsonLdDataLossException ex)
             {
-                throw SkolemizationWouldChange();
+                throw new ProofGenerationException(DataLossMessage, ex);
+            }
+            catch (RdfCanonicalizationException ex)
+            {
+                throw new ProofGenerationException("The JSON-LD identifiers could not be prepared for disclosure.", ex);
             }
         }
 
@@ -790,13 +857,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The group of TransformResult.NQuads a pointer set addresses: the skolemized selection's
     // N-Quads, relabeled through the shared label map, are an exact string-subset of the whole.
-    private GroupResult Group(TransformResult transformed, IReadOnlyList<string> pointers)
+    private GroupResult Group(
+        TransformResult transformed, IReadOnlyList<string> pointers, string pointerMismatch = PointerMismatch)
     {
         // Against the document as given: a pointer to an @id that only skolemization added would select
         // here and then fail in the reveal, after a base proof that could never be derived from.
         if (!pointers.All(pointer => JsonPointer.Resolves(transformed.Document, pointer)))
         {
-            throw new ProofGenerationException(PointerMismatch);
+            throw new ProofGenerationException(pointerMismatch);
         }
 
         var sourceLayout = transformed.ExpandedLayout?.Document ?? transformed.Document;
@@ -868,7 +936,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         var transformed = Transform(document, baseComponents.HmacKey);
         var combinedPointers = baseComponents.MandatoryPointers.Concat(selectivePointers).ToList();
-        var mandatory = Group(transformed, baseComponents.MandatoryPointers);
+        var mandatory = Group(transformed, baseComponents.MandatoryPointers, StoredMandatoryPointerMismatch);
         var selective = Group(transformed, selectivePointers);
         var combined = Group(transformed, combinedPointers);
 
@@ -916,7 +984,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (!expectedHeader.AsSpan().SequenceEqual(baseComponents.BbsHeader))
         {
             throw new ProofGenerationException(
-                "The base proof's BBS header does not match the document and proof configuration: a mandatory value or the proof was altered after signing.");
+                "The base proof's BBS header does not match the document and proof configuration. The input or the issuer's mandatory selection rules may differ.");
         }
 
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
@@ -1045,7 +1113,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private static ProofGenerationException SkolemizationWouldChange()
         => new(DataLossMessage, new JsonLdDataLossException(
-            "The JSON-LD input cannot be canonicalized without losing data: bbs-2023 skolemization would change it."));
+            "The JSON-LD input cannot be canonicalized without losing data: bbs-2023 skolemization would change it. "
+            + "The original JSON Pointer layout could not be preserved with stable blank-node identifiers."));
 
     // The skolemized document's canonical N-Quads with the skolem ids read back as blank nodes: the
     // document's statements under document-order-stable input labels (_:b*), sorted.
@@ -1135,7 +1204,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     private static JsonNode? SelectJsonLd(JsonElement document, IReadOnlyList<string> pointers, ExpandedSkolemization? layout)
-        => JsonPointer.SelectJsonLd(document, pointers, layout?.Document, layout?.OrdinaryMembers);
+        => JsonPointer.SelectJsonLd(document, pointers, layout);
 
     private DataIntegrityProof BuildProofConfig(JsonElement document, DataIntegrityProof proofOptions)
     {
@@ -1287,6 +1356,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (proofOptions.Created is not null && !XmlDateTimeStamp.TryParse(proofOptions.Created, out _))
         {
             throw new ProofGenerationException("Proof options 'created' is not a valid dateTimeStamp.");
+        }
+
+        if (proofOptions.Expires is not null && !XmlDateTimeStamp.TryParse(proofOptions.Expires, out _))
+        {
+            throw new ProofGenerationException("Proof options 'expires' is not a valid dateTimeStamp.");
         }
     }
 

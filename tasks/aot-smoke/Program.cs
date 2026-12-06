@@ -7,6 +7,7 @@
 //   AotSmoke emit <report.json>             run every path, self-verify, write the report
 //   AotSmoke verify <report.json>           verify another run's outputs (signatures, envelopes, JWEs)
 //   AotSmoke compare <a.json> <b.json> ...  the "deterministic" sections must be byte-identical
+//   AotSmoke bls-resolver-conflict          check BLS key imports in a separate host process
 //
 // CI runs it under JIT, under JIT with reflection-based serialization disabled, as a .NET 10
 // file-based app and as a native-AOT binary; see tasks/aot-smoke/README.md. Every failed expectation

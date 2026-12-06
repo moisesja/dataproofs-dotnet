@@ -6,7 +6,7 @@ namespace DataProofsDotnet.Rdfc.Internal;
 
 /// <summary>
 /// Compact-JSON-LD blank-node skolemization for the <c>bbs-2023</c> group partition (FR-12,
-/// spec §3.4.16 <c>canonicalizeAndGroup</c> / DI-ECDSA skolemize primitives).
+/// VC Data Integrity 1.1 §4.7.19 <c>canonicalizeAndGroup</c> and §§4.7.10–4.7.11 skolemization).
 /// </summary>
 /// <remarks>
 /// <para>
