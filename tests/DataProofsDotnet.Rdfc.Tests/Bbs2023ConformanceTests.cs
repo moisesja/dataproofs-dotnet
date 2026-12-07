@@ -168,8 +168,10 @@ public sealed class Bbs2023ConformanceTests
         AssertHeaderMismatch(rejected.ProofResults.Single());
     }
 
-    [BbsFact]
-    public async Task RequirePresentationHeader_EveryProofInAMixedSetMustCarryIt()
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RequirePresentationHeader_EveryProofInAMixedSetMustCarryIt(bool headerlessProofFirst)
     {
         var reveal = Vector("derivedRevealDocument.json");
         var (proof, _) = Split(reveal);
@@ -183,7 +185,17 @@ public sealed class Bbs2023ConformanceTests
             ProofPurpose = ProofPurposes.AssertionMethod,
             VerificationMethod = "https://example.org/issuer#key",
         };
-        var set = await pipeline.AddProofAsync(reveal, second, new KeyPairSigner(other, new DefaultCryptoProvider()));
+        var signed = await pipeline.AddProofAsync(reveal, second, new KeyPairSigner(other, new DefaultCryptoProvider()));
+        // A proof set has no order. The header-less JCS proof runs last, then first, so that checking only the
+        // final proof, or only the first, fails one of the two cases (PR #88 review).
+        var set = headerlessProofFirst
+            ? Fx.Mutate(signed, node =>
+            {
+                var proofs = (JsonArray)node["proof"]!;
+                node["proof"] = new JsonArray(proofs[1]!.DeepClone(), proofs[0]!.DeepClone());
+            })
+            : signed;
+        var (bbsAt, jcsAt) = headerlessProofFirst ? (1, 0) : (0, 1);
         var resolver = new StaticVerificationMethodResolver([
             new()
             {
@@ -205,15 +217,22 @@ public sealed class Bbs2023ConformanceTests
 
         var uncheckedResult = await pipeline.VerifyAsync(set, resolver);
         uncheckedResult.Verified.Should().BeTrue();
-        AssertVerifiedHeader(uncheckedResult.ProofResults[0], header);
-        uncheckedResult.ProofResults[1].PresentationHeader.Should().BeNull();
+        uncheckedResult.ProofResults.Select(r => r.Proof!.Cryptosuite).Should().Equal(
+            headerlessProofFirst
+                ? [EddsaJcs2022Cryptosuite.CryptosuiteName, Bbs2023Cryptosuite.CryptosuiteName]
+                : [Bbs2023Cryptosuite.CryptosuiteName, EddsaJcs2022Cryptosuite.CryptosuiteName]);
+        AssertVerifiedHeader(uncheckedResult.ProofResults[bbsAt], header);
+        uncheckedResult.ProofResults[jcsAt].Verified.Should().BeTrue();
+        uncheckedResult.ProofResults[jcsAt].PresentationHeader.Should().BeNull();
 
         var requiredResult = await pipeline.VerifyAsync(set, resolver, options);
         requiredResult.Verified.Should().BeFalse();
-        AssertVerifiedHeader(requiredResult.ProofResults[0], header);
-        AssertHeaderMismatch(requiredResult.ProofResults[1]);
+        requiredResult.ProofResults.Should().HaveCount(2);
+        AssertVerifiedHeader(requiredResult.ProofResults[bbsAt], header);
+        AssertHeaderMismatch(requiredResult.ProofResults[jcsAt]);
+        requiredResult.ProofResults[jcsAt].Proof!.Cryptosuite.Should().Be(EddsaJcs2022Cryptosuite.CryptosuiteName);
 
-        var jcsOnly = Fx.Mutate(set, node => node["proof"] = ((JsonArray)node["proof"]!)[1]!.DeepClone());
+        var jcsOnly = Fx.Mutate(set, node => node["proof"] = ((JsonArray)node["proof"]!)[jcsAt]!.DeepClone());
         (await pipeline.VerifyAsync(jcsOnly, resolver)).Verified.Should().BeTrue();
         var jcsRequired = await pipeline.VerifyAsync(jcsOnly, resolver, options);
         jcsRequired.Verified.Should().BeFalse();
