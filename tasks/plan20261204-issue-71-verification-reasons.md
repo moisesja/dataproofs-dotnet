@@ -69,3 +69,29 @@ The pinned JavaScript verifier checked four BBS disclosures. The macOS
 arm64 Native AOT gate compared 29 deterministic values across four reports
 and completed cross-verification and both IL-scan checks. Package installation
 smoke runs in GitHub CI when the stack targets main. No dependency changed.
+
+## Sync with main after #86 merged (2026-12-07)
+
+The owner merged #86 as 4dff0aa, and GitHub retargeted #87 to `main`. On 2026-12-07 the owner asked to sync #87.
+`main` (16c2972) was merged into the branch, by merge and not rebase, as 6359543.
+
+- Conflicts:
+  - `CHANGELOG.md`: kept the #71 entry and main's rewritten #70 entry.
+  - `PipelineErrorPathTests.Verify_MalformedTimestamps_FailWithoutThrowing`: kept main's four-row theory and
+    added this branch's assertion that a malformed timestamp carries no `Reason`.
+- Auto-merged files checked by hand where both sides changed behaviour:
+  - Legacy verification: #85's proof-context refusal returns before the signature check, so
+    `signatureRejected` stays false and that refusal gets no reason.
+  - bbs-2023 verification: #75's message limit returns before the BBS verifier, #86's two scoped data-loss
+    returns are unchanged, and `FailureWithReason` covers only the parse failure and the verifier's false.
+  - `Bbs2023ProofValue`: main's `UndisclosedMessageCount` and limit comment sit outside this branch's
+    `TryParseDerivedProof` refactor.
+- Verification at 6359543:
+  - Release build with `--no-incremental /warnaserror`: 0 warnings, 0 errors.
+  - 5,071 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 789,
+    Legacy 617, RDFC 1,446.
+  - ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. The regenerated coverage report adds this branch's
+    seven public members.
+  - Key-store filters: Core 4 and RDFC 147 passed, 0 skipped. The pinned JavaScript stack verifies four
+    disclosures. Branch whitespace is clean.
+  - The ac-12 AOT legs and the ac-10 package install were left to CI.

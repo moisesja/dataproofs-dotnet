@@ -1,7 +1,7 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **634**
-- Covered by at least one sample: **631**
+- Public members across 6 packages: **641**
+- Covered by at least one sample: **638**
 - Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
@@ -152,14 +152,20 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofProblem..ctor()`
 - `DataProofsDotnet.DataIntegrity.ProofProblem.Code`
 - `DataProofsDotnet.DataIntegrity.ProofProblem.Message`
+- `DataProofsDotnet.DataIntegrity.ProofProblem.Reason`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes (type)`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.CryptographicVerificationFailed`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.DataLossDetectionError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidChallengeError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidDomainError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidVerificationMethod`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofExpired`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofGenerationError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofTransformationError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofVerificationError`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnexpectedProofKind`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnsupportedBbsFeature`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnsupportedProofSuite`
 - `DataProofsDotnet.DataIntegrity.ProofPurposes (type)`
 - `DataProofsDotnet.DataIntegrity.ProofPurposes.AssertionMethod`
 - `DataProofsDotnet.DataIntegrity.ProofPurposes.Authentication`
@@ -176,6 +182,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult (type)`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult..ctor()`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Failure`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationResult.FailureWithReason`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Proof`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Success`
