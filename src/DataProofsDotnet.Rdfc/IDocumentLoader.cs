@@ -29,5 +29,12 @@ public interface IDocumentLoader
     /// The context is unknown to an offline loader (fail-closed), could not be retrieved,
     /// or did not resolve to a JSON-LD document.
     /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled the operation. <see cref="RdfcDocumentCanonicalizer"/> propagates this exception
+    /// unchanged, unless its <see cref="Exception.InnerException"/> is a <see cref="TimeoutException"/>, the
+    /// shape of an <c>HttpClient</c> timeout. The canonicalizer reads only the type of the exception a loader
+    /// throws, not its causes: an <see cref="RdfCanonicalizationException"/> surfaces as itself, and an exception
+    /// of any other type as an <see cref="RdfCanonicalizationException"/> that carries it.
+    /// </exception>
     LoadedContextDocument Load(Uri url);
 }

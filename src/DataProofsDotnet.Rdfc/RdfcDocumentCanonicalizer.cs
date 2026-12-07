@@ -22,9 +22,10 @@ namespace DataProofsDotnet.Rdfc;
 /// dotNetRDF reference in the stack, PRD §2.2): nothing of those libraries leaks across the
 /// <see cref="IRdfCanonicalizer"/> boundary. Documents enter as <c>System.Text.Json</c>
 /// values, are handed to dotNetRDF as serialized JSON strings, and leave as canonical
-/// N-Quads. A cancellation the caller's loader throws itself propagates unchanged. Canonicalization
-/// failures surface as <see cref="RdfCanonicalizationException"/>, including a loader exception that
-/// only carries a cancellation as its cause. Immutable
+/// N-Quads. A cancellation the caller's loader throws itself propagates unchanged, unless its cause is a
+/// <see cref="TimeoutException"/> (an <c>HttpClient</c> timeout). Canonicalization failures surface as
+/// <see cref="RdfCanonicalizationException"/>, including any other exception from the loader, whatever its
+/// causes. Immutable
 /// and thread-safe after construction (NFR-4).
 /// <para>
 /// Canonicalization <b>fails closed on data loss</b> (issue #36, VC Data Integrity 1.0 §2.4.3).
@@ -172,7 +173,7 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
         }
         catch (JsonLdProcessorException ex)
         {
-            if (RecoverJsonLdException(ex) is { } recovered)
+            if (contexts.Recover(ex) is { } recovered)
             {
                 ExceptionDispatchInfo.Throw(recovered);
             }
@@ -208,7 +209,7 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
         catch (Exception ex)
         {
             // dotNetRDF can wrap a loader's typed failure or cancellation.
-            if (RecoverJsonLdException(ex) is { } recovered)
+            if (contexts.Recover(ex) is { } recovered)
             {
                 ExceptionDispatchInfo.Throw(recovered);
             }
@@ -276,21 +277,4 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
     private static string StripBlankNodePrefix(string label)
         => label.StartsWith("_:", StringComparison.Ordinal) ? label[2..] : label;
 
-    // Recover a canonicalization failure, or a cancellation the caller's loader threw itself, from
-    // dotNetRDF wrappers. A cancellation nested in another loader exception stays that loader's failure.
-    internal static Exception? RecoverJsonLdException(Exception ex)
-    {
-        for (Exception? current = ex; current is not null; current = current.InnerException)
-        {
-            switch (current)
-            {
-                case RdfCanonicalizationException failure:
-                    return failure;
-                case JsonLdContextCache.LoaderCancellation loader:
-                    return loader.Canceled;
-            }
-        }
-
-        return null;
-    }
 }

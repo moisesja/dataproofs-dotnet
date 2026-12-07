@@ -29,8 +29,9 @@ public interface IRdfCanonicalizer
     /// loaded (the offline loader fails closed).
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// A caller-supplied context loader threw this cancellation itself. A loader exception that only carries a
-    /// cancellation as its cause is a failure to load the context.
+    /// A caller-supplied context loader threw this cancellation itself, and its cause is not a
+    /// <see cref="TimeoutException"/>. Any other exception from the loader, whatever its causes, is a failure to
+    /// load the context.
     /// </exception>
     byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256);
 

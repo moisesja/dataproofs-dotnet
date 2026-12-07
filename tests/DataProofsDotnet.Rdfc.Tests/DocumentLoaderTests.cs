@@ -89,15 +89,48 @@ public sealed class DocumentLoaderTests
         Assert.Contains($"{nameof(CancelingDocumentLoader)}.{nameof(CancelingDocumentLoader.Load)}", thrown!.StackTrace);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ALoaderFailureThatCarriesACancellation_IsACanonicalizationFailure(bool skolemize)
+    /// <summary>
+    /// Loader exceptions that are failures to load the context, though a cancellation or a canonicalization
+    /// failure is among their causes or, for HttpClient's timeout, the cancellation's cause is a timeout.
+    /// </summary>
+    public static TheoryData<string> LoaderFailureShapes() => new()
     {
-        // PR #86 review: only a cancellation the loader throws itself is the caller's. A retrieval
-        // failure whose cause is an internal cancellation stays a canonicalization failure.
-        var timeout = new TimeoutException("context retrieval timed out", new OperationCanceledException("internal"));
-        var canonicalizer = new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(timeout));
+        "a timeout caused by a cancellation",
+        "HttpClient's timeout",
+        "an aggregate of a cancellation",
+        "a timeout caused by data loss",
+    };
+
+    internal static Exception LoaderFailure(string shape) => shape switch
+    {
+        "a timeout caused by a cancellation" => new TimeoutException("context retrieval timed out", new OperationCanceledException("internal")),
+        "HttpClient's timeout" => new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException()),
+        "an aggregate of a cancellation" => new AggregateException(new OperationCanceledException("internal")),
+        "a timeout caused by data loss" => new TimeoutException("context retrieval timed out", new JsonLdDataLossException("inner canonicalization")),
+        _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+    };
+
+    public static TheoryData<string, bool> LoaderFailuresThroughBothOperations()
+    {
+        var rows = new TheoryData<string, bool>();
+        foreach (var shape in LoaderFailureShapes())
+        {
+            rows.Add(shape, false);
+            rows.Add(shape, true);
+        }
+
+        return rows;
+    }
+
+    [Theory]
+    [MemberData(nameof(LoaderFailuresThroughBothOperations))]
+    public void ALoadersOwnFailure_IsACanonicalizationFailure_WhateverItsCauses(string shape, bool skolemize)
+    {
+        // PR #86 review: the loader's exception is classified by its own type, and its causes are never read as
+        // the canonicalizer's. Only a cancellation the loader throws itself is the caller's, and HttpClient's
+        // timeout, a cancellation caused by a TimeoutException, is a failure to load.
+        var fault = LoaderFailure(shape);
+        var canonicalizer = new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(fault));
         using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
 
         var thrown = Record.Exception(() =>
@@ -113,11 +146,26 @@ public sealed class DocumentLoaderTests
         });
 
         var failure = Assert.IsType<RdfCanonicalizationException>(thrown);
-        Assert.Contains(timeout, Causes(failure));
+        Assert.Contains(fault, Causes(failure));
     }
 
     [Fact]
-    public async Task RdfcVerification_OfALoaderFailureThatCarriesACancellation_IsAFailedResult()
+    public void AnHttpClientTimeoutInACallersLoader_IsACanonicalizationFailure()
+    {
+        // The shape the rows above stand in for, from a real HttpClient.
+        using var client = new HttpClient(new NeverAnsweringHandler()) { Timeout = TimeSpan.FromMilliseconds(50) };
+        var canonicalizer = new RdfcDocumentCanonicalizer(new HttpDocumentLoader(client));
+        using var document = JsonDocument.Parse("""{"@context":"https://example.com/slow/v1","name":"x"}""");
+
+        var thrown = Record.Exception(() => canonicalizer.CanonicalizeJsonLd(document.RootElement));
+
+        var failure = Assert.IsType<RdfCanonicalizationException>(thrown);
+        Causes(failure).OfType<TaskCanceledException>().Should().ContainSingle(timeout => timeout.InnerException is TimeoutException);
+    }
+
+    [Theory]
+    [MemberData(nameof(LoaderFailureShapes))]
+    public async Task RdfcVerification_OfALoadersOwnFailure_IsAFailedResult(string shape)
     {
         var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Ed25519, Enumerable.Repeat((byte)0x21, 32).ToArray());
         using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
@@ -128,13 +176,30 @@ public sealed class DocumentLoaderTests
             VerificationMethod = "did:example:x#k",
             ProofPurpose = ProofPurposes.AssertionMethod,
         }, Fx.Signer(keyPair));
-        var timeout = new TimeoutException("context retrieval timed out", new OperationCanceledException("internal"));
-        var verifier = new EddsaRdfc2022Cryptosuite(new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(timeout)));
+        var verifier = new EddsaRdfc2022Cryptosuite(new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(LoaderFailure(shape))));
 
         var result = verifier.VerifyProof(document.RootElement, proof, PublicKeyMaterial.FromRaw(KeyType.Ed25519, keyPair.PublicKey));
 
         result.Verified.Should().BeFalse();
         result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+    }
+
+    [Fact]
+    public async Task RdfcCreation_PropagatesALoadersOwnCancellation()
+    {
+        var fault = new OperationCanceledException("context loader canceled");
+        var suite = new EddsaRdfc2022Cryptosuite(new RdfcDocumentCanonicalizer(new CancelingDocumentLoader(fault)));
+        using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
+
+        var thrown = await Record.ExceptionAsync(() => suite.CreateProofAsync(document.RootElement, new DataIntegrityProof
+        {
+            Cryptosuite = EddsaRdfc2022Cryptosuite.CryptosuiteName,
+            Created = "2026-01-02T00:00:00Z",
+            VerificationMethod = "did:example:x#k",
+            ProofPurpose = ProofPurposes.AssertionMethod,
+        }, Fx.Signer(Fx.KeyGen.FromPrivateKey(KeyType.Ed25519, Enumerable.Repeat((byte)0x21, 32).ToArray()))));
+
+        Assert.Same(fault, thrown);
     }
 
     private static IEnumerable<Exception> Causes(Exception exception)
@@ -207,4 +272,19 @@ internal sealed class CancelingDocumentLoader(OperationCanceledException fault) 
 internal sealed class ThrowingDocumentLoader(Exception fault) : IDocumentLoader
 {
     public LoadedContextDocument Load(Uri url) => throw fault;
+}
+
+// A caller's loader that fetches every context with HttpClient and does not map its exceptions.
+internal sealed class HttpDocumentLoader(HttpClient client) : IDocumentLoader
+{
+    public LoadedContextDocument Load(Uri url) => new(url, client.GetStringAsync(url).GetAwaiter().GetResult());
+}
+
+internal sealed class NeverAnsweringHandler : HttpMessageHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        throw new InvalidOperationException("unreachable");
+    }
 }
