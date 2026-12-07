@@ -152,6 +152,9 @@ public sealed class RdfcSuiteVectorTests
         var result = Pipeline().Verify(signed, wrongKey);
 
         result.Verified.Should().BeFalse();
+        var problem = result.ProofResults.Single().Problems.Should().ContainSingle().Which;
+        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        problem.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
     }
 
     // ---- ecdsa-rdfc-2019 (P-256 / P-384) ----

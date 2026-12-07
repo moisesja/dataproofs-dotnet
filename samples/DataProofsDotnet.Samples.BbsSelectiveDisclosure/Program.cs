@@ -163,7 +163,19 @@ try
     // --- Negatives (results, not exceptions) ---
     // Wrong verification key fails closed.
     var wrongKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, keyGen.Generate(KeyType.Bls12381G2).PublicKey);
-    Check(!VerifyReveal(suite, reveal, derivedProof, wrongKey).Verified, "a wrong BBS key fails verification");
+    var wrongKeyResult = VerifyReveal(suite, reveal, derivedProof, wrongKey);
+    Check(!wrongKeyResult.Verified, "a wrong BBS key fails verification");
+    var problem = wrongKeyResult.Problems.Single();
+    var diagnostic = problem.Reason switch
+    {
+        ProofProblemCodes.UnsupportedProofSuite => "unsupported suite",
+        ProofProblemCodes.ProofExpired => "proof expired",
+        ProofProblemCodes.UnexpectedProofKind => "wrong proof kind",
+        ProofProblemCodes.UnsupportedBbsFeature => "unsupported BBS feature",
+        ProofProblemCodes.CryptographicVerificationFailed => "cryptographic verification failed",
+        _ => problem.Code,
+    };
+    Console.WriteLine($"  verification diagnostic: {diagnostic}");
 
     // Tampering a disclosed mandatory value fails closed.
     JsonElement tampered = Mutate(reveal, o => o["issuer"] = "https://evil.example/");

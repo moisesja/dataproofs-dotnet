@@ -218,6 +218,11 @@ Check(ProofPurposes.CapabilityInvocation == "capabilityInvocation" && ProofPurpo
 ProofVerificationResult manualSuccess = ProofVerificationResult.Success();
 ProofVerificationResult manualFailure = ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, "demo");
 Check(manualSuccess.Verified && !manualFailure.Verified, "ProofVerificationResult.Success/Failure build results directly");
+ProofVerificationResult manualExpired = ProofVerificationResult.FailureWithReason(
+    ProofProblemCodes.ProofVerificationError, "The proof has expired.", proof: null,
+    reason: ProofProblemCodes.ProofExpired);
+Check(manualExpired.Problems.Single().Reason == ProofProblemCodes.ProofExpired,
+    "a custom verifier can attach a stable reason");
 Check(boundProof.GetProperty("proof").GetProperty("challenge").GetString() == challenge, "the proof carries the bound challenge");
 Check(boundProof.GetProperty("proof").GetProperty("note").GetString() == "issued for the verifier demo", "AdditionalProperties round-trip into the proof");
 

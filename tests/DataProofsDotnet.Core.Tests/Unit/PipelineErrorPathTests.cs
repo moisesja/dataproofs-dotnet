@@ -184,7 +184,10 @@ public class PipelineErrorPathTests
             Ed25519Key);
 
         unknownSuite.Verified.Should().BeFalse();
-        unknownSuite.ProofResults.Single().Problems.Single().Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        var unknownProblem = unknownSuite.ProofResults.Single().Problems.Single();
+        unknownProblem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        unknownProblem.Message.Should().Be("The proof type or cryptosuite is not supported.");
+        unknownProblem.Reason.Should().Be("UNSUPPORTED_PROOF_SUITE");
         wrongType.Verified.Should().BeFalse();
         wrongType.ProofResults.Single().Problems.Single().Code.Should().Be(ProofProblemCodes.ProofVerificationError);
     }
@@ -236,7 +239,10 @@ public class PipelineErrorPathTests
             new ProofVerificationOptions { VerificationTime = new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero) });
 
         expired.Verified.Should().BeFalse();
-        expired.ProofResults.Single().Problems.Single().Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        var expiredProblem = expired.ProofResults.Single().Problems.Single();
+        expiredProblem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        expiredProblem.Message.Should().Be("The proof has expired.");
+        expiredProblem.Reason.Should().Be("PROOF_EXPIRED");
         unexpired.Verified.Should().BeTrue();
     }
 
@@ -255,8 +261,9 @@ public class PipelineErrorPathTests
         });
 
         result.Verified.Should().BeFalse();
-        result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle()
-            .Which.Message.Should().Be($"The proof '{member}' is not a valid dateTimeStamp.");
+        var problem = result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle().Which;
+        problem.Message.Should().Be($"The proof '{member}' is not a valid dateTimeStamp.");
+        problem.Reason.Should().BeNull();
     }
 
     // -------------------------------------------------- proofValue and @context

@@ -2,13 +2,18 @@
 const DataProofsDotnet.DataIntegrity.DataIntegrityProof.DataIntegrityProofType = "DataIntegrityProof" -> string!
 const DataProofsDotnet.DataIntegrity.EcdsaJcs2019Cryptosuite.CryptosuiteName = "ecdsa-jcs-2019" -> string!
 const DataProofsDotnet.DataIntegrity.EddsaJcs2022Cryptosuite.CryptosuiteName = "eddsa-jcs-2022" -> string!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.CryptographicVerificationFailed = "CRYPTOGRAPHIC_VERIFICATION_FAILED" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.DataLossDetectionError = "DATA_LOSS_DETECTION_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidChallengeError = "INVALID_CHALLENGE_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidDomainError = "INVALID_DOMAIN_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidVerificationMethod = "INVALID_VERIFICATION_METHOD" -> string!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofExpired = "PROOF_EXPIRED" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofGenerationError = "PROOF_GENERATION_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofTransformationError = "PROOF_TRANSFORMATION_ERROR" -> string!
 const DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofVerificationError = "PROOF_VERIFICATION_ERROR" -> string!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnexpectedProofKind = "UNEXPECTED_PROOF_KIND" -> string!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnsupportedBbsFeature = "UNSUPPORTED_BBS_FEATURE" -> string!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnsupportedProofSuite = "UNSUPPORTED_PROOF_SUITE" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.AssertionMethod = "assertionMethod" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.Authentication = "authentication" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.CapabilityDelegation = "capabilityDelegation" -> string!
@@ -92,6 +97,8 @@ DataProofsDotnet.DataIntegrity.ProofProblem.Code.get -> string!
 DataProofsDotnet.DataIntegrity.ProofProblem.Code.init -> void
 DataProofsDotnet.DataIntegrity.ProofProblem.Message.get -> string?
 DataProofsDotnet.DataIntegrity.ProofProblem.Message.init -> void
+DataProofsDotnet.DataIntegrity.ProofProblem.Reason.get -> string?
+DataProofsDotnet.DataIntegrity.ProofProblem.Reason.init -> void
 DataProofsDotnet.DataIntegrity.ProofProblemCodes
 DataProofsDotnet.DataIntegrity.ProofPurposes
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions
@@ -149,6 +156,7 @@ static DataProofsDotnet.DataIntegrity.PreviousProofReference.FromSingle(string! 
 static DataProofsDotnet.DataIntegrity.PreviousProofReference.FromValues(System.Collections.Generic.IEnumerable<string!>! proofIds) -> DataProofsDotnet.DataIntegrity.PreviousProofReference!
 static DataProofsDotnet.DataIntegrity.PreviousProofReference.implicit operator DataProofsDotnet.DataIntegrity.PreviousProofReference!(string! proofId) -> DataProofsDotnet.DataIntegrity.PreviousProofReference!
 static DataProofsDotnet.DataIntegrity.ProofVerificationResult.Failure(string! code, string? message = null, DataProofsDotnet.DataIntegrity.DataIntegrityProof? proof = null) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
+static DataProofsDotnet.DataIntegrity.ProofVerificationResult.FailureWithReason(string! code, string? message, DataProofsDotnet.DataIntegrity.DataIntegrityProof? proof, string? reason) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
 static DataProofsDotnet.DataIntegrity.ProofVerificationResult.Success(DataProofsDotnet.DataIntegrity.DataIntegrityProof? proof = null) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
 static DataProofsDotnet.DataProofsJsonOptions.Default.get -> System.Text.Json.JsonSerializerOptions!
 static DataProofsDotnet.PublicKeyMaterial.FromJsonWebKey(Microsoft.IdentityModel.Tokens.JsonWebKey! publicKeyJwk) -> DataProofsDotnet.PublicKeyMaterial!

@@ -279,8 +279,9 @@ internal abstract class RdfcCryptosuite : ICryptosuite
 
             return VerifySignature(publicKey, hashData, signature)
                 ? ProofVerificationResult.Success(proof)
-                : ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The signature did not verify.", proof);
+                : ProofVerificationResult.FailureWithReason(
+                    ProofProblemCodes.ProofVerificationError, "The signature did not verify.", proof,
+                    ProofProblemCodes.CryptographicVerificationFailed);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

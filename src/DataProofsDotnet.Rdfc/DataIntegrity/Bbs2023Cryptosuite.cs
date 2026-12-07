@@ -666,19 +666,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     ProofProblemCodes.ProofVerificationError, "The proof carries no proofValue.", proof);
             }
 
-            Bbs2023ProofValue.DerivedProofComponents components;
-            try
+            if (!Bbs2023ProofValue.TryParseDerivedProof(proof.ProofValue, out var components, out var reason))
             {
-                components = Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue);
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException
-                or OverflowException or CborContentException)
-            {
-                // CborReader reports an item of the wrong kind as InvalidOperationException, a value past
-                // the integer range as OverflowException and a malformed encoding as CborContentException.
-                return ProofVerificationResult.Failure(
+                return ProofVerificationResult.FailureWithReason(
                     ProofProblemCodes.ProofVerificationError,
-                    "The proofValue is not a valid bbs-2023 derived proof.", proof);
+                    "The proofValue is not a valid bbs-2023 derived proof.", proof, reason);
             }
 
             var proofConfig = proof with { ProofValue = null };
@@ -745,8 +737,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
             return verified
                 ? ProofVerificationResult.Success(proof)
-                : ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The BBS derived proof did not verify.", proof);
+                : ProofVerificationResult.FailureWithReason(
+                    ProofProblemCodes.ProofVerificationError, "The BBS derived proof did not verify.", proof,
+                    ProofProblemCodes.CryptographicVerificationFailed);
         }
         catch (BbsUnavailableException)
         {

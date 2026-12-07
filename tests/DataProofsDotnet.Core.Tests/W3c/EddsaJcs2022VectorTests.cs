@@ -83,8 +83,9 @@ public class EddsaJcs2022VectorTests
         var result = Pipeline.Verify(signed, wrongKey);
 
         result.Verified.Should().BeFalse();
-        result.ProofResults.Single().Problems.Should()
-            .ContainSingle(p => p.Code == ProofProblemCodes.ProofVerificationError);
+        var problem = result.ProofResults.Single().Problems.Should().ContainSingle().Which;
+        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        problem.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
     }
 
     [Fact]
@@ -98,9 +99,11 @@ public class EddsaJcs2022VectorTests
             PublicKeyMaterial.FromMultikey(publicKeyMultibase),
             new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.Authentication });
 
+        // The signature is valid; the pipeline refuses the purpose before the suite runs, so no reason.
         result.Verified.Should().BeFalse();
         result.ProofResults.Single().Problems.Should()
-            .ContainSingle(p => p.Code == ProofProblemCodes.ProofVerificationError);
+            .ContainSingle(p => p.Code == ProofProblemCodes.ProofVerificationError)
+            .Which.Reason.Should().BeNull();
     }
 
     // ------------------------------------------- step 2: byte-identical re-creation
