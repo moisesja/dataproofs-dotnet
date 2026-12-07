@@ -237,6 +237,12 @@ public sealed class Bbs2023ConformanceTests
         var jcsRequired = await pipeline.VerifyAsync(jcsOnly, resolver, options);
         jcsRequired.Verified.Should().BeFalse();
         AssertHeaderMismatch(jcsRequired.ProofResults.Single());
+
+        // The raw-key entry point applies the same expectation to a proof whose suite supplies no header.
+        pipeline.Verify(jcsOnly, otherKey).Verified.Should().BeTrue();
+        var rawKeyRequired = pipeline.Verify(jcsOnly, otherKey, options);
+        rawKeyRequired.Verified.Should().BeFalse();
+        AssertHeaderMismatch(rawKeyRequired.ProofResults.Single());
     }
 
     private static void AssertVerifiedHeader(ProofVerificationResult result, byte[] expected)
