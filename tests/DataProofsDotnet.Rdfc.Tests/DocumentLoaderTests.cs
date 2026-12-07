@@ -149,6 +149,34 @@ public sealed class DocumentLoaderTests
         Assert.Contains(fault, Causes(failure));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ALoadersOwnCanonicalizationFailure_SurfacesAsItself(bool dataLoss, bool skolemize)
+    {
+        RdfCanonicalizationException fault = dataLoss
+            ? new JsonLdDataLossException("context loader")
+            : new RdfCanonicalizationException("context loader");
+        var canonicalizer = new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(fault));
+        using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
+
+        var thrown = Record.Exception(() =>
+        {
+            if (skolemize)
+            {
+                _ = canonicalizer.SkolemizeJsonLd(document.RootElement, canonicalizer.CreateContextCache());
+            }
+            else
+            {
+                _ = canonicalizer.CanonicalizeJsonLd(document.RootElement);
+            }
+        });
+
+        Assert.Same(fault, thrown);
+    }
+
     [Fact]
     public void AnHttpClientTimeoutInACallersLoader_IsACanonicalizationFailure()
     {
