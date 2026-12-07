@@ -233,7 +233,7 @@ internal sealed class Bbs2023Path : ISmokePath
             PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Bbs().PublicKey),
             new() { ExpectedPresentationHeader = PresentationHeader });
         Gate.Expect(result.Verified && result.ProofResults.Single().PresentationHeader is { } header
-            && header.Span.SequenceEqual(PresentationHeader),
+            && header.AsSpan().SequenceEqual(PresentationHeader),
             "bbs-2023 derived proof from the other run verifies with the expected presentation header");
         return Task.CompletedTask;
     }
@@ -241,9 +241,9 @@ internal sealed class Bbs2023Path : ISmokePath
     private static bool VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, KeyPair key)
     {
         var (unsecured, proof) = Split(reveal);
-        var result = suite.VerifyProof(unsecured, proof,
+        var result = suite.VerifyProofWithPresentationHeader(unsecured, proof,
             PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, key.PublicKey), PresentationHeader);
-        return result.Verified && result.PresentationHeader is { } header && header.Span.SequenceEqual(PresentationHeader);
+        return result.Verified && result.PresentationHeader is { } header && header.AsSpan().SequenceEqual(PresentationHeader);
     }
 }
 

@@ -20,6 +20,7 @@ const DataProofsDotnet.DataIntegrity.ProofPurposes.Authentication = "authenticat
 const DataProofsDotnet.DataIntegrity.ProofPurposes.CapabilityDelegation = "capabilityDelegation" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.CapabilityInvocation = "capabilityInvocation" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.KeyAgreement = "keyAgreement" -> string!
+DataProofsDotnet.BlsPublicKeyValidationUnavailableException
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.CryptosuiteRegistry() -> void
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.GetByName(string? name) -> DataProofsDotnet.DataIntegrity.ICryptosuite?
@@ -106,7 +107,7 @@ DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedChallenge.get ->
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedChallenge.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedDomain.get -> string?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedDomain.init -> void
-DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader.get -> System.ReadOnlyMemory<byte>?
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader.get -> byte[]?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose.get -> string?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose.init -> void
@@ -115,7 +116,7 @@ DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts.init -> vo
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime.get -> System.DateTimeOffset?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult
-DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader.get -> System.ReadOnlyMemory<byte>?
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader.get -> byte[]?
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems.get -> System.Collections.Generic.IReadOnlyList<DataProofsDotnet.DataIntegrity.ProofProblem!>!
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems.init -> void

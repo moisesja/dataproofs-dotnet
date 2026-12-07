@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using DataProofsDotnet;
 using DataProofsDotnet.Rdfc.Internal;
 using VDS.RDF;
+using VDS.RDF.JsonLd;
 using VDS.RDF.Parsing;
 
 namespace DataProofsDotnet.Rdfc;
@@ -21,8 +22,10 @@ namespace DataProofsDotnet.Rdfc;
 /// dotNetRDF reference in the stack, PRD §2.2): nothing of those libraries leaks across the
 /// <see cref="IRdfCanonicalizer"/> boundary. Documents enter as <c>System.Text.Json</c>
 /// values, are handed to dotNetRDF as serialized JSON strings, and leave as canonical
-/// N-Quads. A caller loader's cancellation propagates unchanged. Canonicalization failures surface
-/// as <see cref="RdfCanonicalizationException"/>. Immutable
+/// N-Quads. A cancellation the caller's loader throws itself propagates unchanged, unless its
+/// <see cref="Exception.InnerException"/> is a <see cref="TimeoutException"/> (an <c>HttpClient</c> timeout).
+/// Canonicalization failures surface as <see cref="RdfCanonicalizationException"/>: the loader's own as itself,
+/// and any other loader exception, whatever its causes, as one that carries it. Immutable
 /// and thread-safe after construction (NFR-4).
 /// <para>
 /// Canonicalization <b>fails closed on data loss</b> (issue #36, VC Data Integrity 1.0 §2.4.3).
@@ -158,23 +161,24 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
     {
         try
         {
-            var source = (JsonObject)JsonNode.Parse(document.GetRawText())!;
-            if (JsonLdLossAudit.FindLoss(document.GetRawText(), contexts, out var expanded,
+            var json = document.GetRawText();
+            var source = (JsonObject)JsonNode.Parse(json)!;
+            if (JsonLdLossAudit.FindLoss(json, contexts, out var expanded,
                 token => ExpandedSkolemization.AnnotateSource(token, source)) is { } loss)
             {
                 throw new JsonLdDataLossException(DataLossMessage(loss));
             }
 
-            return ExpandedSkolemization.Project(expanded!, source, contexts);
+            return ExpandedSkolemization.Project(expanded!, source, json, contexts);
         }
-        catch (Exception ex)
+        catch (JsonLdProcessorException ex)
         {
-            if (RecoverJsonLdException(ex) is { } recovered)
+            if (contexts.Recover(ex) is { } recovered)
             {
                 ExceptionDispatchInfo.Throw(recovered);
             }
 
-            throw new RdfCanonicalizationException("JSON-LD skolemization failed.", ex);
+            throw new RdfCanonicalizationException("JSON-LD processing failed while preparing identifiers.", ex);
         }
     }
 
@@ -205,7 +209,7 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
         catch (Exception ex)
         {
             // dotNetRDF can wrap a loader's typed failure or cancellation.
-            if (RecoverJsonLdException(ex) is { } recovered)
+            if (contexts.Recover(ex) is { } recovered)
             {
                 ExceptionDispatchInfo.Throw(recovered);
             }
@@ -273,17 +277,4 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
     private static string StripBlankNodePrefix(string label)
         => label.StartsWith("_:", StringComparison.Ordinal) ? label[2..] : label;
 
-    // Recover a canonicalization failure or cancellation from dotNetRDF wrappers.
-    internal static Exception? RecoverJsonLdException(Exception ex)
-    {
-        for (Exception? current = ex; current is not null; current = current.InnerException)
-        {
-            if (current is RdfCanonicalizationException or OperationCanceledException)
-            {
-                return current;
-            }
-        }
-
-        return null;
-    }
 }

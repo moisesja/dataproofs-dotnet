@@ -83,7 +83,7 @@ internal static class JsonPointer
     /// <c>selectJsonLd</c> algorithm). Returns <c>null</c> when no pointer selects anything.
     /// </summary>
     public static JsonNode? SelectJsonLd(JsonElement document, IReadOnlyList<string> pointers,
-        JsonNode? sourceLayout = null, IReadOnlySet<JsonNode>? ordinaryMembers = null)
+        ExpandedSkolemization? layout = null)
     {
         ArgumentNullException.ThrowIfNull(pointers);
         if (document.ValueKind != JsonValueKind.Object)
@@ -111,7 +111,7 @@ internal static class JsonPointer
                 return JsonNode.Parse(document.GetRawText());
             }
 
-            selection = SelectPath(source, tokens, selection, sparseArrays, sourceLayout, ordinaryMembers);
+            selection = SelectPath(source, tokens, selection, sparseArrays, layout);
         }
 
         if (selection is JsonObject selectionObject)
@@ -167,7 +167,7 @@ internal static class JsonPointer
     // Walks one pointer path against the source, materializing the addressed value into the
     // accumulating selection (creating intermediate containers and copying type members).
     private static JsonNode? SelectPath(JsonNode source, IReadOnlyList<string> tokens, JsonNode? selection,
-        Dictionary<JsonArray, HashSet<int>> sparseArrays, JsonNode? sourceLayout, IReadOnlySet<JsonNode>? ordinaryMembers)
+        Dictionary<JsonArray, HashSet<int>> sparseArrays, ExpandedSkolemization? layout)
     {
         var sourceCursor = source;
 
@@ -187,12 +187,12 @@ internal static class JsonPointer
         selection ??= NewContainerLike(source, sparseArrays);
         var selCursor = selection;
         var srcCursor = source;
-        var layoutCursor = sourceLayout;
+        JsonNode? layoutCursor = layout?.Document;
 
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
-            CopyTypeMembers(srcCursor as JsonObject, selCursor, layoutCursor as JsonObject, ordinaryMembers);
+            CopyNodeKeywords(srcCursor as JsonObject, selCursor, layoutCursor as JsonObject, layout);
             srcCursor = Step(srcCursor, token)!;
             layoutCursor = Step(layoutCursor, token);
 
@@ -211,33 +211,34 @@ internal static class JsonPointer
         return selection;
     }
 
-    private static void CopyTypeMembers(JsonObject? sourceObject, JsonNode selectionCursor,
-        JsonObject? sourceLayout, IReadOnlySet<JsonNode>? ordinaryMembers)
+    private static void CopyNodeKeywords(JsonObject? sourceObject, JsonNode selectionCursor,
+        JsonObject? sourceLayout, ExpandedSkolemization? layout)
     {
-        if (sourceObject is null || selectionCursor is not JsonObject selObject)
+        if (sourceObject is null || selectionCursor is not JsonObject selected)
         {
             return;
         }
 
-        // Carry the node's identity (@id / id — including skolem urn:bnid ids) and type
-        // members onto every intermediate selection node, so the selection canonicalizes to
-        // the same RDF nodes as the corresponding part of the whole document.
-        foreach (var key in new[] { "@id", "id", "@type", "type" })
+        IEnumerable<string> keys = layout is null
+            ? new[] { "@id", "id", "@type", "type" }
+            : sourceLayout is null ? [] : layout.KeywordsAt(sourceLayout);
+        foreach (var key in keys)
         {
-            if (sourceObject.TryGetPropertyValue(key, out var value) && value is not null
-                && (sourceLayout is null || IsKeywordValue(key, value))
-                && !selObject.ContainsKey(key)
-                && !(sourceLayout?[key] is { } original && ordinaryMembers?.Contains(original) == true))
+            if (sourceObject[key] is { } value && !selected.ContainsKey(key))
             {
-                selObject[key] = DeepClone(value);
+                selected[key] = DeepClone(value);
             }
         }
-    }
 
-    private static bool IsKeywordValue(string key, JsonNode? value)
-        => value is JsonValue scalar && scalar.TryGetValue<string>(out _)
-            || key is "@type" or "type" && value is JsonArray { Count: > 0 } types
-                && types.All(element => element is JsonValue scalarType && scalarType.TryGetValue<string>(out _));
+        // The checked projection or its fallback may add an identifier
+        // which the source did not contain. Keep it on intermediate nodes.
+        if (layout is not null && sourceObject["@id"] is JsonValue skolem
+            && skolem.TryGetValue<string>(out var id)
+            && id.StartsWith(JsonLdSkolemizer.UrnPrefix, StringComparison.Ordinal))
+        {
+            selected["@id"] ??= DeepClone(skolem);
+        }
+    }
 
     private static JsonNode? Step(JsonNode? node, string token) => node switch
     {

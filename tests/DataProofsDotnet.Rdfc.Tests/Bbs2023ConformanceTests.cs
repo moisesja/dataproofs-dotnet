@@ -164,7 +164,7 @@ public sealed class Bbs2023ConformanceTests
             .ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.ProofExpired);
         suite.VerifyBaseProof(signed, key, at with { ExpectedProofPurpose = ProofPurposes.Authentication })
             .ProofResults.Single().Problems.Single().Message.Should().Contain("does not match the expected");
-        suite.VerifyBaseProof(signed, key, at with { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty })
+        suite.VerifyBaseProof(signed, key, at with { ExpectedPresentationHeader = [] })
             .ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
     }
 
@@ -263,8 +263,12 @@ public sealed class Bbs2023ConformanceTests
         byte[] different = [0x11, 0x33, 0x77, 0xbb];
 
         AssertVerifiedHeader(suite.VerifyProof(unsecured, proof, key), expected);
-        AssertVerifiedHeader(suite.VerifyProof(unsecured, proof, key, expected), expected);
-        AssertHeaderMismatch(suite.VerifyProof(unsecured, proof, key, different));
+        // Each verification returns its own header array; two results for one proof stay equal, as on main before #67.
+        var again = suite.VerifyProof(unsecured, proof, key);
+        again.Should().Be(suite.VerifyProof(unsecured, proof, key));
+        again.GetHashCode().Should().Be(suite.VerifyProof(unsecured, proof, key).GetHashCode());
+        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, expected), expected);
+        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, different));
 
         AssertVerifiedHeader(pipeline.Verify(reveal, key).ProofResults.Single(), expected);
         var accepted = pipeline.Verify(reveal, key, new() { ExpectedPresentationHeader = expected });
@@ -287,20 +291,28 @@ public sealed class Bbs2023ConformanceTests
         var (nonemptyProof, nonemptyUnsecured) = Split(nonempty);
         var key = VectorPublicKey(emptyProof.VerificationMethod!);
         var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
-        var expectEmpty = new ProofVerificationOptions { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty };
+        var expectEmpty = new ProofVerificationOptions { ExpectedPresentationHeader = [] };
 
         AssertVerifiedHeader(suite.VerifyProof(unsecured, emptyProof, key), []);
-        AssertVerifiedHeader(suite.VerifyProof(unsecured, emptyProof, key, ReadOnlySpan<byte>.Empty), []);
-        AssertHeaderMismatch(suite.VerifyProof(nonemptyUnsecured, nonemptyProof, key, ReadOnlySpan<byte>.Empty));
-        AssertHeaderMismatch(suite.VerifyProof(unsecured, emptyProof, key, new byte[] { 1 }));
+        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, []), []);
+        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(nonemptyUnsecured, nonemptyProof, key, []));
+        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, new byte[] { 1 }));
 
         AssertVerifiedHeader(pipeline.Verify(reveal, key).ProofResults.Single(), []);
         AssertVerifiedHeader(pipeline.Verify(reveal, key, expectEmpty).ProofResults.Single(), []);
         AssertHeaderMismatch(pipeline.Verify(nonempty, key, expectEmpty).ProofResults.Single());
+
+        // A null array is not an empty expectation: the direct method refuses it, and the option leaves the header
+        // unchecked, as the null literal does (PR #88 review 6230122884).
+        byte[]? missing = null;
+        var refuse = () => suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, missing!);
+        refuse.Should().Throw<ArgumentNullException>().Which.ParamName.Should().Be("expectedPresentationHeader");
+        AssertVerifiedHeader(pipeline.Verify(nonempty, key, new() { ExpectedPresentationHeader = missing })
+            .ProofResults.Single(), [0x11, 0x33, 0x77, 0xaa]);
     }
 
     [BbsFact]
-    public async Task RequirePresentationHeader_SnapshotSurvivesResolverAndCanonicalizerCallbacks()
+    public async Task RequirePresentationHeader_SnapshotPrecedesCallerCallbacks()
     {
         var reveal = Vector("derivedRevealDocument.json");
         var (proof, unsecured) = Split(reveal);
@@ -311,8 +323,16 @@ public sealed class Bbs2023ConformanceTests
         var options = new ProofVerificationOptions { ExpectedPresentationHeader = resolverExpectation };
         var suite = new Bbs2023Cryptosuite(new DuringCanonicalizer(() => directExpectation[0] = 0xff));
 
-        AssertVerifiedHeader(suite.VerifyProof(unsecured, proof, key, directExpectation), expected);
+        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, directExpectation), expected);
         directExpectation[0].Should().Be(0xff);
+
+        // The proof's extension dictionary is the caller's too, and the suite copies it after the expectation.
+        byte[] membersExpectation = [.. expected];
+        var members = new HookMembers(() => membersExpectation[0] = 0xff);
+        AssertVerifiedHeader(new Bbs2023Cryptosuite().VerifyProofWithPresentationHeader(
+            unsecured, proof with { AdditionalProperties = members }, key, membersExpectation), expected);
+        members.Reads.Should().BeGreaterThan(0);
+        membersExpectation[0].Should().Be(0xff);
 
         var method = new ResolvedVerificationMethod
         {
@@ -328,13 +348,17 @@ public sealed class Bbs2023ConformanceTests
         AssertVerifiedHeader(accepted.ProofResults.Single(), expected);
         resolverExpectation[0].Should().Be(0xff);
 
-        var rejected = await pipeline.VerifyAsync(reveal, resolver, options);
+        // The options keep the bytes they were given; options built from the changed buffer expect the new bytes.
+        (await pipeline.VerifyAsync(reveal, resolver, options)).Verified.Should().BeTrue();
+        var rejected = await pipeline.VerifyAsync(reveal, resolver, options with { ExpectedPresentationHeader = resolverExpectation });
         rejected.Verified.Should().BeFalse();
         AssertHeaderMismatch(rejected.ProofResults.Single());
     }
 
-    [BbsFact]
-    public async Task RequirePresentationHeader_EveryProofInAMixedSetMustCarryIt()
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RequirePresentationHeader_EveryProofInAMixedSetMustCarryIt(bool headerlessProofFirst)
     {
         var reveal = Vector("derivedRevealDocument.json");
         var (proof, _) = Split(reveal);
@@ -348,7 +372,17 @@ public sealed class Bbs2023ConformanceTests
             ProofPurpose = ProofPurposes.AssertionMethod,
             VerificationMethod = "https://example.org/issuer#key",
         };
-        var set = await pipeline.AddProofAsync(reveal, second, new KeyPairSigner(other, new DefaultCryptoProvider()));
+        var signed = await pipeline.AddProofAsync(reveal, second, new KeyPairSigner(other, new DefaultCryptoProvider()));
+        // A proof set has no order. The header-less JCS proof runs last, then first, so that checking only the
+        // final proof, or only the first, fails one of the two cases (PR #88 review).
+        var set = headerlessProofFirst
+            ? Fx.Mutate(signed, node =>
+            {
+                var proofs = (JsonArray)node["proof"]!;
+                node["proof"] = new JsonArray(proofs[1]!.DeepClone(), proofs[0]!.DeepClone());
+            })
+            : signed;
+        var (bbsAt, jcsAt) = headerlessProofFirst ? (1, 0) : (0, 1);
         var resolver = new StaticVerificationMethodResolver([
             new()
             {
@@ -370,33 +404,87 @@ public sealed class Bbs2023ConformanceTests
 
         var uncheckedResult = await pipeline.VerifyAsync(set, resolver);
         uncheckedResult.Verified.Should().BeTrue();
-        AssertVerifiedHeader(uncheckedResult.ProofResults[0], header);
-        uncheckedResult.ProofResults[1].PresentationHeader.Should().BeNull();
+        uncheckedResult.ProofResults.Select(r => r.Proof!.Cryptosuite).Should().Equal(
+            headerlessProofFirst
+                ? [EddsaJcs2022Cryptosuite.CryptosuiteName, Bbs2023Cryptosuite.CryptosuiteName]
+                : [Bbs2023Cryptosuite.CryptosuiteName, EddsaJcs2022Cryptosuite.CryptosuiteName]);
+        AssertVerifiedHeader(uncheckedResult.ProofResults[bbsAt], header);
+        uncheckedResult.ProofResults[jcsAt].Verified.Should().BeTrue();
+        uncheckedResult.ProofResults[jcsAt].PresentationHeader.Should().BeNull();
 
         var requiredResult = await pipeline.VerifyAsync(set, resolver, options);
         requiredResult.Verified.Should().BeFalse();
-        AssertVerifiedHeader(requiredResult.ProofResults[0], header);
-        AssertHeaderMismatch(requiredResult.ProofResults[1]);
+        requiredResult.ProofResults.Should().HaveCount(2);
+        AssertVerifiedHeader(requiredResult.ProofResults[bbsAt], header);
+        AssertHeaderMismatch(requiredResult.ProofResults[jcsAt]);
+        requiredResult.ProofResults[jcsAt].Proof!.Cryptosuite.Should().Be(EddsaJcs2022Cryptosuite.CryptosuiteName);
 
-        var jcsOnly = Fx.Mutate(set, node => node["proof"] = ((JsonArray)node["proof"]!)[1]!.DeepClone());
+        var jcsOnly = Fx.Mutate(set, node => node["proof"] = ((JsonArray)node["proof"]!)[jcsAt]!.DeepClone());
         (await pipeline.VerifyAsync(jcsOnly, resolver)).Verified.Should().BeTrue();
         var jcsRequired = await pipeline.VerifyAsync(jcsOnly, resolver, options);
         jcsRequired.Verified.Should().BeFalse();
         AssertHeaderMismatch(jcsRequired.ProofResults.Single());
+
+        // The raw-key entry point applies the same expectation to a proof whose suite supplies no header.
+        pipeline.Verify(jcsOnly, otherKey).Verified.Should().BeTrue();
+        var rawKeyRequired = pipeline.Verify(jcsOnly, otherKey, options);
+        rawKeyRequired.Verified.Should().BeFalse();
+        AssertHeaderMismatch(rawKeyRequired.ProofResults.Single());
+    }
+
+    [BbsFact]
+    public void RequirePresentationHeader_ASetWhoseProofsAllCarryItVerifies()
+    {
+        // The positive control for the set tests: two proofs derived separately from one base, over one reveal and
+        // with one header, verify under that expectation (PR #88 review 6230122884).
+        var baseDocument = Vector("addSignedSDBase.json");
+        var suite = new Bbs2023Cryptosuite();
+        byte[] header = [0x11, 0x33, 0x77, 0xaa];
+        var first = suite.DeriveProof(baseDocument, Pointers("windSelective.json"), header);
+        var second = suite.DeriveProof(baseDocument, Pointers("windSelective.json"), header);
+        var (firstProof, firstReveal) = Split(first);
+        var (secondProof, secondReveal) = Split(second);
+        secondReveal.GetRawText().Should().Be(firstReveal.GetRawText());
+        secondProof.ProofValue.Should().NotBe(firstProof.ProofValue);
+        var set = Fx.Mutate(first, node => node["proof"] = new JsonArray(
+            node["proof"]!.DeepClone(), JsonNode.Parse(second.GetProperty("proof").GetRawText())));
+        var key = VectorPublicKey(firstProof.VerificationMethod!);
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        var result = pipeline.Verify(set, key, new() { ExpectedPresentationHeader = header });
+
+        result.Verified.Should().BeTrue();
+        result.ProofResults.Should().HaveCount(2);
+        foreach (var proofResult in result.ProofResults)
+        {
+            AssertVerifiedHeader(proofResult, header);
+        }
     }
 
     private static void AssertVerifiedHeader(ProofVerificationResult result, byte[] expected)
     {
         result.Verified.Should().BeTrue();
         result.Problems.Should().BeEmpty();
-        result.PresentationHeader.HasValue.Should().BeTrue();
-        result.PresentationHeader.GetValueOrDefault().ToArray().Should().Equal(expected);
+        result.PresentationHeader.Should().NotBeNull().And.Equal(expected);
     }
 
     private static void AssertHeaderMismatch(ProofVerificationResult result)
     {
         AssertReason(result, "PRESENTATION_HEADER_MISMATCH", "The proof does not carry the expected presentation header.");
         result.PresentationHeader.Should().BeNull();
+    }
+
+    /// <summary>An extension dictionary that runs the caller's code each time it is enumerated.</summary>
+    private sealed class HookMembers(Action onRead) : Dictionary<string, JsonElement>, IEnumerable<KeyValuePair<string, JsonElement>>
+    {
+        public int Reads { get; private set; }
+
+        IEnumerator<KeyValuePair<string, JsonElement>> IEnumerable<KeyValuePair<string, JsonElement>>.GetEnumerator()
+        {
+            Reads++;
+            onRead();
+            return GetEnumerator();
+        }
     }
 
     private sealed class HeaderTestResolver(ResolvedVerificationMethod method, Action onResolve) : IVerificationMethodResolver
@@ -487,9 +575,9 @@ public sealed class Bbs2023ConformanceTests
         AssertReason(pipeline.Verify(document, otherKey).ProofResults.Single(), "CRYPTOGRAPHIC_VERIFICATION_FAILED",
             "The BBS derived proof did not verify.");
 
-        var direct = suite.VerifyProof(unsecured, proof, otherKey, ReadOnlySpan<byte>.Empty);
+        var direct = suite.VerifyProofWithPresentationHeader(unsecured, proof, otherKey, []);
         var throughPipeline = pipeline.Verify(document, otherKey,
-            new() { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty }).ProofResults.Single();
+            new() { ExpectedPresentationHeader = [] }).ProofResults.Single();
         foreach (var failure in new[] { direct, throughPipeline })
         {
             AssertReason(failure, "CRYPTOGRAPHIC_VERIFICATION_FAILED", "The BBS derived proof did not verify.");
@@ -545,8 +633,127 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsTheory]
+    [InlineData("reveal document", false)]
+    [InlineData("reveal document", true)]
+    [InlineData("proof configuration", false)]
+    [InlineData("proof configuration", true)]
+    public void VerifyProof_ReportsDataLossOnlyForTheCanonicalizersTypedFailure(string input, bool typed)
+    {
+        // A JsonLdDataLossException is the canonicalizer's data-loss signal. A ProofGenerationException the
+        // caller's canonicalizer throws, whatever its cause, is an unexpected failure (PR #86).
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        Exception fault = typed
+            ? new JsonLdDataLossException("caller canonicalizer")
+            : new ProofGenerationException("caller canonicalizer", new JsonLdDataLossException("caller canonicalizer"));
+        var canonicalizer = new JsonLdFaultingCanonicalizer((document, call) =>
+            document.TryGetProperty("cryptosuite", out _) == (input == "proof configuration") ? fault : null);
+
+        var result = new Bbs2023Cryptosuite(canonicalizer).VerifyProof(unsecured, proof, publicKey);
+
+        Assert.Equal(1, canonicalizer.Thrown);
+        result.Verified.Should().BeFalse();
+        var problem = result.Problems.Should().ContainSingle().Which;
+        problem.Code.Should().Be(typed
+            ? ProofProblemCodes.DataLossDetectionError
+            : ProofProblemCodes.ProofVerificationError);
+        problem.Reason.Should().BeNull();
+    }
+
+    [BbsFact]
+    public void VerifyProof_ReportsDataLossOnlyFromTheCanonicalizationCalls()
+    {
+        // The BBS provider is caller code too. The same exception type from it is an unexpected failure.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, new ThrowingVerifyProofBbs(new JsonLdDataLossException("provider")));
+
+        var result = suite.VerifyProof(unsecured, proof, VectorPublicKey(proof.VerificationMethod!));
+
+        result.Problems.Should().ContainSingle().Which.Message.Should().Be("Verification failed unexpectedly (JsonLdDataLossException).");
+    }
+
+    // Throws from VerifyProof, after both canonicalization calls.
+    private sealed class ThrowingVerifyProofBbs(Exception toThrow) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => true;
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw toThrow;
+    }
+
+    public static TheoryData<string, bool> LoaderFailuresThroughBothVerifyPaths()
+    {
+        var rows = new TheoryData<string, bool>();
+        foreach (var shape in DocumentLoaderTests.LoaderFailureShapes())
+        {
+            rows.Add(shape, false);
+            rows.Add(shape, true);
+        }
+
+        return rows;
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(LoaderFailuresThroughBothVerifyPaths))]
+    public void VerifyProof_ALoadersOwnFailureIsAFailedResult(string shape, bool throughPipeline)
+    {
+        // PR #86 review: the loader's own exception is a retrieval failure, whatever its causes.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(DocumentLoaderTests.LoaderFailure(shape))));
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        if (throughPipeline)
+        {
+            new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey).Verified.Should().BeFalse();
+        }
+        else
+        {
+            // The loader's failure is a canonicalization failure, which bbs-2023 verification reports as unexpected.
+            suite.VerifyProof(unsecured, proof, publicKey).Problems.Should().ContainSingle()
+                .Which.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("CreateBaseProofAsync")]
+    [InlineData("DeriveProof")]
+    public async Task CreationAndDerivation_PropagateALoadersOwnCancellation(string entry)
+    {
+        var fault = new OperationCanceledException("context loader canceled");
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new CancelingDocumentLoader(fault)));
+        var (sk, hmacKey) = KeyMaterial();
+
+        var thrown = entry == "DeriveProof"
+            ? Record.Exception(() => suite.DeriveProof(Vector("addSignedSDBase.json"), [], default))
+            : await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
+                Vector("windDoc.json"), VectorOptions(), sk, hmacKey, Pointers("windMandatory.json")));
+
+        Assert.Same(fault, thrown);
+    }
+
+    [BbsTheory]
     [InlineData(14, true)]
     [InlineData(13, false)]
+    [InlineData(0, false)]
+    [InlineData(int.MaxValue, true)]
     public void DerivedRevealVector_EnforcesConfiguredMessageLimit(int limit, bool expected)
     {
         // The vector's BBS signature covers 14 non-mandatory statements. The reveal
@@ -557,7 +764,7 @@ public sealed class Bbs2023ConformanceTests
         var canonicalizerCalls = 0;
         var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(
             limit, new DuringCanonicalizer(() => canonicalizerCalls++));
-        var registry = CryptosuiteRegistry.CreateDefault();
+        var registry = RdfcCryptosuiteRegistration.CreateWithRdfcSuites();
         registry.Register(suite);
 
         var direct = suite.VerifyProof(unsecured, proof, publicKey);
@@ -567,13 +774,126 @@ public sealed class Bbs2023ConformanceTests
         canonicalizerCalls.Should().BePositive();
         if (!expected)
         {
-            direct.Problems.Should().ContainSingle()
-                .Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
-            throughPipeline.ProofResults.Should().ContainSingle()
-                .Which.Problems.Should().ContainSingle()
-                .Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            var message = FormattableString.Invariant(
+                $"The BBS derived proof has a message count of 14, exceeding the verification limit of {limit}.");
+            var pipelineProof = throughPipeline.ProofResults.Should().ContainSingle().Subject;
+            HasVerificationFailure(direct, message);
+            HasVerificationFailure(pipelineProof, message);
+            direct.Proof.Should().BeEquivalentTo(proof);
+            pipelineProof.Proof.Should().BeEquivalentTo(proof);
         }
     }
+
+    [Theory]
+    [InlineData(13, 0)]
+    [InlineData(14, 1)]
+    public void MessageBudget_IsAppliedBeforeCallingTheProofVerifier(int limit, int callsPerVerification)
+    {
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var provider = new RecordingProofVerifier(isAvailable: true);
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, provider, proofMessageLimit: limit);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        var direct = suite.VerifyProof(unsecured, proof, publicKey);
+        var throughPipeline = new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey);
+
+        provider.VerifyProofCalls.Should().Be(2 * callsPerVerification);
+        new[] { direct.Verified, throughPipeline.Verified }.Should().Equal(limit == 14, limit == 14);
+        if (limit == 13)
+        {
+            const string message = "The BBS derived proof has a message count of 14, exceeding the verification limit of 13.";
+            HasVerificationFailure(direct, message);
+            HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
+        }
+    }
+
+    [Fact]
+    public void MessageBudget_PreservesAnUnavailableProvidersException()
+    {
+        var (proof, unsecured) = Split(Vector("derivedRevealDocument.json"));
+        var provider = new RecordingProofVerifier(isAvailable: false);
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, provider, proofMessageLimit: 13);
+
+        var verify = () => suite.VerifyProof(unsecured, proof, VectorPublicKey(proof.VerificationMethod!));
+
+        verify.Should().ThrowExactly<BbsUnavailableException>().WithMessage("The test provider is unavailable.");
+        provider.VerifyProofCalls.Should().Be(1);
+    }
+
+    [BbsFact]
+    public void DefaultMessageBudget_UsesTheSamePreflightAndDiagnostic()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var proof = VectorOptions();
+
+        suite.ProofMessageLimit.Should().Be(4096);
+        suite.CheckProofMessageLimit(4096, proof).Should().BeNull();
+        var refusal = suite.CheckProofMessageLimit(4097, proof);
+        refusal.Should().NotBeNull();
+        HasVerificationFailure(refusal!,
+            "The BBS derived proof has a message count of 4097, exceeding the verification limit of 4096.");
+    }
+
+    [BbsFact]
+    public async Task ZeroMessageLimit_RestrictsVerificationWithoutRestrictingIssuanceOrDerivation()
+    {
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
+        var (sk, hmacKey) = KeyMaterial();
+
+        using var document = JsonDocument.Parse(
+            """
+            {
+              "@context": ["https://www.w3.org/ns/credentials/v2", {"claim": "https://example.org/claim"}],
+              "id": "urn:example:credential",
+              "claim": "value"
+            }
+            """);
+        var baseProof = await suite.CreateBaseProofAsync(document.RootElement, VectorOptions(), sk, hmacKey, []);
+        var secured = Fx.Mutate(document.RootElement,
+            node => node["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var reveal = suite.DeriveProof(secured, [""], Convert.FromHexString("113377aa"));
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+
+        new Bbs2023Cryptosuite().VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        HasVerificationFailure(suite.VerifyProof(unsecured, proof, publicKey),
+            "The BBS derived proof has a message count of 1, exceeding the verification limit of 0.");
+    }
+
+    [BbsFact]
+    public void DerivedRevealVector_WithWrongKeyRetainsOrdinaryVerificationFailure()
+    {
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        using var unrelatedKeyPair = Fx.KeyGen.Generate(KeyType.Bls12381G2);
+        var wrongKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, unrelatedKeyPair.PublicKey);
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(14);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        var direct = suite.VerifyProof(unsecured, proof, wrongKey);
+        var throughPipeline = new DataIntegrityProofPipeline(registry).Verify(reveal, wrongKey);
+
+        const string message = "The BBS derived proof did not verify.";
+        AssertReason(direct, ProofProblemCodes.CryptographicVerificationFailed, message);
+        throughPipeline.Verified.Should().BeFalse();
+        AssertReason(throughPipeline.ProofResults.Should().ContainSingle().Subject,
+            ProofProblemCodes.CryptographicVerificationFailed, message);
+    }
+
+    // A refusal by policy, before the BBS verifier runs, carries no reason: a consumer that reads only the
+    // reason must not see a valid proof as a cryptographic failure (PR #87 review).
+    private static void HasVerificationFailure(ProofVerificationResult result, string message)
+        => AssertReason(result, expectedReason: null, message);
+
+    [Theory]
+    [InlineData(5000)]
+    [InlineData(int.MaxValue)]
+    public void CreateWithProofMessageLimit_PreservesLimitsAboveTheDefault(int limit)
+        => Bbs2023Cryptosuite.CreateWithProofMessageLimit(limit).ProofMessageLimit.Should().Be(limit);
 
     [Fact]
     public void CreateWithProofMessageLimit_RejectsNegativeLimit()
@@ -648,6 +968,8 @@ public sealed class Bbs2023ConformanceTests
     [BbsTheory]
     [InlineData("yesterday")]
     [InlineData("2023-08-15T23:36:38")]
+    [InlineData("2023-08-15T23:36:38Z\n")]
+    [InlineData("02023-08-15T23:36:38Z")]
     public async Task InvalidCreated_IsRefusedAtCreation(string created)
     {
         var (sk, hmacKey) = KeyMaterial();
@@ -660,8 +982,108 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsTheory]
+    [InlineData("tomorrow")]
+    [InlineData("2099-01-01T00:00:00")]
+    public async Task InvalidExpires_IsRefusedAtCreation(string expires)
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var options = VectorOptions() with { Expires = expires };
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            Vector("windDoc.json"), options, sk, hmacKey, Pointers("windMandatory.json"));
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*expires*dateTimeStamp*");
+    }
+
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public void StoredBaseWithInvalidTimestamp_IsRefusedAtDerivation(string member)
+    {
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", $"base-invalid-{member}.json");
+        var act = () => new Bbs2023Cryptosuite().DeriveProof(
+            signedBase, Pointers("windSelective.json"), new byte[4]);
+
+        act.Should().Throw<ProofGenerationException>().WithMessage($"*{member}*dateTimeStamp*");
+    }
+
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public void StoredDerivedProofWithInvalidTimestamp_IsRefusedBySuiteAndPipeline(string member)
+    {
+        var reveal = Fx.Json("constructed", "bbs-2023-input-validation", $"derived-invalid-{member}.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+
+        var direct = new Bbs2023Cryptosuite().VerifyProof(unsecured, proof, publicKey);
+        direct.Verified.Should().BeFalse();
+        direct.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        direct.Problems[0].Message.Should().Contain(member).And.Contain("dateTimeStamp");
+
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var result = pipeline.Verify(reveal, publicKey);
+        result.Verified.Should().BeFalse();
+        result.ProofResults.Should().ContainSingle().Which.Problems.Should().BeEquivalentTo(direct.Problems);
+    }
+
+    [BbsFact]
+    public async Task WellFormedExpiry_AffectsPipelineVerificationTime()
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Vector("windDoc.json");
+        var options = VectorOptions() with { Expires = "2024-01-01T00:00:00Z" };
+        var baseProof = await suite.CreateBaseProofAsync(document, options, sk, hmacKey, Pointers("windMandatory.json"));
+        var secured = Fx.Mutate(document, node => node["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var reveal = suite.DeriveProof(secured, Pointers("windSelective.json"), new byte[4]);
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        pipeline.Verify(reveal, publicKey, new ProofVerificationOptions
+        {
+            VerificationTime = new DateTimeOffset(2023, 12, 31, 0, 0, 0, TimeSpan.Zero),
+        }).Verified.Should().BeTrue();
+        var expired = pipeline.Verify(reveal, publicKey, new ProofVerificationOptions
+        {
+            VerificationTime = new DateTimeOffset(2024, 1, 2, 0, 0, 0, TimeSpan.Zero),
+        });
+        expired.Verified.Should().BeFalse();
+        expired.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle()
+            .Which.Message.Should().Be("The proof has expired.");
+    }
+
+    [BbsFact]
+    public void StoredBaseWithNonCanonicalMandatoryIndex_IsRefusedAtDerivation()
+    {
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", "base-legacy-array-index.json");
+        var (proof, _) = Split(signedBase);
+        Bbs2023ProofValue.ParseBaseProof(proof.ProofValue!).MandatoryPointers
+            .Should().Contain("/credentialSubject/sails/01");
+        var act = () => new Bbs2023Cryptosuite().DeriveProof(
+            signedBase, Pointers("windSelective.json"), new byte[4]);
+
+        act.Should().Throw<ProofGenerationException>()
+            .WithMessage("A mandatory pointer in the base proof does not resolve to a selectable value.");
+    }
+
+    [BbsFact]
+    public void StoredBaseWithMissingMandatoryMember_ReportsResolutionFailure()
+    {
+        var signedBase = Vector("addSignedSDBase.json");
+        var document = Fx.Mutate(signedBase, node => node.Remove("issuer"));
+        var act = () => new Bbs2023Cryptosuite().DeriveProof(
+            document, Pointers("windSelective.json"), new byte[4]);
+
+        act.Should().Throw<ProofGenerationException>()
+            .WithMessage("A mandatory pointer in the base proof does not resolve to a selectable value.");
+    }
+
+    [BbsTheory]
     [InlineData("01")]
     [InlineData("+1")]
+    [InlineData("1\0")]
     public async Task InvalidArrayIndex_IsRefusedAtCreation(string index)
     {
         var (sk, hmacKey) = KeyMaterial();
@@ -675,6 +1097,7 @@ public sealed class Bbs2023ConformanceTests
     [BbsTheory]
     [InlineData("01")]
     [InlineData("+1")]
+    [InlineData("1\0")]
     public void InvalidArrayIndex_IsRefusedAtDerivation(string index)
     {
         var badPointer = $"/credentialSubject/boards/{index}";
@@ -765,9 +1188,16 @@ public sealed class Bbs2023ConformanceTests
         boards.GetArrayLength().Should().Be(1);
         boards[0].GetProperty("year").GetInt32().Should().Be(2022);
         boards[0].TryGetProperty("boardName", out _).Should().BeFalse();
-        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
-        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
-            .Verify(reveal, publicKey).Verified.Should().BeTrue();
+        BbsDisclosureAssertions.VerifyAndRejectMismatches(suite, reveal, publicKey);
+
+        var verifier = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(verifier);
+        var message = "The BBS derived proof has a message count of 14, exceeding the verification limit of 0.";
+        HasVerificationFailure(verifier.VerifyProof(unsecured, proof, publicKey), message);
+        var pipelineResult = new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey);
+        pipelineResult.Verified.Should().BeFalse();
+        HasVerificationFailure(pipelineResult.ProofResults.Should().ContainSingle().Subject, message);
     }
 
     [BbsFact]
@@ -789,9 +1219,43 @@ public sealed class Bbs2023ConformanceTests
         var components = Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!);
         components.SelectiveIndexes.Should().BeEmpty();
         components.MandatoryIndexes.Should().NotBeEmpty();
-        suite.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
-        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
-            .Verify(reveal, publicKey).Verified.Should().BeTrue();
+        BbsDisclosureAssertions.VerifyAndRejectMismatches(suite, reveal, publicKey);
+
+        var verifier = Bbs2023Cryptosuite.CreateWithProofMessageLimit(0);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(verifier);
+        verifier.VerifyProof(unsecured, proof, publicKey).Verified.Should().BeTrue();
+        new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey).Verified.Should().BeTrue();
+    }
+
+    [BbsTheory]
+    [InlineData(false, 14)]
+    [InlineData(true, 0)]
+    public async Task DeriveWithoutSelectiveDisclosure_ChecksHeaderAndVerifiesBaseSignature(
+        bool allMandatory, int messageCount)
+    {
+        var (sk, hmacKey) = KeyMaterial();
+        var issuer = new Bbs2023Cryptosuite();
+        var document = Vector("windDoc.json");
+        string[] mandatory = allMandatory ? [""] : Pointers("windMandatory.json");
+        var baseProof = await issuer.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, mandatory);
+        var secured = Fx.Mutate(document, node =>
+            node["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+        var provider = new RecordingHolderProvider();
+        var holder = new Bbs2023Cryptosuite(canonicalizer: null, provider);
+
+        var differentIssuer = Fx.Mutate(secured, node => node["issuer"] = "https://vc.example/another-issuer");
+        var deriveFromMismatchedDocument = () => holder.DeriveProof(differentIssuer, [], new byte[4]);
+        deriveFromMismatchedDocument.Should().Throw<ProofGenerationException>().WithMessage(
+            "The base proof's BBS header does not match the document and proof configuration.*");
+        provider.VerifiedMessageCounts.Should().BeEmpty();
+        provider.DeriveCalls.Should().Be(0);
+
+        var reveal = holder.DeriveProof(secured, [], new byte[4]);
+        var (proof, _) = Split(reveal);
+        Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!).SelectiveIndexes.Should().BeEmpty();
+        provider.VerifiedMessageCounts.Should().Equal(messageCount);
+        provider.DeriveCalls.Should().Be(1);
     }
 
     [BbsFact]
@@ -821,5 +1285,63 @@ public sealed class Bbs2023ConformanceTests
 
         result.Verified.Should().BeFalse();
         result.Problems.Should().ContainSingle().Which.Message.Should().Contain("label map does not cover");
+    }
+
+    private sealed class RecordingHolderProvider : IBbsCryptoProvider
+    {
+        private readonly DefaultBbsCryptoProvider _provider = new();
+
+        public BbsCiphersuite Ciphersuite => _provider.Ciphersuite;
+        public bool IsAvailable => _provider.IsAvailable;
+        public List<int> VerifiedMessageCounts { get; } = [];
+        public int DeriveCalls { get; private set; }
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => _provider.Sign(privateKey, messages, header);
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages,
+            ReadOnlySpan<byte> header = default)
+        {
+            VerifiedMessageCounts.Add(messages.Count);
+            return _provider.Verify(publicKey, signature, messages, header);
+        }
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+        {
+            DeriveCalls++;
+            return _provider.DeriveProof(publicKey, signature, messages, revealedIndices, presentationHeader, header);
+        }
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader, ReadOnlySpan<byte> header = default)
+            => _provider.VerifyProof(publicKey, proof, revealedMessages, revealedIndices, presentationHeader, header);
+    }
+
+    private sealed class RecordingProofVerifier(bool isAvailable) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => isAvailable;
+
+        public int VerifyProofCalls { get; private set; }
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages,
+            ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader, ReadOnlySpan<byte> header = default)
+        {
+            VerifyProofCalls++;
+            return IsAvailable ? true : throw new BbsUnavailableException("The test provider is unavailable.");
+        }
     }
 }
