@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The pipeline applies the requirement to each proof and reports
   `PRESENTATION_HEADER_MISMATCH` when a verified proof lacks the requested header
   or carries different bytes. An explicit empty sequence requires an authenticated
-  empty header. [Issue #67](https://github.com/moisesja/dataproofs-dotnet/issues/67)
+  empty header, and so does a null `byte[]`, which converts to an empty sequence. [Issue #67](https://github.com/moisesja/dataproofs-dotnet/issues/67)
 
 - Data Integrity verification problems now expose an optional `Reason` with stable,
   content-free values for unsupported suite dispatch, proof expiry, incompatible BBS

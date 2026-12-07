@@ -13,7 +13,8 @@ Pass the verifier's expected bytes to `Bbs2023Cryptosuite.VerifyProofWithPresent
 or set `ProofVerificationOptions.ExpectedPresentationHeader` when using the pipeline.
 A successful BBS derived result exposes its authenticated `PresentationHeader`.
 Leave the expectation null to read without matching it, or pass an explicitly empty
-sequence to require a zero-length header. A configured pipeline expectation applies
+sequence to require a zero-length header. A null `byte[]` converts to an empty sequence,
+so it also requires a zero-length header. A configured pipeline expectation applies
 to every proof in the document, including a proof without a presentation header.
 The application owns header freshness and one-time use.
 
