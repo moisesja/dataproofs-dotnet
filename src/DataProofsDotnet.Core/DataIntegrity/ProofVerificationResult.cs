@@ -1,3 +1,5 @@
+using DataProofsDotnet.Internal;
+
 namespace DataProofsDotnet.DataIntegrity;
 
 /// <summary>The verification outcome for a single proof (FR-3).</summary>
@@ -13,8 +15,16 @@ public sealed record ProofVerificationResult
     /// The authenticated presentation header supplied by the verifying cryptosuite.
     /// A verified <c>bbs-2023</c> derived proof can carry an empty header. Failed BBS results
     /// and results from suites that furnish no header have a <see langword="null"/> value.
+    /// A null <c>byte[]</c> assigned here converts to an empty header, so a suite with no header leaves this unset.
+    /// The result keeps its own copy of the bytes, taken when this property is set, and record equality compares them.
     /// </summary>
-    public ReadOnlyMemory<byte>? PresentationHeader { get; init; }
+    public ReadOnlyMemory<byte>? PresentationHeader
+    {
+        get => _presentationHeader.Value;
+        init => _presentationHeader = new(value);
+    }
+
+    private readonly ByteContent _presentationHeader;
 
     /// <summary>The problems that caused verification to fail; empty on success.</summary>
     public IReadOnlyList<ProofProblem> Problems { get; init; } = [];

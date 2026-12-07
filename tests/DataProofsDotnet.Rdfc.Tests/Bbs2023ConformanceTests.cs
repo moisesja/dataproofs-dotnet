@@ -98,6 +98,10 @@ public sealed class Bbs2023ConformanceTests
         byte[] different = [0x11, 0x33, 0x77, 0xbb];
 
         AssertVerifiedHeader(suite.VerifyProof(unsecured, proof, key), expected);
+        // Each verification returns its own header array; two results for one proof stay equal, as on main before #67.
+        var again = suite.VerifyProof(unsecured, proof, key);
+        again.Should().Be(suite.VerifyProof(unsecured, proof, key));
+        again.GetHashCode().Should().Be(suite.VerifyProof(unsecured, proof, key).GetHashCode());
         AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, expected), expected);
         AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, different));
 
@@ -135,7 +139,7 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsFact]
-    public async Task RequirePresentationHeader_SnapshotSurvivesResolverAndCanonicalizerCallbacks()
+    public async Task RequirePresentationHeader_SnapshotPrecedesCallerCallbacks()
     {
         var reveal = Vector("derivedRevealDocument.json");
         var (proof, unsecured) = Split(reveal);
@@ -148,6 +152,14 @@ public sealed class Bbs2023ConformanceTests
 
         AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, directExpectation), expected);
         directExpectation[0].Should().Be(0xff);
+
+        // The proof's extension dictionary is the caller's too, and the suite copies it after the expectation.
+        byte[] membersExpectation = [.. expected];
+        var members = new HookMembers(() => membersExpectation[0] = 0xff);
+        AssertVerifiedHeader(new Bbs2023Cryptosuite().VerifyProofWithPresentationHeader(
+            unsecured, proof with { AdditionalProperties = members }, key, membersExpectation), expected);
+        members.Reads.Should().BeGreaterThan(0);
+        membersExpectation[0].Should().Be(0xff);
 
         var method = new ResolvedVerificationMethod
         {
@@ -163,7 +175,9 @@ public sealed class Bbs2023ConformanceTests
         AssertVerifiedHeader(accepted.ProofResults.Single(), expected);
         resolverExpectation[0].Should().Be(0xff);
 
-        var rejected = await pipeline.VerifyAsync(reveal, resolver, options);
+        // The options keep the bytes they were given; options built from the changed buffer expect the new bytes.
+        (await pipeline.VerifyAsync(reveal, resolver, options)).Verified.Should().BeTrue();
+        var rejected = await pipeline.VerifyAsync(reveal, resolver, options with { ExpectedPresentationHeader = resolverExpectation });
         rejected.Verified.Should().BeFalse();
         AssertHeaderMismatch(rejected.ProofResults.Single());
     }
@@ -257,6 +271,19 @@ public sealed class Bbs2023ConformanceTests
     {
         AssertReason(result, "PRESENTATION_HEADER_MISMATCH", "The proof does not carry the expected presentation header.");
         result.PresentationHeader.Should().BeNull();
+    }
+
+    /// <summary>An extension dictionary that runs the caller's code each time it is enumerated.</summary>
+    private sealed class HookMembers(Action onRead) : Dictionary<string, JsonElement>, IEnumerable<KeyValuePair<string, JsonElement>>
+    {
+        public int Reads { get; private set; }
+
+        IEnumerator<KeyValuePair<string, JsonElement>> IEnumerable<KeyValuePair<string, JsonElement>>.GetEnumerator()
+        {
+            Reads++;
+            onRead();
+            return GetEnumerator();
+        }
     }
 
     private sealed class HeaderTestResolver(ResolvedVerificationMethod method, Action onResolve) : IVerificationMethodResolver
