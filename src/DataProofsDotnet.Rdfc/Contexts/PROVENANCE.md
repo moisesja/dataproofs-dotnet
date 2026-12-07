@@ -33,7 +33,9 @@ package's served bytes are byte-identical to the provenance record (no drift):
 
 ## bbs-2023 note
 
-`bbs-2023` (CRD 2026-04-07) defines no dedicated context: its examples use only
-`credentials/v2`, `data-integrity/v2`, and `multikey/v1` (all above). `bbs-v1.jsonld`
-is the legacy BBS+ LD-signatures context, kept only because the URL resolves; it is not
-required by `bbs-2023`.
+`bbs-2023` defines no dedicated context in the
+[10 September 2026 CRD](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260910/).
+The Multikey example in §2.1.1 and baseline examples in Appendix A.2 use the
+existing Multikey and credentials v2 contexts. Some examples also declare Data
+Integrity v2. The bundled `bbs-v1.jsonld` belongs to the legacy BBS+ Linked Data
+Signatures suite.
