@@ -71,3 +71,28 @@ The four local macOS arm64 AOT parity legs, artifact verification, and IL
 warning allowlist passed after retrying sequentially following a file-based
 assembly resolution failure during the concurrent run. Both independent static
 defensive passes found no blocker. Hosted CI runs on retarget to main.
+
+## Sync with main after #87 merged (2026-12-07)
+
+The owner merged #87 as 6d07084, and GitHub retargeted #88 to `main`. On 2026-12-07 the owner pointed out that #88
+was stacked on #87. `main` (6d07084) was merged into the branch, by merge and not rebase, as b560483. Git reported
+no textual conflicts.
+
+- Auto-merged files that both sides changed:
+  - `CHANGELOG.md`: this branch's #67 entry sits beside the #71 entry under Added.
+  - `dataproofs-prd.md`: this branch's FR-12 presentation-header paragraph and main's edits are both kept.
+  - The BBS sample README, the Core `PublicAPI.Unshipped.txt` and `Bbs2023ConformanceTests` also auto-merged.
+- bbs-2023 verification, checked by hand:
+  - #75's message limit still returns before the BBS verifier.
+  - #86's two scoped data-loss returns are unchanged.
+  - #87's reasons are still on the parse failure and on the verifier's false.
+  - This branch's header policy wraps only the verified result.
+- Verification at b560483:
+  - Release build with `--no-incremental /warnaserror`: 0 warnings, 0 errors.
+  - 5,075 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 789, Legacy 617,
+    RDFC 1,450. The four presentation-header tests are among them.
+  - ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. The regenerated coverage report adds this branch's four
+    public members.
+  - Key-store filters: RDFC 147 and Core 4 passed, 0 skipped. The pinned JavaScript stack verifies four
+    disclosures. Branch whitespace is clean.
+  - The ac-12 AOT legs and the ac-10 package install were left to CI.
