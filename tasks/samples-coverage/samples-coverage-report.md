@@ -1,7 +1,7 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **645**
-- Covered by at least one sample: **642**
+- Public members across 6 packages: **652**
+- Covered by at least one sample: **649**
 - Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
@@ -613,8 +613,15 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.TryGetProofMetadata`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyBaseProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofKind (type)`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata (type)`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata.Kind`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata.MandatoryPointers`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite..ctor(IRdfCanonicalizer)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite.CreateProofAsync`

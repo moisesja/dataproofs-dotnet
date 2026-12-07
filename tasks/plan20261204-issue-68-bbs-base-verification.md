@@ -38,3 +38,32 @@ The [September 2026 W3C candidate draft §1](https://www.w3.org/TR/2026/CRD-vc-d
 - Dependency hygiene, public API scan, and sample coverage passed. The 16 samples completed, with every public member covered or allowlisted (649 covered and two allowlisted).
 - Key-store filters passed with four Core tests and 132 RDFC tests. The pinned JavaScript verifier accepted all four .NET disclosures. The four local macOS arm64 AOT legs, artifact parity and verification, and IL warning allowlist passed.
 - Independent static review identified two defensive improvements. Use one copy of the trusted key for equality and signature verification, and require one complete CBOR array in the new holder and metadata parsers. The follow-up pass confirmed both repairs. Hosted CI and external review are pending.
+
+## Sync with main after #88 merged (2026-12-07)
+
+The owner merged #88 as 6c4bf9b and noted that #89 was stacked on it. GitHub had already retargeted #89 to
+`main`. This branch sat on #88's first head, adc5a72. `main` was merged in, by merge and not rebase, as 5895533.
+Git reported no textual conflicts.
+
+- **Auto-merged files that both sides changed:** CHANGELOG, README, PRD, the BBS sample's `Program.cs` and README,
+  `Bbs2023Cryptosuite`, `Bbs2023ProofValue`, the Rdfc `PublicAPI.Unshipped.txt`, the AOT smoke `EmbeddedPaths.cs`,
+  and `Bbs2023ConformanceTests`.
+- **One semantic fix, inside the merge commit:** #88's round 2 made `ExpectedPresentationHeader` a `byte[]?`. So
+  `BaseProof_AppliesPurposeExpiryAndPresentationHeaderPolicies` sets the empty expectation as `[]`, where it
+  had `ReadOnlyMemory<byte>.Empty` (CS0029).
+- **Checked by hand:**
+  - Base verification runs through the pipeline, so #88's `PresentationHeaderVerification` applies to it.
+  - A base proof reports no header. Any expectation, an empty array included, therefore fails it with
+    `PRESENTATION_HEADER_MISMATCH`; the test above covers the empty-array case. A null array leaves the header
+    unchecked.
+  - `VerifyProofWithPresentationHeader` remains derived-only.
+  - #89's doc additions do not mention the header API.
+- **Verification at 5895533:**
+  - The Release build with `--no-incremental /warnaserror` had 0 warnings and 0 errors.
+  - 5,092 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 796, Legacy 617,
+    RDFC 1,460.
+  - ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. The regenerated coverage report lists this branch's seven
+    public members: 652 members, 649 covered, 3 allowlisted.
+  - The key-store filters pass (RDFC 147 and Core 4, 0 skipped). The pinned JavaScript stack verifies four
+    disclosures. Branch whitespace is clean.
+  - The AOT legs and the package install are left to CI.
