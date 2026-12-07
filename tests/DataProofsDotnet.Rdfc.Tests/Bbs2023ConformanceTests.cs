@@ -234,9 +234,11 @@ public sealed class Bbs2023ConformanceTests
 
         Assert.Equal(1, canonicalizer.Thrown);
         result.Verified.Should().BeFalse();
-        result.Problems.Should().ContainSingle().Which.Code.Should().Be(typed
+        var problem = result.Problems.Should().ContainSingle().Which;
+        problem.Code.Should().Be(typed
             ? ProofProblemCodes.DataLossDetectionError
             : ProofProblemCodes.ProofVerificationError);
+        problem.Reason.Should().BeNull();
     }
 
     [BbsFact]
@@ -456,18 +458,16 @@ public sealed class Bbs2023ConformanceTests
         var throughPipeline = new DataIntegrityProofPipeline(registry).Verify(reveal, wrongKey);
 
         const string message = "The BBS derived proof did not verify.";
-        HasVerificationFailure(direct, message);
+        AssertReason(direct, ProofProblemCodes.CryptographicVerificationFailed, message);
         throughPipeline.Verified.Should().BeFalse();
-        HasVerificationFailure(throughPipeline.ProofResults.Should().ContainSingle().Subject, message);
+        AssertReason(throughPipeline.ProofResults.Should().ContainSingle().Subject,
+            ProofProblemCodes.CryptographicVerificationFailed, message);
     }
 
+    // A refusal by policy, before the BBS verifier runs, carries no reason: a consumer that reads only the
+    // reason must not see a valid proof as a cryptographic failure (PR #87 review).
     private static void HasVerificationFailure(ProofVerificationResult result, string message)
-    {
-        result.Verified.Should().BeFalse();
-        var problem = result.Problems.Should().ContainSingle().Subject;
-        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
-        problem.Message.Should().Be(message);
-    }
+        => AssertReason(result, expectedReason: null, message);
 
     [Theory]
     [InlineData(5000)]
