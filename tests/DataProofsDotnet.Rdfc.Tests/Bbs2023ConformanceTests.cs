@@ -267,6 +267,35 @@ public sealed class Bbs2023ConformanceTests
         AssertHeaderMismatch(rawKeyRequired.ProofResults.Single());
     }
 
+    [BbsFact]
+    public void RequirePresentationHeader_ASetWhoseProofsAllCarryItVerifies()
+    {
+        // The positive control for the set tests: two proofs derived separately from one base, over one reveal and
+        // with one header, verify under that expectation (PR #88 review 6230122884).
+        var baseDocument = Vector("addSignedSDBase.json");
+        var suite = new Bbs2023Cryptosuite();
+        byte[] header = [0x11, 0x33, 0x77, 0xaa];
+        var first = suite.DeriveProof(baseDocument, Pointers("windSelective.json"), header);
+        var second = suite.DeriveProof(baseDocument, Pointers("windSelective.json"), header);
+        var (firstProof, firstReveal) = Split(first);
+        var (secondProof, secondReveal) = Split(second);
+        secondReveal.GetRawText().Should().Be(firstReveal.GetRawText());
+        secondProof.ProofValue.Should().NotBe(firstProof.ProofValue);
+        var set = Fx.Mutate(first, node => node["proof"] = new JsonArray(
+            node["proof"]!.DeepClone(), JsonNode.Parse(second.GetProperty("proof").GetRawText())));
+        var key = VectorPublicKey(firstProof.VerificationMethod!);
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+
+        var result = pipeline.Verify(set, key, new() { ExpectedPresentationHeader = header });
+
+        result.Verified.Should().BeTrue();
+        result.ProofResults.Should().HaveCount(2);
+        foreach (var proofResult in result.ProofResults)
+        {
+            AssertVerifiedHeader(proofResult, header);
+        }
+    }
+
     private static void AssertVerifiedHeader(ProofVerificationResult result, byte[] expected)
     {
         result.Verified.Should().BeTrue();

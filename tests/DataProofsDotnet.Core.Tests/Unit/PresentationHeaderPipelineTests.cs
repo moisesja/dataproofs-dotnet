@@ -42,10 +42,27 @@ public sealed class PresentationHeaderPipelineTests
     }
 
     [Fact]
-    public void TheExpectationIsCopiedBeforeTheKnownContextsCollectionIsRead()
+    public void ASetWhoseProofsAllCarryTheExpectedHeader_Verifies()
     {
-        // KnownContexts is the caller's collection; a change it makes to the caller's buffer does not reach the
-        // expectation, which the options copied when it was set and the pipeline copies again before this read.
+        // The positive control for the set tests above: an expectation does not by itself fail a proof array
+        // (PR #88 review 6230122884).
+        var set = Document(Proof("010203"), Proof("010203"));
+
+        var result = Pipeline.Verify(set, Key, new() { ExpectedPresentationHeader = [1, 2, 3] });
+
+        result.Verified.Should().BeTrue();
+        result.ProofResults.Should().HaveCount(2);
+        result.ProofResults.Should().OnlyContain(r => r.Verified && r.Problems.Count == 0);
+        result.ProofResults.Select(r => r.PresentationHeader).Should().BeEquivalentTo(
+            new[] { new byte[] { 1, 2, 3 }, new byte[] { 1, 2, 3 } }, o => o.WithStrictOrdering());
+    }
+
+    [Fact]
+    public void TheOptionsOwnTheirExpectation_SoCallerCodeDuringVerificationCannotChangeIt()
+    {
+        // KnownContexts is the caller's collection, and it changes the caller's array while the pipeline reads it.
+        // The options copied the array when the property was set, so the expectation does not change. This shows the
+        // options' ownership; it does not observe when the pipeline reads the option (PR #88 review 6230122884).
         byte[] expected = [1, 2, 3];
         var known = new HookCollection([V2], () => expected[0] = 0xff);
 
