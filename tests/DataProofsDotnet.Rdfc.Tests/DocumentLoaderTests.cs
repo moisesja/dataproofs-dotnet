@@ -234,7 +234,7 @@ public sealed class DocumentLoaderTests
     [MemberData(nameof(LoaderFailureShapes))]
     public async Task RdfcVerification_OfALoadersOwnFailure_IsAFailedResult(string shape)
     {
-        var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Ed25519, Enumerable.Repeat((byte)0x21, 32).ToArray());
+        using var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Ed25519, Enumerable.Repeat((byte)0x21, 32).ToArray());
         using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
         var proof = await new EddsaRdfc2022Cryptosuite().CreateProofAsync(document.RootElement, new DataIntegrityProof
         {
