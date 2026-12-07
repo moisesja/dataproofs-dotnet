@@ -616,8 +616,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         => VerifyProofCore(unsecuredDocument, proof, publicKey, default, requireHeader: false);
 
     /// <summary>
-    /// Verifies a <c>bbs-2023</c> derived proof and requires the given presentation
-    /// header bytes. Pass an empty span to require an empty header.
+    /// Verifies a <c>bbs-2023</c> derived proof as <see cref="VerifyProof"/> does and requires the given
+    /// presentation header bytes. Pass an empty span to require an empty header. The method has its own name, not a
+    /// <see cref="VerifyProof"/> overload, so that the <see cref="VerifyProof"/> method group keeps one candidate
+    /// (PR #88 review).
     /// </summary>
     /// <param name="unsecuredDocument">The disclosed document without the proof.</param>
     /// <param name="proof">The derived proof to verify.</param>
@@ -625,7 +627,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="expectedPresentationHeader">The verifier's expected header bytes.</param>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
-    public ProofVerificationResult VerifyProof(
+    public ProofVerificationResult VerifyProofWithPresentationHeader(
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
         PublicKeyMaterial publicKey,

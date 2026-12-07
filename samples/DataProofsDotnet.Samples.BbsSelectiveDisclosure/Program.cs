@@ -249,7 +249,7 @@ static ProofVerificationResult VerifyReveal(Bbs2023Cryptosuite suite, JsonElemen
     unsecured.Remove("proof");
     var document = JsonSerializer.SerializeToElement(unsecured, DataProofsJsonOptions.Default);
     return expectedPresentationHeader is { } expected
-        ? suite.VerifyProof(document, proof, pk, expected.Span)
+        ? suite.VerifyProofWithPresentationHeader(document, proof, pk, expected.Span)
         : suite.VerifyProof(document, proof, pk);
 }
 

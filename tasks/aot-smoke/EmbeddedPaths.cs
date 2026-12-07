@@ -236,7 +236,7 @@ internal sealed class Bbs2023Path : ISmokePath
     private static bool VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, KeyPair key)
     {
         var (unsecured, proof) = Split(reveal);
-        var result = suite.VerifyProof(unsecured, proof,
+        var result = suite.VerifyProofWithPresentationHeader(unsecured, proof,
             PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, key.PublicKey), PresentationHeader);
         return result.Verified && result.PresentationHeader is { } header && header.Span.SequenceEqual(PresentationHeader);
     }

@@ -98,8 +98,8 @@ public sealed class Bbs2023ConformanceTests
         byte[] different = [0x11, 0x33, 0x77, 0xbb];
 
         AssertVerifiedHeader(suite.VerifyProof(unsecured, proof, key), expected);
-        AssertVerifiedHeader(suite.VerifyProof(unsecured, proof, key, expected), expected);
-        AssertHeaderMismatch(suite.VerifyProof(unsecured, proof, key, different));
+        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, expected), expected);
+        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, different));
 
         AssertVerifiedHeader(pipeline.Verify(reveal, key).ProofResults.Single(), expected);
         var accepted = pipeline.Verify(reveal, key, new() { ExpectedPresentationHeader = expected });
@@ -125,9 +125,9 @@ public sealed class Bbs2023ConformanceTests
         var expectEmpty = new ProofVerificationOptions { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty };
 
         AssertVerifiedHeader(suite.VerifyProof(unsecured, emptyProof, key), []);
-        AssertVerifiedHeader(suite.VerifyProof(unsecured, emptyProof, key, ReadOnlySpan<byte>.Empty), []);
-        AssertHeaderMismatch(suite.VerifyProof(nonemptyUnsecured, nonemptyProof, key, ReadOnlySpan<byte>.Empty));
-        AssertHeaderMismatch(suite.VerifyProof(unsecured, emptyProof, key, new byte[] { 1 }));
+        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, ReadOnlySpan<byte>.Empty), []);
+        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(nonemptyUnsecured, nonemptyProof, key, ReadOnlySpan<byte>.Empty));
+        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, new byte[] { 1 }));
 
         AssertVerifiedHeader(pipeline.Verify(reveal, key).ProofResults.Single(), []);
         AssertVerifiedHeader(pipeline.Verify(reveal, key, expectEmpty).ProofResults.Single(), []);
@@ -146,7 +146,7 @@ public sealed class Bbs2023ConformanceTests
         var options = new ProofVerificationOptions { ExpectedPresentationHeader = resolverExpectation };
         var suite = new Bbs2023Cryptosuite(new DuringCanonicalizer(() => directExpectation[0] = 0xff));
 
-        AssertVerifiedHeader(suite.VerifyProof(unsecured, proof, key, directExpectation), expected);
+        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, proof, key, directExpectation), expected);
         directExpectation[0].Should().Be(0xff);
 
         var method = new ResolvedVerificationMethod
@@ -322,7 +322,7 @@ public sealed class Bbs2023ConformanceTests
         AssertReason(pipeline.Verify(document, otherKey).ProofResults.Single(), "CRYPTOGRAPHIC_VERIFICATION_FAILED",
             "The BBS derived proof did not verify.");
 
-        var direct = suite.VerifyProof(unsecured, proof, otherKey, ReadOnlySpan<byte>.Empty);
+        var direct = suite.VerifyProofWithPresentationHeader(unsecured, proof, otherKey, ReadOnlySpan<byte>.Empty);
         var throughPipeline = pipeline.Verify(document, otherKey,
             new() { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty }).ProofResults.Single();
         foreach (var failure in new[] { direct, throughPipeline })

@@ -143,8 +143,10 @@ The data-loss audit only decides whether to refuse, so it changes no bytes, and 
 result returns the authenticated `PresentationHeader`, including a present empty
 byte sequence. Failures from the built-in suites and suites that supply no
 authenticated header return null. Both pipeline entry points apply
-`ExpectedPresentationHeader` to every proof, and a direct BBS overload accepts the
-expected bytes. The verifier snapshots the expectation before invoking
+`ExpectedPresentationHeader` to every proof, and the direct
+`Bbs2023Cryptosuite.VerifyProofWithPresentationHeader` method accepts the expected
+bytes. It has its own name, not a `VerifyProof` overload, so `VerifyProof` keeps one
+candidate for method-group conversion and name-only reflection (PR #88 review). The verifier snapshots the expectation before invoking
 caller-supplied code and compares authenticated bytes in fixed time for equal
 lengths. A missing authenticated header or a mismatch on an otherwise verified
 proof returns `PROOF_VERIFICATION_ERROR` with reason `PRESENTATION_HEADER_MISMATCH`.

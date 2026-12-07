@@ -10,8 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - BBS derived-proof verification exposes the authenticated presentation header on
-  the per-proof result. The direct suite overload and pipeline
-  `ExpectedPresentationHeader` option require a matching byte sequence when set.
+  the per-proof result. The new `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
+  method and the pipeline's `ExpectedPresentationHeader` option require a matching
+  byte sequence when set. `VerifyProof` keeps its single signature, so existing
+  method-group conversions and name-only reflection still bind.
   The pipeline applies the requirement to each proof and reports
   `PRESENTATION_HEADER_MISMATCH` when a verified proof lacks the requested header
   or carries different bytes. An explicit empty sequence requires an authenticated

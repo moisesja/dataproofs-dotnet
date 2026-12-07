@@ -614,7 +614,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
-- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite..ctor(IRdfCanonicalizer)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite.CreateProofAsync`
