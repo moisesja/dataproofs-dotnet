@@ -60,4 +60,10 @@ public static class ProofProblemCodes
     /// A cryptographic verifier can reject a proof for several reasons.
     /// </summary>
     public const string CryptographicVerificationFailed = "CRYPTOGRAPHIC_VERIFICATION_FAILED";
+
+    /// <summary>
+    /// Reason for <see cref="ProofVerificationError"/> when a proof verifies but its
+    /// authenticated presentation header is missing or differs from the expected bytes.
+    /// </summary>
+    public const string PresentationHeaderMismatch = "PRESENTATION_HEADER_MISMATCH";
 }

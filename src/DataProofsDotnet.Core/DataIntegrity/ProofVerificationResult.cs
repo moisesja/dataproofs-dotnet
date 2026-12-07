@@ -1,3 +1,5 @@
+using DataProofsDotnet.Internal;
+
 namespace DataProofsDotnet.DataIntegrity;
 
 /// <summary>The verification outcome for a single proof (FR-3).</summary>
@@ -8,6 +10,21 @@ public sealed record ProofVerificationResult
 
     /// <summary>The proof this result refers to, when it could be parsed.</summary>
     public DataIntegrityProof? Proof { get; init; }
+
+    /// <summary>
+    /// The authenticated presentation header supplied by the verifying cryptosuite.
+    /// A verified <c>bbs-2023</c> derived proof can carry an empty header, an empty array. Failed BBS results
+    /// and results from suites that furnish no header have a <see langword="null"/> value, so a null array assigned
+    /// here means that the suite authenticated no header. The result copies the bytes when this property is set and
+    /// returns a new copy each time it is read; record equality compares them by content.
+    /// </summary>
+    public byte[]? PresentationHeader
+    {
+        get => _presentationHeader.Copy();
+        init => _presentationHeader = new(value);
+    }
+
+    private readonly ByteContent _presentationHeader;
 
     /// <summary>The problems that caused verification to fail; empty on success.</summary>
     public IReadOnlyList<ProofProblem> Problems { get; init; } = [];
