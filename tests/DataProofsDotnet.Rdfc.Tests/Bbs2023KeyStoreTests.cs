@@ -469,19 +469,24 @@ public sealed class Bbs2023KeyStoreTests
     }
 
     [BbsTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DeriveProof_DistinguishesCallerCanonicalizerFaultsFromBbsProviderFaults(bool failInProvider)
+    [InlineData("caller canonicalizer")]
+    [InlineData("BBS provider Verify")]
+    [InlineData("BBS provider DeriveProof")]
+    public void DeriveProof_DistinguishesCallerCanonicalizerFaultsFromBbsProviderFaults(string source)
     {
         var securedBase = Fx.Json("w3c", "vc-di-bbs", "TestVectors", "addSignedSDBase.json");
-        var fault = new CryptographicException(failInProvider ? "BBS provider" : "caller canonicalizer");
-        var suite = failInProvider
-            ? new Bbs2023Cryptosuite(canonicalizer: null, new FaultingVerifyBbs(fault))
-            : new Bbs2023Cryptosuite(new HookedCanonicalizer(() => throw fault));
+        var fault = new CryptographicException(source);
+        var suite = source switch
+        {
+            "caller canonicalizer" => new Bbs2023Cryptosuite(new HookedCanonicalizer(() => throw fault)),
+            "BBS provider Verify" => new Bbs2023Cryptosuite(canonicalizer: null, new FaultingVerifyBbs(fault)),
+            // PR #86 review: the signature check passes and the derivation itself throws.
+            _ => new Bbs2023Cryptosuite(canonicalizer: null, new FaultingDeriveBbs(fault)),
+        };
 
         var thrown = Record.Exception(() => suite.DeriveProof(securedBase, [], default));
 
-        if (failInProvider)
+        if (source != "caller canonicalizer")
         {
             var failure = Assert.IsType<ProofGenerationException>(thrown);
             Assert.Equal("The base proof's BBS signature could not be used to derive a proof.", failure.Message);
@@ -567,6 +572,28 @@ public sealed class Bbs2023KeyStoreTests
         public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
             => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+    }
+
+    // Verify accepts the signature; DeriveProof throws.
+    private sealed class FaultingDeriveBbs(Exception toThrow) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => true;
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => true;
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw toThrow;
 
         public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
