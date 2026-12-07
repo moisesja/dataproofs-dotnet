@@ -86,6 +86,159 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void VerifyProof_CallerCancellationKeepsItsOriginalInstance(bool throughPipeline, bool throughContextLoader)
+    {
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        using var cancellation = new CancellationTokenSource();
+        var fault = new OperationCanceledException("caller canceled", cancellation.Token);
+        IRdfCanonicalizer canonicalizer = throughContextLoader
+            ? new RdfcDocumentCanonicalizer(new CancelingDocumentLoader(fault))
+            : new DuringCanonicalizer(() => throw fault);
+        var suite = new Bbs2023Cryptosuite(canonicalizer);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+        var pipeline = new DataIntegrityProofPipeline(registry);
+
+        var thrown = Record.Exception(() =>
+        {
+            if (throughPipeline)
+            {
+                _ = pipeline.Verify(reveal, publicKey);
+            }
+            else
+            {
+                _ = suite.VerifyProof(unsecured, proof, publicKey);
+            }
+        });
+
+        // The verification API has no cancellation token of its own. This is the caller's
+        // original exception and token from the canonicalizer or its loader.
+        Assert.Same(fault, thrown);
+        Assert.Equal(cancellation.Token, ((OperationCanceledException)thrown!).CancellationToken);
+    }
+
+    [BbsTheory]
+    [InlineData("reveal document", false)]
+    [InlineData("reveal document", true)]
+    [InlineData("proof configuration", false)]
+    [InlineData("proof configuration", true)]
+    public void VerifyProof_ReportsDataLossOnlyForTheCanonicalizersTypedFailure(string input, bool typed)
+    {
+        // A JsonLdDataLossException is the canonicalizer's data-loss signal. A ProofGenerationException the
+        // caller's canonicalizer throws, whatever its cause, is an unexpected failure (PR #86).
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        Exception fault = typed
+            ? new JsonLdDataLossException("caller canonicalizer")
+            : new ProofGenerationException("caller canonicalizer", new JsonLdDataLossException("caller canonicalizer"));
+        var canonicalizer = new JsonLdFaultingCanonicalizer((document, call) =>
+            document.TryGetProperty("cryptosuite", out _) == (input == "proof configuration") ? fault : null);
+
+        var result = new Bbs2023Cryptosuite(canonicalizer).VerifyProof(unsecured, proof, publicKey);
+
+        Assert.Equal(1, canonicalizer.Thrown);
+        result.Verified.Should().BeFalse();
+        result.Problems.Should().ContainSingle().Which.Code.Should().Be(typed
+            ? ProofProblemCodes.DataLossDetectionError
+            : ProofProblemCodes.ProofVerificationError);
+    }
+
+    [BbsFact]
+    public void VerifyProof_ReportsDataLossOnlyFromTheCanonicalizationCalls()
+    {
+        // The BBS provider is caller code too. The same exception type from it is an unexpected failure.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, new ThrowingVerifyProofBbs(new JsonLdDataLossException("provider")));
+
+        var result = suite.VerifyProof(unsecured, proof, VectorPublicKey(proof.VerificationMethod!));
+
+        result.Problems.Should().ContainSingle().Which.Message.Should().Be("Verification failed unexpectedly (JsonLdDataLossException).");
+    }
+
+    // Throws from VerifyProof, after both canonicalization calls.
+    private sealed class ThrowingVerifyProofBbs(Exception toThrow) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => true;
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw toThrow;
+    }
+
+    public static TheoryData<string, bool> LoaderFailuresThroughBothVerifyPaths()
+    {
+        var rows = new TheoryData<string, bool>();
+        foreach (var shape in DocumentLoaderTests.LoaderFailureShapes())
+        {
+            rows.Add(shape, false);
+            rows.Add(shape, true);
+        }
+
+        return rows;
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(LoaderFailuresThroughBothVerifyPaths))]
+    public void VerifyProof_ALoadersOwnFailureIsAFailedResult(string shape, bool throughPipeline)
+    {
+        // PR #86 review: the loader's own exception is a retrieval failure, whatever its causes.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(DocumentLoaderTests.LoaderFailure(shape))));
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        if (throughPipeline)
+        {
+            new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey).Verified.Should().BeFalse();
+        }
+        else
+        {
+            // The loader's failure is a canonicalization failure, which bbs-2023 verification reports as unexpected.
+            suite.VerifyProof(unsecured, proof, publicKey).Problems.Should().ContainSingle()
+                .Which.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("CreateBaseProofAsync")]
+    [InlineData("DeriveProof")]
+    public async Task CreationAndDerivation_PropagateALoadersOwnCancellation(string entry)
+    {
+        var fault = new OperationCanceledException("context loader canceled");
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new CancelingDocumentLoader(fault)));
+        var (sk, hmacKey) = KeyMaterial();
+
+        var thrown = entry == "DeriveProof"
+            ? Record.Exception(() => suite.DeriveProof(Vector("addSignedSDBase.json"), [], default))
+            : await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
+                Vector("windDoc.json"), VectorOptions(), sk, hmacKey, Pointers("windMandatory.json")));
+
+        Assert.Same(fault, thrown);
+    }
+
+    [BbsTheory]
     [InlineData(14, true)]
     [InlineData(13, false)]
     [InlineData(0, false)]

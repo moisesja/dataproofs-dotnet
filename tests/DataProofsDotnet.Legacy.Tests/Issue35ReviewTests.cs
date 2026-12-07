@@ -2,6 +2,7 @@ using System.Text.Json;
 using DataProofsDotnet.DataIntegrity;
 using DataProofsDotnet.Legacy.DataIntegrity;
 using DataProofsDotnet.Legacy.Tests.TestSupport;
+using DataProofsDotnet.Rdfc;
 using FluentAssertions;
 using NetCrypto;
 using NSubstitute;
@@ -80,6 +81,40 @@ public sealed class Issue35ReviewTests
             thrown.Should().BeSameAs(fault);
         }
     }
+
+    [Theory]
+    [InlineData(KeyType.Ed25519, false)]
+    [InlineData(KeyType.P256, false)]
+    [InlineData(KeyType.Ed25519, true)]
+    [InlineData(KeyType.P256, true)]
+    public async Task Create_RdfcCanonicalizerFaultsKeepTheirOriginalInstance(KeyType keyType, bool throughPipeline)
+    {
+        using var key = Fx.SeedKey(1, keyType);
+        var signer = Fx.Signer(key);
+        foreach (var fault in new Exception[] { new JsonException("canonicalizer"),
+                     new ArgumentException("canonicalizer"), new InvalidOperationException("canonicalizer") })
+        {
+            var suite = RdfcSuite(keyType, new DuringCanonicalizer(() => throw fault));
+            var thrown = await Record.ExceptionAsync(() => Create(suite, Options(suite, 0), signer, throughPipeline));
+            thrown.Should().BeSameAs(fault);
+        }
+    }
+
+    [Fact]
+    public async Task Create_RdfcCanonicalizerValidationFailureKeepsThePreparationContract()
+    {
+        var fault = new RdfCanonicalizationException("document cannot be transformed");
+        var suite = RdfcSuite(KeyType.Ed25519, new DuringCanonicalizer(() => throw fault));
+        using var key = Fx.SeedKey(1, KeyType.Ed25519);
+        var thrown = await Assert.ThrowsAsync<ProofGenerationException>(() =>
+            Create(suite, Options(suite, 0), Fx.Signer(key), throughPipeline: false));
+
+        Assert.Same(fault, thrown.InnerException);
+    }
+
+    private static ICryptosuite RdfcSuite(KeyType keyType, IRdfCanonicalizer canonicalizer) => keyType == KeyType.Ed25519
+        ? new Ed25519Signature2020Cryptosuite(LegacyCanonicalization.Rdfc, canonicalizer)
+        : new EcdsaSecp256r1Signature2019Cryptosuite(LegacyCanonicalization.Rdfc, canonicalizer);
 
     private static ICryptosuite Suite(KeyType keyType) => keyType == KeyType.Ed25519
         ? new Ed25519Signature2020Cryptosuite(LegacyCanonicalization.Jcs)

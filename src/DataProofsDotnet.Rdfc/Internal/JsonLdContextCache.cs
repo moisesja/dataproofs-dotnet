@@ -27,6 +27,10 @@ internal sealed class JsonLdContextCache(IDocumentLoader documentLoader)
 {
     private readonly Dictionary<string, LoadedContextDocument> _loaded = new(StringComparer.Ordinal);
 
+    // The exception the caller's loader threw last. Recover stops there, so the loader's own causes are not read
+    // as the canonicalizer's (PR #86 review).
+    private Exception? _loaderFault;
+
     /// <summary>Whether any context loaded so far holds a non-null <c>@base</c> member.</summary>
     public bool AnySetsBase { get; private set; }
 
@@ -124,7 +128,17 @@ internal sealed class JsonLdContextCache(IDocumentLoader documentLoader)
     {
         if (!_loaded.TryGetValue(uri.AbsoluteUri, out var loaded))
         {
-            loaded = documentLoader.Load(uri);
+            try
+            {
+                loaded = documentLoader.Load(uri);
+            }
+            catch (Exception ex)
+            {
+                // dotNetRDF wraps what the loader throws, so Recover needs to know where the loader's exception is.
+                _loaderFault = ex;
+                throw;
+            }
+
             _loaded.Add(uri.AbsoluteUri, loaded);
         }
 
@@ -146,5 +160,37 @@ internal sealed class JsonLdContextCache(IDocumentLoader documentLoader)
             Document = serve is null ? token : serve(token),
             DocumentUrl = loaded.DocumentUrl,
         };
+    }
+
+    /// <summary>
+    /// Finds, inside dotNetRDF's wrappers, the exception that an expansion through these contexts should surface
+    /// as itself: an <see cref="RdfCanonicalizationException"/>, or a cancellation the caller's loader threw. Null
+    /// means the expansion failed for another reason.
+    /// </summary>
+    /// <remarks>
+    /// The search stops at the exception the loader threw. A loader's own exception of any other type is a failure
+    /// to load the context, whatever its causes. HttpClient reports its timeout as a cancellation whose
+    /// <see cref="Exception.InnerException"/> is a <see cref="TimeoutException"/>, so that shape is a failure to
+    /// load too, not the caller's cancellation.
+    /// </remarks>
+    internal Exception? Recover(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (ReferenceEquals(current, _loaderFault))
+            {
+                return current is RdfCanonicalizationException
+                    or OperationCanceledException { InnerException: not TimeoutException }
+                    ? current
+                    : null;
+            }
+
+            if (current is RdfCanonicalizationException failure)
+            {
+                return failure;
+            }
+        }
+
+        return null;
     }
 }

@@ -312,7 +312,7 @@ internal static class JsonLdLossAudit
         {
             unresolved = JsonLdProcessor.Expand(WithoutBase(ReadJson(json)), contexts.Options(WithoutBase), new List<JsonLdProcessorWarning>());
         }
-        catch (Exception)
+        catch (Exception ex) when (contexts.Recover(ex) is not OperationCanceledException)
         {
             return true;
         }
@@ -361,7 +361,8 @@ internal static class JsonLdLossAudit
         {
             probed = JsonLdProcessor.Expand(WithIndexAs(ReadJson(json), probe), contexts.Options(c => WithIndexAs(c, probe)), warnings);
         }
-        catch (JsonLdProcessorException)
+        catch (JsonLdProcessorException ex)
+            when (contexts.Recover(ex) is not OperationCanceledException)
         {
             // A set or value object, which takes no property, now holds one.
             return true;

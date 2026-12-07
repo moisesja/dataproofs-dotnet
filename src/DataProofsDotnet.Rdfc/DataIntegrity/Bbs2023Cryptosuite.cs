@@ -582,17 +582,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         RequirePointers(components.MandatoryPointers, "The base proof carries an invalid mandatory pointer.");
         RequirePointers(pointers, "A selective pointer is invalid.");
 
-        DisclosureData disclosure;
-        try
-        {
-            disclosure = CreateDisclosureData(unsecured, baseProof, components, pointers, header);
-        }
-        catch (CryptographicException ex) when (ex is not BbsUnavailableException)
-        {
-            // The base proof parsed, but its signature is not valid over its own messages, so the
-            // BBS proof cannot be generated: an invalid base document, not an unavailable library.
-            throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.", ex);
-        }
+        var disclosure = CreateDisclosureData(unsecured, baseProof, components, pointers, header);
 
         // Build the reveal document: the JSON-LD selection over the combined pointers,
         // re-secured with the derived proof carrying the same proof options.
@@ -612,12 +602,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     /// <summary>
     /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.3.5). The
-    /// pipeline calls this for any <c>bbs-2023</c> proof; a base proof presented for
-    /// verification is rejected (only derived proofs are verifiable). Invalid proofs produce
-    /// failed results, never exceptions. The reveal document, then the proof, are copied before either is read, so a
+    /// pipeline calls this for any <c>bbs-2023</c> proof. Base proofs and invalid derived proofs
+    /// return a failed result. The reveal document, then the proof, are copied before either is read, so a
     /// canonicalizer of the caller's, or a document disposed during the call, cannot change what is verified; a result
     /// reached after the copy carries the proof copy (PR #62).
     /// </summary>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public ProofVerificationResult VerifyProof(
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
@@ -696,7 +687,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 proofConfig = proofConfig with { Context = docContext.Clone() };
             }
 
-            var disclosed = CreateVerifyData(unsecuredDocument, components);
+            VerifyData disclosed;
+            try
+            {
+                disclosed = CreateVerifyData(unsecuredDocument, components);
+            }
+            catch (JsonLdDataLossException)
+            {
+                return DataLossResult(proof);
+            }
+
             if (disclosed.Problem is not null)
             {
                 return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, disclosed.Problem, proof);
@@ -708,7 +708,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // equals the header committed by the proof and BBS verification fails — this is what
             // enforces mandatory disclosure. The header is recomputed here, NOT taken from the
             // holder-controlled derived proofValue.
-            var canonicalProofConfig = CanonicalizeProofConfig(proofConfig);
+            byte[] canonicalProofConfig;
+            try
+            {
+                canonicalProofConfig = CanonicalizeProofConfig(proofConfig, verifying: true);
+            }
+            catch (JsonLdDataLossException)
+            {
+                return DataLossResult(proof);
+            }
 
             // The pipeline decided on the proof's JSON; the header covers these bytes.
             if (ProofOptionsBinding.Mismatch(canonicalProofConfig, proofConfig) is { } mismatch)
@@ -745,20 +753,20 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // Capability faults propagate (a verifier with no BBS cannot make a verdict).
             throw;
         }
-        catch (ProofGenerationException ex) when (ex.InnerException is JsonLdDataLossException)
-        {
-            // Content the canonical form would drop is unsigned, so it may have been altered (issue #36).
-            return ProofVerificationResult.Failure(
-                ProofProblemCodes.DataLossDetectionError,
-                "The reveal document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
-        }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return ProofVerificationResult.Failure(
                 ProofProblemCodes.ProofVerificationError,
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
     }
+
+    // Content the canonical form would drop is unsigned, so it may have been altered (issue #36). Reported for the
+    // canonicalizer's JsonLdDataLossException at the two canonicalization calls only, as the RDFC suites do: a
+    // ProofGenerationException it throws, or that type from other caller code, is unexpected (PR #86).
+    private static ProofVerificationResult DataLossResult(DataIntegrityProof proof) => ProofVerificationResult.Failure(
+        ProofProblemCodes.DataLossDetectionError,
+        "The reveal document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
 
     internal ProofVerificationResult? CheckProofMessageLimit(long messageCount, DataIntegrityProof proof)
     {
@@ -988,14 +996,24 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
 
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
-        if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, messages, baseComponents.BbsHeader))
+        byte[] bbsProof;
+        try
         {
-            throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
-        }
+            if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, messages, baseComponents.BbsHeader))
+            {
+                throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
+            }
 
-        var bbsProof = _bbs.DeriveProof(
-            baseComponents.PublicKey, baseComponents.BbsSignature, messages, selectiveIndexes,
-            presentationHeader, baseComponents.BbsHeader);
+            bbsProof = _bbs.DeriveProof(
+                baseComponents.PublicKey, baseComponents.BbsSignature, messages, selectiveIndexes,
+                presentationHeader, baseComponents.BbsHeader);
+        }
+        catch (CryptographicException ex) when (ex is not BbsUnavailableException)
+        {
+            // A BBS provider may reject the parsed base signature in either operation. Scope the
+            // mapping to those calls so a canonicalizer's exception retains its own contract.
+            throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.", ex);
+        }
 
         // The reveal document is selected from the document as given, so its blank nodes stay blank
         // and a verifier sees no skolem id.
@@ -1023,7 +1041,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     // reveal is never skolemized: it is canonicalized exactly as a reference verifier would.
     private VerifyData CreateVerifyData(JsonElement revealDocument, Bbs2023ProofValue.DerivedProofComponents components)
     {
-        var canonical = CanonicalNQuadLines(revealDocument);
+        var canonical = CanonicalNQuadLines(revealDocument, verifying: true);
 
         // Every blank node of the reveal must be in the holder's label map; an unmapped label would
         // keep its c14n name and could never match a signed message.
@@ -1121,15 +1139,17 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     private IReadOnlyList<string> DeskolemizedNQuads(JsonObject skolemized, IReadOnlyList<string> canonicalDocument,
         JsonLdContextCache? contexts)
     {
+        var element = JsonSerializer.SerializeToElement(skolemized, RdfcJson.JsonObjectTypeInfo);
         IReadOnlyList<string> skolemizedNQuads;
         try
         {
-            skolemizedNQuads = CanonicalNQuadLines(JsonSerializer.SerializeToElement(skolemized, RdfcJson.JsonObjectTypeInfo), contexts);
+            skolemizedNQuads = CanonicalLines(element, contexts);
         }
-        catch (ProofGenerationException)
+        catch (RdfCanonicalizationException)
         {
             // The original document canonicalized. An identifier that makes the
-            // projected layout invalid cannot be used for disclosure.
+            // projected layout invalid cannot be used for disclosure. Anything a
+            // caller's canonicalizer throws outside this contract is its own (PR #86).
             throw SkolemizationWouldChange();
         }
 
@@ -1163,25 +1183,30 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
     }
 
-    private IReadOnlyList<string> CanonicalNQuadLines(JsonElement document, JsonLdContextCache? contexts = null)
+    // Creation and derivation report the canonicalizer's typed failures as ProofGenerationException.
+    // Verification keeps its JsonLdDataLossException as thrown, so that VerifyProof reports data loss
+    // for that type only and not for a ProofGenerationException a caller's canonicalizer throws (PR #86).
+    private IReadOnlyList<string> CanonicalNQuadLines(JsonElement document, JsonLdContextCache? contexts = null,
+        bool verifying = false)
     {
-        byte[] canonical;
         try
         {
-            canonical = CanonicalizeJsonLd(document, contexts);
+            return CanonicalLines(document, contexts);
         }
-        catch (JsonLdDataLossException ex)
+        catch (JsonLdDataLossException ex) when (!verifying)
         {
             // VC Data Integrity 1.0 §2.4.3: what JSON-LD processing drops would not be signed (issue #36).
             throw new ProofGenerationException(DataLossMessage, ex);
         }
-        catch (RdfCanonicalizationException ex)
+        catch (RdfCanonicalizationException ex) when (ex is not JsonLdDataLossException)
         {
             throw new ProofGenerationException("The document could not be RDFC-canonicalized.", ex);
         }
-
-        return BlankNodeLabels.SplitLines(Encoding.UTF8.GetString(canonical));
     }
+
+    // The canonical N-Quads lines, with the canonicalizer's exceptions as it threw them.
+    private IReadOnlyList<string> CanonicalLines(JsonElement document, JsonLdContextCache? contexts)
+        => BlankNodeLabels.SplitLines(Encoding.UTF8.GetString(CanonicalizeJsonLd(document, contexts)));
 
     private byte[] CanonicalizeJsonLd(JsonElement document, JsonLdContextCache? contexts)
         => contexts is not null && _canonicalizer is RdfcDocumentCanonicalizer builtIn
@@ -1232,17 +1257,19 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return Hash.Sha256(canonical);
     }
 
-    private byte[] CanonicalizeProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts = null)
+    // Translated as CanonicalNQuadLines translates.
+    private byte[] CanonicalizeProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts = null,
+        bool verifying = false)
     {
         try
         {
             return CanonicalizeJsonLd(JsonSerializer.SerializeToElement(proofConfig, RdfcJson.ProofTypeInfo), contexts);
         }
-        catch (JsonLdDataLossException ex)
+        catch (JsonLdDataLossException ex) when (!verifying)
         {
             throw new ProofGenerationException(DataLossMessage, ex);
         }
-        catch (RdfCanonicalizationException ex)
+        catch (RdfCanonicalizationException ex) when (ex is not JsonLdDataLossException)
         {
             throw new ProofGenerationException("The proof configuration could not be RDFC-canonicalized.", ex);
         }
