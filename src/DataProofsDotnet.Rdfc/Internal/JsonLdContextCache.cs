@@ -124,7 +124,17 @@ internal sealed class JsonLdContextCache(IDocumentLoader documentLoader)
     {
         if (!_loaded.TryGetValue(uri.AbsoluteUri, out var loaded))
         {
-            loaded = documentLoader.Load(uri);
+            try
+            {
+                loaded = documentLoader.Load(uri);
+            }
+            catch (OperationCanceledException ex)
+            {
+                // dotNetRDF wraps what the loader throws. Mark a cancellation the loader threw itself, so that
+                // recovery tells it from one nested inside a retrieval failure (PR #86 review).
+                throw new LoaderCancellation(ex);
+            }
+
             _loaded.Add(uri.AbsoluteUri, loaded);
         }
 
@@ -146,5 +156,14 @@ internal sealed class JsonLdContextCache(IDocumentLoader documentLoader)
             Document = serve is null ? token : serve(token),
             DocumentUrl = loaded.DocumentUrl,
         };
+    }
+
+    /// <summary>
+    /// A cancellation the caller's <see cref="IDocumentLoader"/> threw itself, carried through dotNetRDF to
+    /// <see cref="RdfcDocumentCanonicalizer.RecoverJsonLdException"/>, which rethrows <see cref="Canceled"/>.
+    /// </summary>
+    internal sealed class LoaderCancellation(OperationCanceledException canceled) : Exception(canceled.Message, canceled)
+    {
+        public OperationCanceledException Canceled { get; } = canceled;
     }
 }

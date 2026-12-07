@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using DataProofsDotnet.DataIntegrity;
+using DataProofsDotnet.Rdfc.DataIntegrity;
+using DataProofsDotnet.Rdfc.Tests.TestSupport;
 using FluentAssertions;
+using NetCrypto;
 using Xunit;
 
 namespace DataProofsDotnet.Rdfc.Tests;
@@ -85,6 +89,62 @@ public sealed class DocumentLoaderTests
         Assert.Contains($"{nameof(CancelingDocumentLoader)}.{nameof(CancelingDocumentLoader.Load)}", thrown!.StackTrace);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALoaderFailureThatCarriesACancellation_IsACanonicalizationFailure(bool skolemize)
+    {
+        // PR #86 review: only a cancellation the loader throws itself is the caller's. A retrieval
+        // failure whose cause is an internal cancellation stays a canonicalization failure.
+        var timeout = new TimeoutException("context retrieval timed out", new OperationCanceledException("internal"));
+        var canonicalizer = new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(timeout));
+        using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
+
+        var thrown = Record.Exception(() =>
+        {
+            if (skolemize)
+            {
+                _ = canonicalizer.SkolemizeJsonLd(document.RootElement, canonicalizer.CreateContextCache());
+            }
+            else
+            {
+                _ = canonicalizer.CanonicalizeJsonLd(document.RootElement);
+            }
+        });
+
+        var failure = Assert.IsType<RdfCanonicalizationException>(thrown);
+        Assert.Contains(timeout, Causes(failure));
+    }
+
+    [Fact]
+    public async Task RdfcVerification_OfALoaderFailureThatCarriesACancellation_IsAFailedResult()
+    {
+        var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Ed25519, Enumerable.Repeat((byte)0x21, 32).ToArray());
+        using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
+        var proof = await new EddsaRdfc2022Cryptosuite().CreateProofAsync(document.RootElement, new DataIntegrityProof
+        {
+            Cryptosuite = EddsaRdfc2022Cryptosuite.CryptosuiteName,
+            Created = "2026-01-02T00:00:00Z",
+            VerificationMethod = "did:example:x#k",
+            ProofPurpose = ProofPurposes.AssertionMethod,
+        }, Fx.Signer(keyPair));
+        var timeout = new TimeoutException("context retrieval timed out", new OperationCanceledException("internal"));
+        var verifier = new EddsaRdfc2022Cryptosuite(new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(timeout)));
+
+        var result = verifier.VerifyProof(document.RootElement, proof, PublicKeyMaterial.FromRaw(KeyType.Ed25519, keyPair.PublicKey));
+
+        result.Verified.Should().BeFalse();
+        result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+    }
+
+    private static IEnumerable<Exception> Causes(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            yield return current;
+        }
+    }
+
     [Fact]
     public void CachingNetworkLoader_IsNotTheDefault()
     {
@@ -140,6 +200,11 @@ public sealed class DocumentLoaderTests
 }
 
 internal sealed class CancelingDocumentLoader(OperationCanceledException fault) : IDocumentLoader
+{
+    public LoadedContextDocument Load(Uri url) => throw fault;
+}
+
+internal sealed class ThrowingDocumentLoader(Exception fault) : IDocumentLoader
 {
     public LoadedContextDocument Load(Uri url) => throw fault;
 }

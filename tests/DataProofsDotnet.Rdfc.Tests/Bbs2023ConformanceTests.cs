@@ -124,6 +124,27 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VerifyProof_ALoaderFailureThatCarriesACancellationIsAFailedResult(bool throughPipeline)
+    {
+        // PR #86 review: the loader's own exception is a retrieval failure, whatever its cause.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        var timeout = new TimeoutException("context retrieval timed out", new OperationCanceledException("internal"));
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(timeout)));
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+
+        var verified = throughPipeline
+            ? new DataIntegrityProofPipeline(registry).Verify(reveal, publicKey).Verified
+            : suite.VerifyProof(unsecured, proof, publicKey).Verified;
+
+        verified.Should().BeFalse();
+    }
+
+    [BbsTheory]
     [InlineData(14, true)]
     [InlineData(13, false)]
     [InlineData(0, false)]
