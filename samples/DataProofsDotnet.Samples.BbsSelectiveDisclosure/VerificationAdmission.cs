@@ -30,7 +30,7 @@ internal static class VerificationAdmission
     // The suite uses pinned offline contexts. The caller supplies an already trusted key;
     // issuer authorization and presentation/replay policy remain the host's responsibility.
     public static bool TryVerify(ReadOnlyMemory<byte> body, PublicKeyMaterial key, out DocumentVerificationResult? result,
-        ReadOnlyMemory<byte>? expectedPresentationHeader = null)
+        byte[]? expectedPresentationHeader = null)
     {
         result = null;
         if (body.Length > MaxBodyBytes || !Slots.Wait(0)) return false;

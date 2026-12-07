@@ -345,8 +345,8 @@ public sealed class DataIntegrityProofPipeline
             return DocumentFailure(ProofProblemCodes.ProofVerificationError, "The proof member must be an object or an array of objects.");
         }
 
-        // Snapshot once for the whole operation, ahead of context policy and resolver callbacks.
-        var expectedPresentationHeader = options.ExpectedPresentationHeader?.ToArray();
+        // Read once for the whole operation, ahead of context policy and resolver callbacks; the getter returns a copy.
+        var expectedPresentationHeader = options.ExpectedPresentationHeader;
 
         // URI preflight: refuse unlisted @context values named directly in the document before
         // any proof processing can load them. The loader separately establishes trust in the

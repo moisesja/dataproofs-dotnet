@@ -16,8 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   method-group conversions and name-only reflection still bind.
   The pipeline applies the requirement to each proof and reports
   `PRESENTATION_HEADER_MISMATCH` when a verified proof lacks the requested header
-  or carries different bytes. An explicit empty sequence requires an authenticated
-  empty header, and so does a null `byte[]`, which converts to an empty sequence. [Issue #67](https://github.com/moisesja/dataproofs-dotnet/issues/67)
+  or carries different bytes. The header properties are `byte[]?`: a null array
+  leaves the expectation unset, and only an empty array requires, or reports, an
+  authenticated empty header. The direct method refuses a null array. [Issue #67](https://github.com/moisesja/dataproofs-dotnet/issues/67)
 
 - Data Integrity verification problems now expose an optional `Reason` with stable,
   content-free values for unsupported suite dispatch, proof expiry, incompatible BBS

@@ -13,14 +13,14 @@ public sealed record ProofVerificationResult
 
     /// <summary>
     /// The authenticated presentation header supplied by the verifying cryptosuite.
-    /// A verified <c>bbs-2023</c> derived proof can carry an empty header. Failed BBS results
-    /// and results from suites that furnish no header have a <see langword="null"/> value.
-    /// A null <c>byte[]</c> assigned here converts to an empty header, so a suite with no header leaves this unset.
-    /// The result keeps its own copy of the bytes, taken when this property is set, and record equality compares them.
+    /// A verified <c>bbs-2023</c> derived proof can carry an empty header, an empty array. Failed BBS results
+    /// and results from suites that furnish no header have a <see langword="null"/> value, so a null array assigned
+    /// here means that the suite authenticated no header. The result copies the bytes when this property is set and
+    /// returns a new copy each time it is read; record equality compares them by content.
     /// </summary>
-    public ReadOnlyMemory<byte>? PresentationHeader
+    public byte[]? PresentationHeader
     {
-        get => _presentationHeader.Value;
+        get => _presentationHeader.Copy();
         init => _presentationHeader = new(value);
     }
 

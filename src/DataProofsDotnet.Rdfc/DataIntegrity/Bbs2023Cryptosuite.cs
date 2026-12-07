@@ -613,33 +613,37 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
         PublicKeyMaterial publicKey)
-        => VerifyProofCore(unsecuredDocument, proof, publicKey, default, requireHeader: false);
+        => VerifyProofCore(unsecuredDocument, proof, publicKey, expectedPresentationHeader: null);
 
     /// <summary>
     /// Verifies a <c>bbs-2023</c> derived proof as <see cref="VerifyProof"/> does and requires the given
-    /// presentation header bytes. Pass an empty span to require an empty header. The method has its own name, not a
-    /// <see cref="VerifyProof"/> overload, so that the <see cref="VerifyProof"/> method group keeps one candidate
-    /// (PR #88 review).
+    /// presentation header bytes. Pass an empty array to require an empty header; a null array is refused rather than
+    /// read as empty. The method has its own name, not a <see cref="VerifyProof"/> overload, so that the
+    /// <see cref="VerifyProof"/> method group keeps one candidate (PR #88 review).
     /// </summary>
     /// <param name="unsecuredDocument">The disclosed document without the proof.</param>
     /// <param name="proof">The derived proof to verify.</param>
     /// <param name="publicKey">The issuer's BBS public key.</param>
-    /// <param name="expectedPresentationHeader">The verifier's expected header bytes.</param>
+    /// <param name="expectedPresentationHeader">The verifier's expected header bytes, copied before the proof is read
+    /// or a canonicalizer is called.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="expectedPresentationHeader"/> is null.</exception>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public ProofVerificationResult VerifyProofWithPresentationHeader(
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
         PublicKeyMaterial publicKey,
-        ReadOnlySpan<byte> expectedPresentationHeader)
-        => VerifyProofCore(unsecuredDocument, proof, publicKey, expectedPresentationHeader, requireHeader: true);
+        byte[] expectedPresentationHeader)
+    {
+        ArgumentNullException.ThrowIfNull(expectedPresentationHeader);
+        return VerifyProofCore(unsecuredDocument, proof, publicKey, expectedPresentationHeader);
+    }
 
     private ProofVerificationResult VerifyProofCore(
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
         PublicKeyMaterial publicKey,
-        ReadOnlySpan<byte> expectedPresentationHeader,
-        bool requireHeader)
+        byte[]? expectedPresentationHeader)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(publicKey);
@@ -658,7 +662,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // copies find is a failed result, below, as every other fault is; a result reached after them carries the
             // proof copy.
             unsecuredDocument = JsonInputCheck.CloneUndisposed(unsecuredDocument);
-            var expectedHeader = requireHeader ? expectedPresentationHeader.ToArray() : null;
+            var expectedHeader = expectedPresentationHeader is null ? null : expectedPresentationHeader.AsSpan().ToArray();
             proof = JsonInputCheck.OwnedCopy(proof);
 
             if (!string.Equals(proof.Type, DataIntegrityProof.DataIntegrityProofType, StringComparison.Ordinal)

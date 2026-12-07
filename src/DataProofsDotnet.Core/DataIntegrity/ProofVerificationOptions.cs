@@ -26,16 +26,15 @@ public sealed record ProofVerificationOptions
 
     /// <summary>
     /// When set, every proof must verify and carry this authenticated presentation header.
-    /// <see langword="null"/> leaves the header unchecked. An empty value requires an empty header, and so does a
-    /// null <c>byte[]</c> assigned here, which converts to an empty value.
-    /// A proof that verifies without a matching header fails with
+    /// <see langword="null"/>, including a null array, leaves the header unchecked. An empty array requires an empty
+    /// header. A proof that verifies without a matching header fails with
     /// <see cref="ProofProblemCodes.PresentationHeaderMismatch"/>.
-    /// The options keep their own copy of the expected bytes, taken when this property is set, so a later change to the
-    /// caller's buffer does not change the expectation. Record equality compares the bytes.
+    /// The options copy the bytes when this property is set and return a new copy each time it is read, so a later
+    /// change to the caller's array does not change the expectation. Record equality compares the bytes.
     /// </summary>
-    public ReadOnlyMemory<byte>? ExpectedPresentationHeader
+    public byte[]? ExpectedPresentationHeader
     {
-        get => _expectedPresentationHeader.Value;
+        get => _expectedPresentationHeader.Copy();
         init => _expectedPresentationHeader = new(value);
     }
 

@@ -8,7 +8,7 @@ internal static class PresentationHeaderVerification
     public static ProofVerificationResult Require(ProofVerificationResult result, byte[]? expected)
     {
         if (expected is null || !result.Verified
-            || (result.PresentationHeader is { } header && CryptographicOperations.FixedTimeEquals(header.Span, expected)))
+            || (result.PresentationHeader is { } header && CryptographicOperations.FixedTimeEquals(header, expected)))
         {
             return result;
         }

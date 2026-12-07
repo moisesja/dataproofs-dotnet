@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Collections;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -25,20 +24,20 @@ public sealed class PresentationHeaderPipelineTests
         // Two proofs that carry different headers: each must match the expectation itself (PR #88 review, M29).
         var set = Document(Proof("010203"), Proof("0909"));
 
-        var first = Pipeline.Verify(set, Key, new() { ExpectedPresentationHeader = new byte[] { 1, 2, 3 } });
+        var first = Pipeline.Verify(set, Key, new() { ExpectedPresentationHeader = [1, 2, 3] });
         first.Verified.Should().BeFalse();
         first.ProofResults.Select(r => r.Verified).Should().Equal(true, false);
-        first.ProofResults[0].PresentationHeader!.Value.ToArray().Should().Equal(1, 2, 3);
+        first.ProofResults[0].PresentationHeader.Should().Equal(1, 2, 3);
         first.ProofResults[1].Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
 
-        var second = Pipeline.Verify(set, Key, new() { ExpectedPresentationHeader = new byte[] { 9, 9 } });
+        var second = Pipeline.Verify(set, Key, new() { ExpectedPresentationHeader = [9, 9] });
         second.Verified.Should().BeFalse();
         second.ProofResults.Select(r => r.Verified).Should().Equal(false, true);
         second.ProofResults[0].Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
 
         var unchecked_ = Pipeline.Verify(set, Key);
         unchecked_.Verified.Should().BeTrue();
-        unchecked_.ProofResults.Select(r => r.PresentationHeader!.Value.ToArray()).Should().BeEquivalentTo(
+        unchecked_.ProofResults.Select(r => r.PresentationHeader).Should().BeEquivalentTo(
             new[] { new byte[] { 1, 2, 3 }, new byte[] { 9, 9 } }, o => o.WithStrictOrdering());
     }
 
@@ -56,79 +55,80 @@ public sealed class PresentationHeaderPipelineTests
         known.Reads.Should().BeGreaterThan(0);
         expected[0].Should().Be(0xff);
         result.Verified.Should().BeTrue();
-        result.ProofResults.Single().PresentationHeader!.Value.ToArray().Should().Equal(1, 2, 3);
+        result.ProofResults.Single().PresentationHeader.Should().Equal(1, 2, 3);
     }
 
     [Fact]
-    public void ANullArrayIsAnEmptyHeader_NotAnUnsetOne()
+    public void ANullArrayIsAnAbsentHeader_AndOnlyAnEmptyArrayIsAnEmptyOne()
     {
-        // byte[] converts implicitly to ReadOnlyMemory<byte>, a null array to an empty value. On the options that
-        // requires an empty header, and on a result it reports one. Only a null property means unset (PR #88 review).
+        // A null array assigned to either property leaves it unset, as the null literal does. Only an empty array is
+        // an authenticated empty header on a result, or requires one on the options (PR #88 review 6230122884).
         byte[]? missing = null;
-        var options = new ProofVerificationOptions { ExpectedPresentationHeader = missing };
-        options.ExpectedPresentationHeader.Should().NotBeNull();
-        options.ExpectedPresentationHeader!.Value.Length.Should().Be(0);
-        var reported = new ProofVerificationResult { Verified = true, PresentationHeader = missing };
-        reported.PresentationHeader.Should().NotBeNull();
-        reported.PresentationHeader!.Value.Length.Should().Be(0);
+        new ProofVerificationResult { Verified = true, PresentationHeader = missing }.PresentationHeader.Should().BeNull();
+        var unset = new ProofVerificationOptions { ExpectedPresentationHeader = missing };
+        unset.ExpectedPresentationHeader.Should().BeNull();
+        unset.Should().Be(new ProofVerificationOptions());
+        Pipeline.Verify(Document(Proof("01")), Key, unset).Verified.Should().BeTrue();
+        Pipeline.Verify(Document(Proof(null)), Key, unset).Verified.Should().BeTrue();
+        Pipeline.Verify(Document(Proof(null)), Key).ProofResults.Single().PresentationHeader.Should().BeNull();
 
-        Pipeline.Verify(Document(Proof("")), Key, options).Verified.Should().BeTrue();
-        var nonEmpty = Pipeline.Verify(Document(Proof("01")), Key, options);
+        new ProofVerificationResult { Verified = true, PresentationHeader = [] }.PresentationHeader.Should().BeEmpty();
+        var empty = new ProofVerificationOptions { ExpectedPresentationHeader = [] };
+        empty.ExpectedPresentationHeader.Should().BeEmpty();
+        Pipeline.Verify(Document(Proof("")), Key, empty).Verified.Should().BeTrue();
+        var nonEmpty = Pipeline.Verify(Document(Proof("01")), Key, empty);
         nonEmpty.Verified.Should().BeFalse();
         nonEmpty.ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
-        var noHeader = Pipeline.Verify(Document(Proof(null)), Key, options);
+        var noHeader = Pipeline.Verify(Document(Proof(null)), Key, empty);
+        noHeader.Verified.Should().BeFalse();
         noHeader.ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
-
-        Pipeline.Verify(Document(Proof("01")), Key, new() { ExpectedPresentationHeader = null }).Verified.Should().BeTrue();
-        Pipeline.Verify(Document(Proof("01")), Key, new()).Verified.Should().BeTrue();
     }
 
     [Fact]
     public void Results_CompareHeadersByContent()
     {
         // Two verifications of one proof each return their own header array; the results stay equal, as two
-        // successful results were before the header existed (PR #88 review, F3).
+        // successful results were before the header existed (PR #88 review).
         var one = Pipeline.Verify(Document(Proof("0102")), Key).ProofResults.Single();
         var two = Pipeline.Verify(Document(Proof("0102")), Key).ProofResults.Single();
-        one.PresentationHeader!.Value.ToArray().Should().Equal(1, 2);
+        one.PresentationHeader.Should().Equal(1, 2);
         (one.Proof == two.Proof).Should().BeTrue();
         (one == two).Should().BeTrue();
         one.GetHashCode().Should().Be(two.GetHashCode());
 
-        ProofVerificationResult Result(ReadOnlyMemory<byte>? header) => new() { Verified = true, PresentationHeader = header };
-        (Result(new byte[] { 1, 2 }) == Result(new byte[] { 1, 2 })).Should().BeTrue();
-        Result(new byte[] { 1, 2 }).GetHashCode().Should().Be(Result(new byte[] { 1, 2 }).GetHashCode());
-        (Result(new byte[] { 1, 2 }) == Result(new byte[] { 1, 3 })).Should().BeFalse();
-        (Result(new byte[] { 1, 2 }) == Result(new byte[] { 1, 2, 0 })).Should().BeFalse();
-        (Result(ReadOnlyMemory<byte>.Empty) == Result(null)).Should().BeFalse();
-        (Result(null) == Result(ReadOnlyMemory<byte>.Empty)).Should().BeFalse();
-        (Result(null) == Result(new byte[] { 1 })).Should().BeFalse();
-        (Result(ReadOnlyMemory<byte>.Empty) == Result(Array.Empty<byte>())).Should().BeTrue();
+        ProofVerificationResult Result(byte[]? header) => new() { Verified = true, PresentationHeader = header };
+        (Result([1, 2]) == Result([1, 2])).Should().BeTrue();
+        Result([1, 2]).GetHashCode().Should().Be(Result([1, 2]).GetHashCode());
+        (Result([1, 2]) == Result([1, 3])).Should().BeFalse();
+        (Result([1, 2]) == Result([1, 2, 0])).Should().BeFalse();
+        (Result([]) == Result(null)).Should().BeFalse();
+        (Result(null) == Result([])).Should().BeFalse();
+        (Result(null) == Result([1])).Should().BeFalse();
+        (Result([]) == Result([])).Should().BeTrue();
         (Result(null) == Result(null)).Should().BeTrue();
-        Result(new byte[] { 7 }).PresentationHeader!.Value.ToArray().Should().Equal(7);
+        Result([7]).PresentationHeader.Should().Equal(7);
         Result(null).PresentationHeader.Should().BeNull();
     }
 
     [Fact]
     public void Options_CompareExpectedHeadersByContent()
     {
-        ProofVerificationOptions Options(ReadOnlyMemory<byte>? header) => new() { ExpectedPresentationHeader = header };
-        (Options(new byte[] { 1, 2 }) == Options(new byte[] { 1, 2 })).Should().BeTrue();
-        Options(new byte[] { 1, 2 }).GetHashCode().Should().Be(Options(new byte[] { 1, 2 }).GetHashCode());
-        (Options(new byte[] { 1, 2 }) == Options(new byte[] { 2, 1 })).Should().BeFalse();
-        (Options(ReadOnlyMemory<byte>.Empty) == Options(null)).Should().BeFalse();
-        (Options(null) == Options(ReadOnlyMemory<byte>.Empty)).Should().BeFalse();
-        (Options(null) == Options(new byte[] { 1 })).Should().BeFalse();
+        ProofVerificationOptions Options(byte[]? header) => new() { ExpectedPresentationHeader = header };
+        (Options([1, 2]) == Options([1, 2])).Should().BeTrue();
+        Options([1, 2]).GetHashCode().Should().Be(Options([1, 2]).GetHashCode());
+        (Options([1, 2]) == Options([2, 1])).Should().BeFalse();
+        (Options([]) == Options(null)).Should().BeFalse();
+        (Options(null) == Options([])).Should().BeFalse();
+        (Options(null) == Options([1])).Should().BeFalse();
         (Options(null) == new ProofVerificationOptions()).Should().BeTrue();
-        (Options(new byte[] { 1 }) with { ExpectedChallenge = "c" }).ExpectedPresentationHeader!.Value.ToArray().Should().Equal(1);
+        (Options([1]) with { ExpectedChallenge = "c" }).ExpectedPresentationHeader.Should().Equal(1);
     }
 
     [Fact]
-    public void TheRecordsKeepTheirOwnCopyOfTheHeader()
+    public void TheRecordsCopyTheHeaderInAndOut()
     {
-        // The bytes are copied when the property is set, so neither a later change to the caller's buffer nor equality
-        // and hashing read it again: a record cannot move within a hash set, and a caller's memory manager runs only
-        // when the property is set (PR #88 review).
+        // The bytes are copied when the property is set and again each time it is read, so neither the caller's
+        // array nor an array the getter returned can change a record, or move it within a hash set (PR #88 review).
         byte[] callerBytes = [1, 2, 3];
         var result = new ProofVerificationResult { Verified = true, PresentationHeader = callerBytes };
         var options = new ProofVerificationOptions { ExpectedPresentationHeader = callerBytes };
@@ -136,22 +136,15 @@ public sealed class PresentationHeaderPipelineTests
         var optionSet = new HashSet<ProofVerificationOptions> { options };
 
         callerBytes[0] = 9;
+        result.PresentationHeader![1] = 9;
+        options.ExpectedPresentationHeader![1] = 9;
 
-        result.PresentationHeader!.Value.ToArray().Should().Equal(1, 2, 3);
-        options.ExpectedPresentationHeader!.Value.ToArray().Should().Equal(1, 2, 3);
+        result.PresentationHeader.Should().Equal(1, 2, 3);
+        options.ExpectedPresentationHeader.Should().Equal(1, 2, 3);
+        result.PresentationHeader.Should().NotBeSameAs(result.PresentationHeader);
         results.Should().Contain(result);
         optionSet.Should().Contain(options);
         Pipeline.Verify(Document(Proof("010203")), Key, options).Verified.Should().BeTrue();
-
-        var manager = new CountingMemory([1, 2, 3]);
-        var managed = new ProofVerificationResult { Verified = true, PresentationHeader = manager.Memory };
-        var managedOptions = new ProofVerificationOptions { ExpectedPresentationHeader = manager.Memory };
-        var reads = manager.Reads;
-        (managed == (managed with { })).Should().BeTrue();
-        (managedOptions == (managedOptions with { })).Should().BeTrue();
-        _ = managed.GetHashCode() + managedOptions.GetHashCode();
-        (managed == result).Should().BeTrue();
-        manager.Reads.Should().Be(reads);
     }
 
     private static JsonObject Proof(string? nonceHex)
@@ -214,33 +207,8 @@ public sealed class PresentationHeaderPipelineTests
             {
                 Verified = true,
                 Proof = proof,
-                // The cast makes no nonce a null header. Without it, `? array : null` is a byte[] and
-                // `? memory : null` a ReadOnlyMemory<byte>, and either null converts to an empty header
-                // (ANullArrayIsAnEmptyHeader_NotAnUnsetOne).
-                PresentationHeader = proof.Nonce is { } nonce ? Convert.FromHexString(nonce) : (ReadOnlyMemory<byte>?)null,
+                PresentationHeader = proof.Nonce is { } nonce ? Convert.FromHexString(nonce) : null,
             };
-    }
-
-    /// <summary>A caller's memory that counts how often its span is read.</summary>
-    private sealed class CountingMemory(byte[] bytes) : MemoryManager<byte>
-    {
-        public int Reads { get; private set; }
-
-        public override Span<byte> GetSpan()
-        {
-            Reads++;
-            return bytes;
-        }
-
-        public override MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
-
-        public override void Unpin()
-        {
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-        }
     }
 
     /// <summary>A caller's collection that runs code each time it is enumerated.</summary>

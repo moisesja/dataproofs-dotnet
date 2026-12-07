@@ -126,16 +126,24 @@ public sealed class Bbs2023ConformanceTests
         var (nonemptyProof, nonemptyUnsecured) = Split(nonempty);
         var key = VectorPublicKey(emptyProof.VerificationMethod!);
         var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
-        var expectEmpty = new ProofVerificationOptions { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty };
+        var expectEmpty = new ProofVerificationOptions { ExpectedPresentationHeader = [] };
 
         AssertVerifiedHeader(suite.VerifyProof(unsecured, emptyProof, key), []);
-        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, ReadOnlySpan<byte>.Empty), []);
-        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(nonemptyUnsecured, nonemptyProof, key, ReadOnlySpan<byte>.Empty));
+        AssertVerifiedHeader(suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, []), []);
+        AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(nonemptyUnsecured, nonemptyProof, key, []));
         AssertHeaderMismatch(suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, new byte[] { 1 }));
 
         AssertVerifiedHeader(pipeline.Verify(reveal, key).ProofResults.Single(), []);
         AssertVerifiedHeader(pipeline.Verify(reveal, key, expectEmpty).ProofResults.Single(), []);
         AssertHeaderMismatch(pipeline.Verify(nonempty, key, expectEmpty).ProofResults.Single());
+
+        // A null array is not an empty expectation: the direct method refuses it, and the option leaves the header
+        // unchecked, as the null literal does (PR #88 review 6230122884).
+        byte[]? missing = null;
+        var refuse = () => suite.VerifyProofWithPresentationHeader(unsecured, emptyProof, key, missing!);
+        refuse.Should().Throw<ArgumentNullException>().Which.ParamName.Should().Be("expectedPresentationHeader");
+        AssertVerifiedHeader(pipeline.Verify(nonempty, key, new() { ExpectedPresentationHeader = missing })
+            .ProofResults.Single(), [0x11, 0x33, 0x77, 0xaa]);
     }
 
     [BbsFact]
@@ -263,8 +271,7 @@ public sealed class Bbs2023ConformanceTests
     {
         result.Verified.Should().BeTrue();
         result.Problems.Should().BeEmpty();
-        result.PresentationHeader.HasValue.Should().BeTrue();
-        result.PresentationHeader.GetValueOrDefault().ToArray().Should().Equal(expected);
+        result.PresentationHeader.Should().NotBeNull().And.Equal(expected);
     }
 
     private static void AssertHeaderMismatch(ProofVerificationResult result)
@@ -374,9 +381,9 @@ public sealed class Bbs2023ConformanceTests
         AssertReason(pipeline.Verify(document, otherKey).ProofResults.Single(), "CRYPTOGRAPHIC_VERIFICATION_FAILED",
             "The BBS derived proof did not verify.");
 
-        var direct = suite.VerifyProofWithPresentationHeader(unsecured, proof, otherKey, ReadOnlySpan<byte>.Empty);
+        var direct = suite.VerifyProofWithPresentationHeader(unsecured, proof, otherKey, []);
         var throughPipeline = pipeline.Verify(document, otherKey,
-            new() { ExpectedPresentationHeader = ReadOnlyMemory<byte>.Empty }).ProofResults.Single();
+            new() { ExpectedPresentationHeader = [] }).ProofResults.Single();
         foreach (var failure in new[] { direct, throughPipeline })
         {
             AssertReason(failure, "CRYPTOGRAPHIC_VERIFICATION_FAILED", "The BBS derived proof did not verify.");

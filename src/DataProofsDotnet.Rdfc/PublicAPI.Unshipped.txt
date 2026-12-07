@@ -8,7 +8,7 @@ DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProof(System.Text.J
 DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable.get -> bool
 DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name.get -> string!
 DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof(System.Text.Json.JsonElement unsecuredDocument, DataProofsDotnet.DataIntegrity.DataIntegrityProof! proof, DataProofsDotnet.PublicKeyMaterial! publicKey) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
-DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader(System.Text.Json.JsonElement unsecuredDocument, DataProofsDotnet.DataIntegrity.DataIntegrityProof! proof, DataProofsDotnet.PublicKeyMaterial! publicKey, System.ReadOnlySpan<byte> expectedPresentationHeader) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
+DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader(System.Text.Json.JsonElement unsecuredDocument, DataProofsDotnet.DataIntegrity.DataIntegrityProof! proof, DataProofsDotnet.PublicKeyMaterial! publicKey, byte[]! expectedPresentationHeader) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
 const DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CryptosuiteName = "bbs-2023" -> string!
 DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite
 DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite.EcdsaRdfc2019Cryptosuite(DataProofsDotnet.Rdfc.IRdfCanonicalizer? canonicalizer = null) -> void

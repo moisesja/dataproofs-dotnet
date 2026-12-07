@@ -141,25 +141,28 @@ The data-loss audit only decides whether to refuse, so it changes no bytes, and 
 
 **Presentation header verification (issue #67).** A successful baseline BBS derived
 result returns the authenticated `PresentationHeader`, including a present empty byte
-sequence. Failures from the built-in suites and suites that supply no authenticated
+array. Failures from the built-in suites and suites that supply no authenticated
 header return null. Both pipeline entry points apply `ExpectedPresentationHeader` to
 every proof, and the direct `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 method accepts the expected bytes. It has its own name, not a `VerifyProof` overload,
 so `VerifyProof` keeps one candidate for method-group conversion and name-only
-reflection (PR #88 review). The options copy the expected bytes when the property is
-set, so later changes to the caller's buffer do not reach verification, and the direct
-method copies its span before it reads the proof's extension members or calls a
-canonicalizer. The verifier compares authenticated bytes in fixed time for equal
-lengths. A missing authenticated header or a mismatch on an otherwise verified proof
-returns `PROOF_VERIFICATION_ERROR` with reason `PRESENTATION_HEADER_MISMATCH`. Other
-verification failures retain their original reasons. A null option leaves the header
-unchecked. An empty expectation requires an empty authenticated header. A null
-`byte[]` assigned to either header property converts to an empty value: on the options
-it requires an empty header, and on a suite's result it reports one. A result also
-keeps its own copy of the header. Record equality of `ProofVerificationResult` and
-`ProofVerificationOptions` compares those copies by content, so the header does not
-make otherwise equal records unequal. Registered cryptosuites supply the verified
-bytes for their own proofs. The caller manages freshness and one-time use.
+reflection (PR #88 review). The verifier compares authenticated bytes in fixed time
+for equal lengths. A missing authenticated header or a mismatch on an otherwise
+verified proof returns `PROOF_VERIFICATION_ERROR` with reason
+`PRESENTATION_HEADER_MISMATCH`. Other verification failures retain their original
+reasons. Both header properties are `byte[]?`, so absence and an authenticated empty
+header stay distinct on ordinary assignment: a null array, like the null literal,
+leaves the option unset and the header unchecked, and on a result means that the suite
+authenticated no header. Only an empty array requires, or reports, an empty header.
+The direct method refuses a null array with `ArgumentNullException` rather than read
+it as empty (PR #88 review). Both records copy the bytes when the property is set and
+return a new copy each time it is read, so neither the caller's array nor a returned
+one can change a record, and record equality of `ProofVerificationResult` and
+`ProofVerificationOptions` compares the owned bytes by content, so the header does not
+make otherwise equal records unequal. The direct method copies the expected array
+before it reads the proof's extension members or calls a canonicalizer. Registered
+cryptosuites supply the verified bytes for their own proofs. The caller manages
+freshness and one-time use.
 
 ---
 

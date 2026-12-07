@@ -117,9 +117,9 @@ try
     ProofVerificationResult verified = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, presentationHeader);
     Console.WriteLine($"  VERIFIER derived proof verified: {verified.Verified}");
     Check(verified.Verified, "the derived proof verifies against the issuer's BBS public key");
-    Check(verified.PresentationHeader is { } verifiedHeader && verifiedHeader.Span.SequenceEqual(presentationHeader),
+    Check(verified.PresentationHeader is { } verifiedHeader && verifiedHeader.AsSpan().SequenceEqual(presentationHeader),
         "the successful verification result exposes the authenticated presentation header");
-    var wrongHeader = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, ReadOnlyMemory<byte>.Empty);
+    var wrongHeader = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, Array.Empty<byte>());
     Check(!wrongHeader.Verified && wrongHeader.Problems.Single().Reason == ProofProblemCodes.PresentationHeaderMismatch,
         "the verifier refuses a different expected presentation header");
     // A service admits a bounded small-document profile before JSON-LD expansion or native BBS.
@@ -247,13 +247,13 @@ static JsonElement Embed(JsonElement unsecured, DataIntegrityProof proof)
 }
 
 static ProofVerificationResult VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, DataIntegrityProof proof,
-    PublicKeyMaterial pk, ReadOnlyMemory<byte>? expectedPresentationHeader = null)
+    PublicKeyMaterial pk, byte[]? expectedPresentationHeader = null)
 {
     var unsecured = JsonObject.Create(reveal)!;
     unsecured.Remove("proof");
     var document = JsonSerializer.SerializeToElement(unsecured, DataProofsJsonOptions.Default);
     return expectedPresentationHeader is { } expected
-        ? suite.VerifyProofWithPresentationHeader(document, proof, pk, expected.Span)
+        ? suite.VerifyProofWithPresentationHeader(document, proof, pk, expected)
         : suite.VerifyProof(document, proof, pk);
 }
 
