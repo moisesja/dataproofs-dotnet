@@ -687,7 +687,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 proofConfig = proofConfig with { Context = docContext.Clone() };
             }
 
-            var disclosed = CreateVerifyData(unsecuredDocument, components);
+            VerifyData disclosed;
+            try
+            {
+                disclosed = CreateVerifyData(unsecuredDocument, components);
+            }
+            catch (JsonLdDataLossException)
+            {
+                return DataLossResult(proof);
+            }
+
             if (disclosed.Problem is not null)
             {
                 return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, disclosed.Problem, proof);
@@ -699,7 +708,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // equals the header committed by the proof and BBS verification fails — this is what
             // enforces mandatory disclosure. The header is recomputed here, NOT taken from the
             // holder-controlled derived proofValue.
-            var canonicalProofConfig = CanonicalizeProofConfig(proofConfig, verifying: true);
+            byte[] canonicalProofConfig;
+            try
+            {
+                canonicalProofConfig = CanonicalizeProofConfig(proofConfig, verifying: true);
+            }
+            catch (JsonLdDataLossException)
+            {
+                return DataLossResult(proof);
+            }
 
             // The pipeline decided on the proof's JSON; the header covers these bytes.
             if (ProofOptionsBinding.Mismatch(canonicalProofConfig, proofConfig) is { } mismatch)
@@ -736,14 +753,6 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // Capability faults propagate (a verifier with no BBS cannot make a verdict).
             throw;
         }
-        catch (JsonLdDataLossException)
-        {
-            // Content the canonical form would drop is unsigned, so it may have been altered (issue #36).
-            // Only the canonicalizer's own type: a ProofGenerationException it throws is unexpected (PR #86).
-            return ProofVerificationResult.Failure(
-                ProofProblemCodes.DataLossDetectionError,
-                "The reveal document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
-        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return ProofVerificationResult.Failure(
@@ -751,6 +760,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
     }
+
+    // Content the canonical form would drop is unsigned, so it may have been altered (issue #36). Reported for the
+    // canonicalizer's JsonLdDataLossException at the two canonicalization calls only, as the RDFC suites do: a
+    // ProofGenerationException it throws, or that type from other caller code, is unexpected (PR #86).
+    private static ProofVerificationResult DataLossResult(DataIntegrityProof proof) => ProofVerificationResult.Failure(
+        ProofProblemCodes.DataLossDetectionError,
+        "The reveal document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
 
     internal ProofVerificationResult? CheckProofMessageLimit(long messageCount, DataIntegrityProof proof)
     {

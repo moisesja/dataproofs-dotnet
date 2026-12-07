@@ -150,6 +150,41 @@ public sealed class Bbs2023ConformanceTests
             : ProofProblemCodes.ProofVerificationError);
     }
 
+    [BbsFact]
+    public void VerifyProof_ReportsDataLossOnlyFromTheCanonicalizationCalls()
+    {
+        // The BBS provider is caller code too. The same exception type from it is an unexpected failure.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, new ThrowingVerifyProofBbs(new JsonLdDataLossException("provider")));
+
+        var result = suite.VerifyProof(unsecured, proof, VectorPublicKey(proof.VerificationMethod!));
+
+        result.Problems.Should().ContainSingle().Which.Message.Should().Be("Verification failed unexpectedly (JsonLdDataLossException).");
+    }
+
+    // Throws from VerifyProof, after both canonicalization calls.
+    private sealed class ThrowingVerifyProofBbs(Exception toThrow) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => true;
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw toThrow;
+    }
+
     [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]
