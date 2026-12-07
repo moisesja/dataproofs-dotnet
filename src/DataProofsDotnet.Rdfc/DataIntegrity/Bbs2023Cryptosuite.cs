@@ -1122,15 +1122,17 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     private IReadOnlyList<string> DeskolemizedNQuads(JsonObject skolemized, IReadOnlyList<string> canonicalDocument,
         JsonLdContextCache? contexts)
     {
+        var element = JsonSerializer.SerializeToElement(skolemized, RdfcJson.JsonObjectTypeInfo);
         IReadOnlyList<string> skolemizedNQuads;
         try
         {
-            skolemizedNQuads = CanonicalNQuadLines(JsonSerializer.SerializeToElement(skolemized, RdfcJson.JsonObjectTypeInfo), contexts);
+            skolemizedNQuads = CanonicalLines(element, contexts);
         }
-        catch (ProofGenerationException)
+        catch (RdfCanonicalizationException)
         {
             // The original document canonicalized. An identifier that makes the
-            // projected layout invalid cannot be used for disclosure.
+            // projected layout invalid cannot be used for disclosure. Anything a
+            // caller's canonicalizer throws outside this contract is its own (PR #86).
             throw SkolemizationWouldChange();
         }
 
@@ -1183,6 +1185,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         return BlankNodeLabels.SplitLines(Encoding.UTF8.GetString(canonical));
     }
+
+    // The canonical N-Quads lines, with the canonicalizer's exceptions as it threw them.
+    private IReadOnlyList<string> CanonicalLines(JsonElement document, JsonLdContextCache? contexts)
+        => BlankNodeLabels.SplitLines(Encoding.UTF8.GetString(CanonicalizeJsonLd(document, contexts)));
 
     private byte[] CanonicalizeJsonLd(JsonElement document, JsonLdContextCache? contexts)
         => contexts is not null && _canonicalizer is RdfcDocumentCanonicalizer builtIn

@@ -493,6 +493,65 @@ public sealed class Bbs2023KeyStoreTests
         }
     }
 
+    public static TheoryData<string, string> SkolemizedInputFaults()
+    {
+        var rows = new TheoryData<string, string>();
+        foreach (var entry in new[] { "DeriveProof", "base proof from key bytes", "base proof from a key store" })
+        {
+            foreach (var fault in new[] { "generation", "generation with a data-loss cause", "typed RDF validation" })
+            {
+                rows.Add(entry, fault);
+            }
+        }
+
+        return rows;
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(SkolemizedInputFaults))]
+    public async Task ACanonicalizerFaultOnTheSkolemizedDocument_KeepsItsContract(string entry, string fault)
+    {
+        // PR #86 review: the caller's canonicalizer accepts the document as given and fails on the skolemized
+        // one, whose node ids are urn:bnid: IRIs. Only a typed RDF validation failure there means skolemization
+        // would change the document. Any other exception is the caller's and propagates as thrown.
+        Exception toThrow = fault switch
+        {
+            "generation" => new ProofGenerationException("caller canonicalizer"),
+            "generation with a data-loss cause" => new ProofGenerationException(
+                "caller canonicalizer", new JsonLdDataLossException("caller canonicalizer")),
+            _ => new RdfCanonicalizationException("caller canonicalizer"),
+        };
+        var canonicalizer = new JsonLdFaultingCanonicalizer((document, call) =>
+            document.GetRawText().Contains(JsonLdSkolemizer.UrnPrefix, StringComparison.Ordinal) ? toThrow : null);
+        var suite = new Bbs2023Cryptosuite(canonicalizer);
+        var (sk, hmacKey) = KeyMaterial();
+        var (recordingStore, info) = await StoreWithVectorKeyAsync();
+        using var store = recordingStore;
+
+        var thrown = entry switch
+        {
+            "DeriveProof" => Record.Exception(() => suite.DeriveProof(
+                Fx.Json("w3c", "vc-di-bbs", "TestVectors", "addSignedSDBase.json"), [], default)),
+            "base proof from key bytes" => await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
+                WindDoc(), BaseOptions(), sk, hmacKey, WindMandatory())),
+            _ => await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
+                WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory())),
+        };
+
+        Assert.Equal(1, canonicalizer.Thrown);
+        if (fault == "typed RDF validation")
+        {
+            var failure = Assert.IsType<ProofGenerationException>(thrown);
+            Assert.IsType<JsonLdDataLossException>(failure.InnerException);
+        }
+        else
+        {
+            Assert.Same(toThrow, thrown);
+        }
+
+        Assert.Empty(store.Calls);
+    }
+
     private sealed class FaultingVerifyBbs(Exception toThrow) : IBbsCryptoProvider
     {
         public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
@@ -1745,4 +1804,34 @@ public sealed class Bbs2023KeyStoreTests
             => type == typeof(byte[]) || type == typeof(ReadOnlyMemory<byte>) || type == typeof(Memory<byte>)
                 || type == typeof(IEnumerable<byte>) || type == typeof(IReadOnlyList<byte>);
     }
+}
+
+/// <summary>
+/// A canonicalizer of the caller's: the RDFC one, except that a JSON-LD call throws the exception
+/// <c>faultFor</c> returns for its input and 0-based call index. <see cref="Thrown"/> counts the throws, so a
+/// row can show that the fault was reached.
+/// </summary>
+internal sealed class JsonLdFaultingCanonicalizer(Func<JsonElement, int, Exception?> faultFor) : IRdfCanonicalizer
+{
+    private readonly RdfcDocumentCanonicalizer _inner = new();
+    private int _calls;
+
+    public int Thrown { get; private set; }
+
+    public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
+    {
+        if (faultFor(document, _calls++) is { } fault)
+        {
+            Thrown++;
+            throw fault;
+        }
+
+        return _inner.CanonicalizeJsonLd(document, hashAlgorithm);
+    }
+
+    public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
+        => _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
+
+    public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
+        => _inner.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm);
 }
