@@ -22,10 +22,10 @@ namespace DataProofsDotnet.Rdfc;
 /// dotNetRDF reference in the stack, PRD §2.2): nothing of those libraries leaks across the
 /// <see cref="IRdfCanonicalizer"/> boundary. Documents enter as <c>System.Text.Json</c>
 /// values, are handed to dotNetRDF as serialized JSON strings, and leave as canonical
-/// N-Quads. A cancellation the caller's loader throws itself propagates unchanged, unless its cause is a
-/// <see cref="TimeoutException"/> (an <c>HttpClient</c> timeout). Canonicalization failures surface as
-/// <see cref="RdfCanonicalizationException"/>, including any other exception from the loader, whatever its
-/// causes. Immutable
+/// N-Quads. A cancellation the caller's loader throws itself propagates unchanged, unless its
+/// <see cref="Exception.InnerException"/> is a <see cref="TimeoutException"/> (an <c>HttpClient</c> timeout).
+/// Canonicalization failures surface as <see cref="RdfCanonicalizationException"/>: the loader's own as itself,
+/// and any other loader exception, whatever its causes, as one that carries it. Immutable
 /// and thread-safe after construction (NFR-4).
 /// <para>
 /// Canonicalization <b>fails closed on data loss</b> (issue #36, VC Data Integrity 1.0 §2.4.3).

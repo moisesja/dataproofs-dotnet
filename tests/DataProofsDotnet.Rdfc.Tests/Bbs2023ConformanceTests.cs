@@ -215,7 +215,7 @@ public sealed class Bbs2023ConformanceTests
         }
         else
         {
-            // As on main: a canonicalization failure in bbs-2023 verification is an unexpected failure.
+            // The loader's failure is a canonicalization failure, which bbs-2023 verification reports as unexpected.
             suite.VerifyProof(unsecured, proof, publicKey).Problems.Should().ContainSingle()
                 .Which.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
         }

@@ -169,8 +169,9 @@ internal sealed class JsonLdContextCache(IDocumentLoader documentLoader)
     /// </summary>
     /// <remarks>
     /// The search stops at the exception the loader threw. A loader's own exception of any other type is a failure
-    /// to load the context, whatever its causes. HttpClient reports its timeout as a cancellation caused by a
-    /// <see cref="TimeoutException"/>, so that shape is a failure to load too, not the caller's cancellation.
+    /// to load the context, whatever its causes. HttpClient reports its timeout as a cancellation whose
+    /// <see cref="Exception.InnerException"/> is a <see cref="TimeoutException"/>, so that shape is a failure to
+    /// load too, not the caller's cancellation.
     /// </remarks>
     internal Exception? Recover(Exception exception)
     {

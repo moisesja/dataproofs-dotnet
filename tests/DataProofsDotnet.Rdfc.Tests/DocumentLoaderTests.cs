@@ -177,6 +177,45 @@ public sealed class DocumentLoaderTests
         Assert.Same(fault, thrown);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancellationWrappingHttpClientsTimeout_Propagates(bool skolemize)
+    {
+        // The boundary of the HttpClient rule: only the cancellation's own InnerException is read. A loader that
+        // rethrows HttpClient's timeout inside a cancellation of its own has chosen cancellation.
+        var fault = new OperationCanceledException("context fetch canceled", LoaderFailure("HttpClient's timeout"));
+        var canonicalizer = new RdfcDocumentCanonicalizer(new ThrowingDocumentLoader(fault));
+        using var document = JsonDocument.Parse("""{"@context":"https://www.w3.org/ns/credentials/v2","type":"VerifiableCredential"}""");
+
+        var thrown = Record.Exception(() =>
+        {
+            if (skolemize)
+            {
+                _ = canonicalizer.SkolemizeJsonLd(document.RootElement, canonicalizer.CreateContextCache());
+            }
+            else
+            {
+                _ = canonicalizer.CanonicalizeJsonLd(document.RootElement);
+            }
+        });
+
+        Assert.Same(fault, thrown);
+    }
+
+    [Fact]
+    public void AContextThatIsNotJson_KeepsItsOwnFailure()
+    {
+        // The canonicalizer's own failure, raised while dotNetRDF loads the context, surfaces as itself.
+        var canonicalizer = new RdfcDocumentCanonicalizer(new ContentDocumentLoader("not JSON"));
+        using var document = JsonDocument.Parse("""{"@context":"https://example.com/broken/v1","name":"x"}""");
+
+        var thrown = Record.Exception(() => canonicalizer.CanonicalizeJsonLd(document.RootElement));
+
+        Assert.IsType<RdfCanonicalizationException>(thrown).Message
+            .Should().Be("The context 'https://example.com/broken/v1' did not contain valid JSON.");
+    }
+
     [Fact]
     public void AnHttpClientTimeoutInACallersLoader_IsACanonicalizationFailure()
     {
@@ -300,6 +339,11 @@ internal sealed class CancelingDocumentLoader(OperationCanceledException fault) 
 internal sealed class ThrowingDocumentLoader(Exception fault) : IDocumentLoader
 {
     public LoadedContextDocument Load(Uri url) => throw fault;
+}
+
+internal sealed class ContentDocumentLoader(string content) : IDocumentLoader
+{
+    public LoadedContextDocument Load(Uri url) => new(url, content);
 }
 
 // A caller's loader that fetches every context with HttpClient and does not map its exceptions.
