@@ -297,6 +297,12 @@ jobs:
           set -euo pipefail
           "$SMOKE/aot/AotSmoke" emit "$SMOKE/aot.json"
           jq -e '.runtime.isDynamicCodeSupported == false and .runtime.reflectionEnabled == false and .runtime.bbsAvailable == true' "$SMOKE/aot.json" > /dev/null
+      - name: BLS key import with a host-registered native resolver
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet "$SMOKE/jit/AotSmoke.dll" bls-resolver-conflict
+          "$SMOKE/aot/AotSmoke" bls-resolver-conflict
       - name: compare — deterministic output byte-identical across all four legs
         run: dotnet "$SMOKE/jit/AotSmoke.dll" compare "$SMOKE/jit.json" "$SMOKE/trimmed.json" "$SMOKE/filebased.json" "$SMOKE/aot.json"
       - name: cross-verify — the native binary verifies the JIT run's artifacts, and JIT verifies the native run's

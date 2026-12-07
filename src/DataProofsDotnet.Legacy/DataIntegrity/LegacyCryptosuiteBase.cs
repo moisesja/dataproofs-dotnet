@@ -426,16 +426,6 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
             return false;
         }
 
-        // RDFC uses the document context when present. Only accept a supplied proof
-        // context when it agrees with that configuration. JCS signs its own nested proof.
-        if (variant == LegacyCanonicalization.Rdfc
-            && proofConfig.Context is { } proofContext
-            && unsecuredDocument.TryGetProperty("@context", out var documentContext)
-            && !JsonElement.DeepEquals(proofContext, documentContext))
-        {
-            return false;
-        }
-
         byte[] signingInput;
         string? mismatch = null;
         try
@@ -449,6 +439,18 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
         {
             transformationFailed = true;
             dataLoss = ex is JsonLdDataLossException;
+            return false;
+        }
+
+        // RDFC uses the document context when present. Only accept a supplied proof
+        // context when it agrees with that configuration. JCS signs its own nested proof.
+        // This runs after canonicalization, so canonicalization failures, data loss included,
+        // keep their own results.
+        if (variant == LegacyCanonicalization.Rdfc
+            && proofConfig.Context is { } proofContext
+            && unsecuredDocument.TryGetProperty("@context", out var documentContext)
+            && !JsonElement.DeepEquals(proofContext, documentContext))
+        {
             return false;
         }
 

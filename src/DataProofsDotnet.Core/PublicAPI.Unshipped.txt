@@ -20,6 +20,7 @@ const DataProofsDotnet.DataIntegrity.ProofPurposes.Authentication = "authenticat
 const DataProofsDotnet.DataIntegrity.ProofPurposes.CapabilityDelegation = "capabilityDelegation" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.CapabilityInvocation = "capabilityInvocation" -> string!
 const DataProofsDotnet.DataIntegrity.ProofPurposes.KeyAgreement = "keyAgreement" -> string!
+DataProofsDotnet.BlsPublicKeyValidationUnavailableException
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.CryptosuiteRegistry() -> void
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.GetByName(string? name) -> DataProofsDotnet.DataIntegrity.ICryptosuite?

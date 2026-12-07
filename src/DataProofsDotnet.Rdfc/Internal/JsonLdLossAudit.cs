@@ -263,7 +263,7 @@ internal static class JsonLdLossAudit
             : MalformedIri;
     }
 
-    private static JToken ReadJson(string json)
+    internal static JToken ReadJson(string json)
     {
         using var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None };
         return JToken.ReadFrom(reader);
@@ -312,7 +312,7 @@ internal static class JsonLdLossAudit
         {
             unresolved = JsonLdProcessor.Expand(WithoutBase(ReadJson(json)), contexts.Options(WithoutBase), new List<JsonLdProcessorWarning>());
         }
-        catch (Exception ex) when (RdfcDocumentCanonicalizer.RecoverJsonLdException(ex) is not OperationCanceledException)
+        catch (Exception ex) when (contexts.Recover(ex) is not OperationCanceledException)
         {
             return true;
         }
@@ -362,7 +362,7 @@ internal static class JsonLdLossAudit
             probed = JsonLdProcessor.Expand(WithIndexAs(ReadJson(json), probe), contexts.Options(c => WithIndexAs(c, probe)), warnings);
         }
         catch (JsonLdProcessorException ex)
-            when (RdfcDocumentCanonicalizer.RecoverJsonLdException(ex) is not OperationCanceledException)
+            when (contexts.Recover(ex) is not OperationCanceledException)
         {
             // A set or value object, which takes no property, now holds one.
             return true;

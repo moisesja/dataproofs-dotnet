@@ -446,17 +446,21 @@ public abstract class Issue61OptionsCopyTestsBase
         Suite.VerifyProof(Document(), proof, PublicKey).Verified.Should().BeTrue();
     }
 
-    protected async Task AssertSigningKeyTypeSnapshotAsync(bool throughThePipeline, ICryptosuite? suite = null)
+    protected async Task AssertSigningKeyTypeSnapshotAsync(
+        bool throughThePipeline, ICryptosuite? suite = null, ISigner? signer = null, Action? beforeVerify = null)
     {
         // The steps that depend on the key type (the support check, the hash, the RDFC canonicalization hash, the
         // signature encoding) each read KeyType again, so a signer that answered differently got a proof made with
         // two key types. The suites now read it once (PR #62 follow-up d3).
-        var later = Signer.KeyType == KeyType.P384 ? KeyType.P256 : KeyType.P384;
+        signer ??= Signer;
+        var publicKey = PublicKeyMaterial.FromRaw(signer.KeyType, signer.PublicKey.Span);
+        var later = signer.KeyType == KeyType.P384 ? KeyType.P256 : KeyType.P384;
 
-        var proof = await IssueAsync(Document(), WithNote(), new ShiftingKeyTypeSigner(Signer, later), throughThePipeline, suite);
+        var proof = await IssueAsync(
+            Document(), WithNote(), new ShiftingKeyTypeSigner(signer, later), throughThePipeline, suite, publicKey, beforeVerify);
 
-        WithoutSignature(proof).Should().Be(WithoutSignature(await Suite.CreateProofAsync(Document(), WithNote(), Signer)));
-        Suite.VerifyProof(Document(), proof, PublicKey).Verified.Should().BeTrue();
+        WithoutSignature(proof).Should().Be(WithoutSignature(await Suite.CreateProofAsync(Document(), WithNote(), signer)));
+        Suite.VerifyProof(Document(), proof, publicKey).Verified.Should().BeTrue();
     }
 
     public static TheoryData<string, bool> RewriteCases() => new()
@@ -692,9 +696,15 @@ public abstract class Issue61OptionsCopyTestsBase
         // An RDF canonicalizer of the caller's runs during verification and is handed the suite's copy, so rewriting
         // the caller's buffer cannot make a tampered document verify, nor a signed one fail (PR #62 review: no row
         // covered this route, which gave the wrong verdict before). Suites that take no canonicalizer have no such route.
+        // The verdict is the same when the callback never runs, so the row also asserts that verification called it.
         var (buffer, at, original) = SignedBuffer(documentHasContext);
         var other = (byte)(original + 1);
-        var suite = createSuite(() => buffer[at] = tampered ? original : other);
+        var canonicalizerRan = false;
+        var suite = createSuite(() =>
+        {
+            canonicalizerRan = true;
+            buffer[at] = tampered ? original : other;
+        });
 
         var signed = await Suite.CreateProofAsync(HostileJson.Parse(Encoding.UTF8.GetString(buffer)), NoteOptions(documentHasContext), Signer);
         if (tampered)
@@ -704,7 +714,10 @@ public abstract class Issue61OptionsCopyTestsBase
 
         using var document = JsonDocument.Parse(buffer.AsMemory());
 
-        suite.VerifyProof(document.RootElement, signed, PublicKey).Verified.Should().Be(!tampered);
+        var result = suite.VerifyProof(document.RootElement, signed, PublicKey);
+
+        result.Verified.Should().Be(!tampered);
+        canonicalizerRan.Should().BeTrue("verification must run the caller's canonicalizer for this row to test anything");
     }
 
     // The bytes of a document to sign, with the position of one character in it and that character.
@@ -842,7 +855,8 @@ public abstract class Issue61OptionsCopyTestsBase
         => IssueAsync(Document(), options, signer, throughThePipeline);
 
     private async Task<DataIntegrityProof> IssueAsync(
-        JsonElement document, DataIntegrityProof options, ISigner signer, bool throughThePipeline, ICryptosuite? suite = null)
+        JsonElement document, DataIntegrityProof options, ISigner signer, bool throughThePipeline,
+        ICryptosuite? suite = null, PublicKeyMaterial? publicKey = null, Action? beforeVerify = null)
     {
         if (!throughThePipeline)
         {
@@ -851,7 +865,8 @@ public abstract class Issue61OptionsCopyTestsBase
 
         var pipeline = Pipeline(suite);
         var secured = await pipeline.AddProofAsync(document, options, signer);
-        pipeline.Verify(secured, PublicKey).Verified.Should().BeTrue();
+        beforeVerify?.Invoke();
+        pipeline.Verify(secured, publicKey ?? PublicKey).Verified.Should().BeTrue();
         secured.GetProperty("proof").EnumerateObject().Count(member => member.Name == "proofValue").Should().Be(1);
         return secured.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
     }
