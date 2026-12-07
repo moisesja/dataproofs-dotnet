@@ -124,6 +124,33 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsTheory]
+    [InlineData("reveal document", false)]
+    [InlineData("reveal document", true)]
+    [InlineData("proof configuration", false)]
+    [InlineData("proof configuration", true)]
+    public void VerifyProof_ReportsDataLossOnlyForTheCanonicalizersTypedFailure(string input, bool typed)
+    {
+        // A JsonLdDataLossException is the canonicalizer's data-loss signal. A ProofGenerationException the
+        // caller's canonicalizer throws, whatever its cause, is an unexpected failure (PR #86).
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var publicKey = VectorPublicKey(proof.VerificationMethod!);
+        Exception fault = typed
+            ? new JsonLdDataLossException("caller canonicalizer")
+            : new ProofGenerationException("caller canonicalizer", new JsonLdDataLossException("caller canonicalizer"));
+        var canonicalizer = new JsonLdFaultingCanonicalizer((document, call) =>
+            document.TryGetProperty("cryptosuite", out _) == (input == "proof configuration") ? fault : null);
+
+        var result = new Bbs2023Cryptosuite(canonicalizer).VerifyProof(unsecured, proof, publicKey);
+
+        Assert.Equal(1, canonicalizer.Thrown);
+        result.Verified.Should().BeFalse();
+        result.Problems.Should().ContainSingle().Which.Code.Should().Be(typed
+            ? ProofProblemCodes.DataLossDetectionError
+            : ProofProblemCodes.ProofVerificationError);
+    }
+
+    [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void VerifyProof_ALoaderFailureThatCarriesACancellationIsAFailedResult(bool throughPipeline)

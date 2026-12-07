@@ -699,7 +699,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // equals the header committed by the proof and BBS verification fails — this is what
             // enforces mandatory disclosure. The header is recomputed here, NOT taken from the
             // holder-controlled derived proofValue.
-            var canonicalProofConfig = CanonicalizeProofConfig(proofConfig);
+            var canonicalProofConfig = CanonicalizeProofConfig(proofConfig, verifying: true);
 
             // The pipeline decided on the proof's JSON; the header covers these bytes.
             if (ProofOptionsBinding.Mismatch(canonicalProofConfig, proofConfig) is { } mismatch)
@@ -736,9 +736,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // Capability faults propagate (a verifier with no BBS cannot make a verdict).
             throw;
         }
-        catch (ProofGenerationException ex) when (ex.InnerException is JsonLdDataLossException)
+        catch (JsonLdDataLossException)
         {
             // Content the canonical form would drop is unsigned, so it may have been altered (issue #36).
+            // Only the canonicalizer's own type: a ProofGenerationException it throws is unexpected (PR #86).
             return ProofVerificationResult.Failure(
                 ProofProblemCodes.DataLossDetectionError,
                 "The reveal document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
@@ -1024,7 +1025,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     // reveal is never skolemized: it is canonicalized exactly as a reference verifier would.
     private VerifyData CreateVerifyData(JsonElement revealDocument, Bbs2023ProofValue.DerivedProofComponents components)
     {
-        var canonical = CanonicalNQuadLines(revealDocument);
+        var canonical = CanonicalNQuadLines(revealDocument, verifying: true);
 
         // Every blank node of the reveal must be in the holder's label map; an unmapped label would
         // keep its c14n name and could never match a signed message.
@@ -1166,24 +1167,25 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
     }
 
-    private IReadOnlyList<string> CanonicalNQuadLines(JsonElement document, JsonLdContextCache? contexts = null)
+    // Creation and derivation report the canonicalizer's typed failures as ProofGenerationException.
+    // Verification keeps its JsonLdDataLossException as thrown, so that VerifyProof reports data loss
+    // for that type only and not for a ProofGenerationException a caller's canonicalizer throws (PR #86).
+    private IReadOnlyList<string> CanonicalNQuadLines(JsonElement document, JsonLdContextCache? contexts = null,
+        bool verifying = false)
     {
-        byte[] canonical;
         try
         {
-            canonical = CanonicalizeJsonLd(document, contexts);
+            return CanonicalLines(document, contexts);
         }
-        catch (JsonLdDataLossException ex)
+        catch (JsonLdDataLossException ex) when (!verifying)
         {
             // VC Data Integrity 1.0 §2.4.3: what JSON-LD processing drops would not be signed (issue #36).
             throw new ProofGenerationException(DataLossMessage, ex);
         }
-        catch (RdfCanonicalizationException ex)
+        catch (RdfCanonicalizationException ex) when (ex is not JsonLdDataLossException)
         {
             throw new ProofGenerationException("The document could not be RDFC-canonicalized.", ex);
         }
-
-        return BlankNodeLabels.SplitLines(Encoding.UTF8.GetString(canonical));
     }
 
     // The canonical N-Quads lines, with the canonicalizer's exceptions as it threw them.
@@ -1239,17 +1241,19 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return Hash.Sha256(canonical);
     }
 
-    private byte[] CanonicalizeProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts = null)
+    // Translated as CanonicalNQuadLines translates.
+    private byte[] CanonicalizeProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts = null,
+        bool verifying = false)
     {
         try
         {
             return CanonicalizeJsonLd(JsonSerializer.SerializeToElement(proofConfig, RdfcJson.ProofTypeInfo), contexts);
         }
-        catch (JsonLdDataLossException ex)
+        catch (JsonLdDataLossException ex) when (!verifying)
         {
             throw new ProofGenerationException(DataLossMessage, ex);
         }
-        catch (RdfCanonicalizationException ex)
+        catch (RdfCanonicalizationException ex) when (ex is not JsonLdDataLossException)
         {
             throw new ProofGenerationException("The proof configuration could not be RDFC-canonicalized.", ex);
         }
