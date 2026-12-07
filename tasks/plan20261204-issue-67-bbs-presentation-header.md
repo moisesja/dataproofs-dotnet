@@ -23,6 +23,10 @@ the authenticated value after successful verification.
    The existing three-argument suite call remains. A required fourth
    `ReadOnlySpan<byte>` argument gives the direct call the same check without
    extending the third-party suite interface.
+   *Amended 2026-12-07 (PR #88 review 6227469727, P2):* the fourth argument made a
+   second `VerifyProof` overload, which broke `var verify = suite.VerifyProof;`
+   (CS8917) and name-only reflection. The direct check is now a separate method,
+   `VerifyProofWithPresentationHeader`, and `VerifyProof` keeps its one signature.
 2. Compare only successful outcomes using the same fixed-time comparator on
    both paths. A non-matching or missing authenticated header yields
    `PROOF_VERIFICATION_ERROR` with a specific reason and fixed message. In the
@@ -47,6 +51,9 @@ The issue diff implements the options, authenticated result and direct overload,
 one shared comparer, and coverage in the BBS sample and AOT smoke. Existing
 typed calls and the suite interface retain their signatures. Reflection on the
 BBS verification method by name alone now requires signature selection.
+*Correction 2026-12-07:* the overload also broke method-group conversion of
+`VerifyProof`. Round 1 below renamed the new entry point, so name-only reflection
+binds again.
 
 The targeted tests on predecessor 67b8e18 reported missing API symbols. Isolated
 runtime controls retained the added API while changing the policy, using the
@@ -96,3 +103,64 @@ no textual conflicts.
   - Key-store filters: RDFC 147 and Core 4 passed, 0 skipped. The pinned JavaScript stack verifies four
     disclosures. Branch whitespace is clean.
   - The ac-12 AOT legs and the ac-10 package install were left to CI.
+
+### PR #88 review, round 1 (review 6227469727 on f3df259, 2026-12-07T18:42:38Z)
+
+One thorough review (one P2, two P3), with no PR comments or inline comments. The owner asked for the review's
+fixes and also for FR-3's general description of verification reasons to name the new reason.
+
+**Review findings, reproduced on f3df259**
+
+| # | Finding | Reproduction on f3df259 | Fix | Proof |
+|---|---|---|---|---|
+| R1 [P2] | The second `VerifyProof` overload breaks `var verify = suite.VerifyProof;` | `Bbs2023SourceCompatibilityTests` fails to compile with CS8917. With an explicitly typed delegate it compiles, and then `GetMethod("VerifyProof")` throws `AmbiguousMatchException` | 3c9260b: the new entry point is `VerifyProofWithPresentationHeader`. The call sites, the API baseline, the samples-coverage report, the CHANGELOG, FR-12 and the sample README follow | The test passes from 3c9260b |
+| R2 [P3] | The mixed-set test runs in one order only | M1 (check only the last proof) passes the original order | c7d0bd2: a theory over both orders that asserts the suite at each position, each result and the verdict | M1 fails the reversed order, and M2 (check only the first proof) fails the original order |
+| R3 [P3] | The sample's fixed header has no label | Wording | 7b712cc: the value is the W3C vector's header (`BBSDeriveMaterial.json`, `presentationHeaderHex: 113377aa`), and a live verifier generates a fresh header per request and accepts it once | `DerivedProof_RequireOrReadPresentationHeader` reads `11 33 77 aa` from the vector |
+| O1 | FR-3 does not name `PRESENTATION_HEADER_MISMATCH` | The PRD at f3df259 names it only in FR-12 | b51f635, narrowed in 41e1d35 | See the claim audit |
+
+Claim audit after b51f635: FR-3 names both pipeline entry points, but the raw-key `Verify` on a proof without a
+header was untested. 41e1d35 adds that test; M3 (the raw-key `Verify` drops the expectation) fails both theory cases.
+41e1d35 also replaces FR-3's "whatever its suite" with the tested scope, and fixes the compatibility test's statement
+of the natural-type rule.
+
+**Adversarial pass 1** (fresh agent at b51f635, whole PR against main). I reproduced every row with the agent's
+probes, run myself.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| A1 | FR-12 said the verifier "snapshots the expectation before invoking caller-supplied code", but the document copy reads a caller's `MemoryManager<byte>` first | P3 | PR | 6049c42 states only what the tests pin |
+| A2 | A null `byte[]` converts to an empty `ReadOnlyMemory<byte>`. On the options it requires an empty header. I found the same conversion on a result, which then reports one, in my own fake suite, and also for `cond ? memory : null` | P3 | PR | 2d351ad test and XML docs; 6049c42 PRD, CHANGELOG, README. Type kept; see "Not folded in" |
+| A3 | Two successful `VerifyProof` results for one BBS proof stopped being equal (`ReadOnlyMemory` compares references) | P3 | PR | 2d351ad: `ByteContent` owned copy, compared by content |
+| A4 | Surviving placements: later header-carrying proofs unchecked after a match; the direct-path copy after the extension dictionary; the pipeline copy after `KnownContexts` | P3 | PR | 2d351ad tests. M29′ and M30 each fail only their new test. M31 failed its test before the owned copy; after it, the public API gives caller code no way to change the options' bytes, so M31 has no effect a test can observe |
+| A5 | This plan still described the overload | P3 | Repair | The dated amendments above and this section |
+
+**Adversarial pass 2** (fresh agent at 7cbdc31). Its findings were fixed by rewriting the unpushed 5ad5461 and 7cbdc31 as 2d351ad and 6049c42.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| B1 | Content equality read the caller's memory at every comparison: a caller's `MemoryManager` could throw from `==`, and a hash key moved when the caller changed its array | P3 | Repair | 2d351ad copies the bytes when the property is set. `TheRecordsKeepTheirOwnCopyOfTheHeader` fails without the copy (mutant C1) |
+| B2 | A one-sided null branch in `ByteContent.Equals` survived | P3 | Repair | Reverse-order null comparisons; mutant C2 fails both equality tests |
+| B3 | The 7cbdc31 message claimed the tests pin "after the document" | P3 | Repair | The message and FR-12 no longer claim it |
+| B4 | "Two results for the same proof stay equal" overclaimed: other members still compare by reference | P3 | Repair | FR-12 now says the header does not make otherwise equal records unequal |
+
+Mutant C3 (the copy without its nullable cast, so a null becomes empty) fails three tests. No pass 3: the pass-2
+fixes are small, and each is backed by a test that fails without it.
+
+**Verification at 6049c42** (the plan commit after it changes only this file):
+
+- The Release build with `--no-incremental /warnaserror` had 0 warnings and 0 errors.
+- 5,083 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 795, Legacy 617,
+  RDFC 1,452.
+- ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. The key-store filters pass (RDFC 147 and Core 4, 0 skipped).
+  The pinned JavaScript stack verifies four disclosures. Branch whitespace is clean.
+- The ac-12 AOT legs and the ac-10 package install are left to CI. Pass 2 reported a local osx-arm64 AOT publish and
+  parity run on 7cbdc31; I did not re-run it.
+
+**Not folded in (owner's call)**
+
+- The header properties' type. `ReadOnlyMemory<byte>?` (Decision 1) lets a null `byte[]`, `cond ? array : null` or
+  `cond ? memory : null` become an empty header. The alternatives that remove the conversion trade it for other costs:
+  - `byte[]?`: a mutable array.
+  - `IReadOnlyList<byte>?`: unidiomatic for bytes.
+
+  The type is kept, the behaviour is pinned by tests, and the docs state it.
