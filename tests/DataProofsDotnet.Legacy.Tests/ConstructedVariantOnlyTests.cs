@@ -148,10 +148,47 @@ public class ConstructedVariantOnlyTests
         result.Verified.Should().BeFalse();
         result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
 
+        // The signing input took the document's context, so the same proofValue verifies once the
+        // conflicting context is removed or set to the document's.
+        Verify(strict, differentContext with { Context = null }).Verified.Should().BeTrue();
+        Verify(strict, differentContext with { Context = document.GetProperty("@context").Clone() }).Verified.Should().BeTrue();
+
         // A JCS-first verifier also applies the context rule when it tries RDFC.
         var fallback = Suite(legacyType, LegacyCanonicalization.Jcs, LegacyVariantVerification.Both);
         Verify(fallback, issued).Verified.Should().BeTrue();
         Verify(fallback, differentContext).Verified.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, false)]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, true)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, false)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, true)]
+    public async Task Rdfc_ComparesTheProofContextAsJson(string legacyType, bool throughPipeline)
+    {
+        var document = Fx.Mutate(Document(legacyType), value => value["@context"]!.AsArray().Add(new JsonObject
+        {
+            ["title"] = "https://schema.org/name",
+            ["summary"] = "https://schema.org/description",
+        }));
+        var (issued, publicKey) = await SignAsync(legacyType, LegacyCanonicalization.Rdfc, document);
+        var strict = Suite(legacyType, LegacyCanonicalization.Rdfc, LegacyVariantVerification.ConstructedVariantOnly);
+
+        // The same members in another order: equal as JSON, different as text.
+        var context = document.GetProperty("@context").Deserialize<JsonArray>()!;
+        context[^1] = new JsonObject
+        {
+            ["summary"] = "https://schema.org/description",
+            ["title"] = "https://schema.org/name",
+        };
+        var reordered = issued with { Context = Fx.ToElement(context) };
+        reordered.Context!.Value.GetRawText().Should().NotBe(document.GetProperty("@context").GetRawText());
+
+        var result = throughPipeline
+            ? VerifyThroughPipeline(strict, document, reordered, publicKey)
+            : strict.VerifyProof(document, reordered, publicKey);
+
+        result.Verified.Should().BeTrue();
     }
 
     [Theory]
@@ -255,6 +292,31 @@ public class ConstructedVariantOnlyTests
         both.Verified.Should().BeFalse();
         both.Problems.Should().ContainSingle().Which.Code.Should().NotBe(ProofProblemCodes.DataLossDetectionError,
             "Both keeps its dual-variant result codes");
+    }
+
+    [Theory]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, false)]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, true)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, false)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, true)]
+    public async Task Rdfc_DataLoss_IsReportedWhenTheProofKeepsItsIssuedContext(string legacyType, bool throughPipeline)
+    {
+        var (issued, publicKey) = await SignAsync(legacyType, LegacyCanonicalization.Rdfc);
+        issued.Context.Should().NotBeNull("an issued RDFC proof carries the document's context");
+
+        // Without undefined-terms/v2, its last entry, nothing defines "claim", so RDFC would drop it.
+        var tampered = Fx.Mutate(Document(legacyType), document =>
+        {
+            var context = document["@context"]!.AsArray();
+            context.RemoveAt(context.Count - 1);
+        });
+        var strict = Suite(legacyType, LegacyCanonicalization.Rdfc, LegacyVariantVerification.ConstructedVariantOnly);
+
+        var result = throughPipeline
+            ? VerifyThroughPipeline(strict, tampered, issued, publicKey)
+            : strict.VerifyProof(tampered, issued, publicKey);
+
+        result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
     }
 
     [Fact]

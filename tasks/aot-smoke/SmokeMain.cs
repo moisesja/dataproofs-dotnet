@@ -7,6 +7,7 @@
 //   AotSmoke emit <report.json>             run every path, self-verify, write the report
 //   AotSmoke verify <report.json>           verify another run's outputs (signatures, envelopes, JWEs)
 //   AotSmoke compare <a.json> <b.json> ...  the "deterministic" sections must be byte-identical
+//   AotSmoke bls-resolver-conflict          check BLS key imports in a separate host process
 //
 // CI runs it under JIT, under JIT with reflection-based serialization disabled, as a .NET 10
 // file-based app and as a native-AOT binary; see tasks/aot-smoke/README.md. Every failed expectation
@@ -24,10 +25,15 @@ namespace DataProofsDotnet.Tools.AotSmoke;
 /// </summary>
 public static class SmokeMain
 {
-    /// <summary>Runs one mode (<c>emit</c>, <c>verify</c> or <c>compare</c>) and returns the exit code.</summary>
+    /// <summary>Runs a smoke-test mode and returns its exit code.</summary>
     public static async Task<int> RunAsync(string[] args)
     {
         IlCanary.Run();
+        if (args is ["bls-resolver-conflict"])
+        {
+            return BlsKeyImportProbe.CheckResolverConflict();
+        }
+
         ISmokePath[] paths =
         [
             new ProofInputPath(),
@@ -84,7 +90,7 @@ public static class SmokeMain
                 return Compare([first, second, .. rest]);
 
             default:
-                Console.Error.WriteLine("usage: AotSmoke emit <report.json> | verify <report.json> | compare <a.json> <b.json> [...]");
+                Console.Error.WriteLine("usage: AotSmoke emit <report.json> | verify <report.json> | compare <a.json> <b.json> [...] | bls-resolver-conflict");
                 return 2;
         }
     }

@@ -12,9 +12,10 @@ namespace DataProofsDotnet;
 /// <remarks>
 /// Byte conventions match NetCrypto/NetCid: raw 32 bytes for Ed25519/X25519, SEC1
 /// compressed points for the NIST and secp256k1 curves (33/49/67 bytes), and compressed
-/// G1/G2 points for BLS12-381. NetCrypto checks canonical lengths, validates the
-/// NIST and secp256k1 points on their curves, and validates BLS12-381 points using its
-/// native point validator. Instances are immutable and thread-safe.
+/// G1/G2 points for BLS12-381. Raw and Multikey imports require canonical key
+/// lengths. NetCrypto validates NIST and secp256k1 points on their curves and
+/// validates compressed BLS12-381 points through all three import factories.
+/// Instances are immutable and thread-safe.
 /// </remarks>
 public sealed class PublicKeyMaterial
 {
@@ -39,7 +40,7 @@ public sealed class PublicKeyMaterial
     /// <paramref name="keyType"/>.
     /// </summary>
     /// <exception cref="ArgumentException">The bytes are not a valid public key for the key type.</exception>
-    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
+    /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
     public static PublicKeyMaterial FromRaw(KeyType keyType, ReadOnlySpan<byte> keyBytes)
         => FromCanonicalKey(keyType, keyBytes, nameof(keyBytes));
 
@@ -49,7 +50,7 @@ public sealed class PublicKeyMaterial
     /// and checked by NetCrypto.
     /// </summary>
     /// <exception cref="ArgumentException">The value is not a valid Multikey.</exception>
-    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
+    /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
     public static PublicKeyMaterial FromMultikey(string publicKeyMultibase)
     {
         ArgumentException.ThrowIfNullOrEmpty(publicKeyMultibase);
@@ -78,18 +79,35 @@ public sealed class PublicKeyMaterial
     /// Creates key material from a public <see cref="JsonWebKey"/> (the single
     /// Microsoft.IdentityModel.Tokens type admitted by this library's API surface).
     /// EC coordinates are validated on-curve and normalized to compressed SEC1 form.
-    /// BLS keys are validated as canonical compressed points in the prime-order subgroup,
+    /// BLS public keys are validated as canonical compressed points in the prime-order subgroup,
     /// with the identity excluded.
     /// </summary>
     /// <exception cref="ArgumentException">The JWK is malformed or unsupported, or its BLS key is invalid.</exception>
-    /// <exception cref="System.Security.Cryptography.CryptographicException">The EC JWK has invalid coordinates.</exception>
-    /// <exception cref="TypeInitializationException">The native BLS validator could not initialize during BLS key import.</exception>
+    /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The EC coordinates are invalid.</exception>
     public static PublicKeyMaterial FromJsonWebKey(JsonWebKey publicKeyJwk)
     {
         ArgumentNullException.ThrowIfNull(publicKeyJwk);
 
-        var (keyType, publicKey) = JwkConverter.ExtractPublicKey(publicKeyJwk);
-        return new PublicKeyMaterial(keyType, publicKey);
+        // NetCrypto 1.9.1's ExtractPublicKey reads these four fields. Use the same
+        // owned snapshot for extraction and classification.
+        var jwk = new JsonWebKey
+        {
+            Kty = publicKeyJwk.Kty,
+            Crv = publicKeyJwk.Crv,
+            X = publicKeyJwk.X,
+            Y = publicKeyJwk.Y,
+        };
+        var isBls = jwk.Kty == "OKP" && jwk.Crv is "BLS12381G1" or "BLS12381G2";
+        try
+        {
+            var (keyType, publicKey) = JwkConverter.ExtractPublicKey(jwk);
+            return new PublicKeyMaterial(keyType, publicKey);
+        }
+        catch (Exception ex) when (isBls && IsBlsValidatorUnavailable(ex))
+        {
+            throw new BlsPublicKeyValidationUnavailableException(ex);
+        }
     }
 
     /// <summary>Encodes this key as a W3C Multikey <c>publicKeyMultibase</c> string.</summary>
@@ -116,5 +134,25 @@ public sealed class PublicKeyMaterial
         {
             throw new ArgumentException($"The bytes are not a valid {keyType} public key.", parameterName, ex);
         }
+        catch (Exception ex) when (
+            (keyType is KeyType.Bls12381G1 or KeyType.Bls12381G2) && IsBlsValidatorUnavailable(ex))
+        {
+            throw new BlsPublicKeyValidationUnavailableException(ex);
+        }
+    }
+
+    private static bool IsBlsValidatorUnavailable(Exception exception)
+    {
+        // Both callers have selected BLS. A duplicate native resolver is reported
+        // from its binding initializer, and Native AOT may omit initializer names.
+        var initializationFailed = exception is TypeInitializationException;
+        while (exception is TypeInitializationException { InnerException: { } cause })
+        {
+            exception = cause;
+        }
+
+        return exception is DllNotFoundException or EntryPointNotFoundException
+            or BadImageFormatException or PlatformNotSupportedException
+            || (initializationFailed && exception is InvalidOperationException);
     }
 }

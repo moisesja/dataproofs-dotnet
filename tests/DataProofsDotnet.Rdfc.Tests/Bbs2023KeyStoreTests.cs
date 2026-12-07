@@ -79,6 +79,7 @@ public sealed class Bbs2023KeyStoreTests
         WindMandatory(),
         Array.Empty<string>(),
         new[] { "/issuer" },
+        new[] { "" },
     };
 
     [BbsTheory]
@@ -131,7 +132,7 @@ public sealed class Bbs2023KeyStoreTests
         var info = await store.ImportAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
         var suite = new Bbs2023Cryptosuite();
         var document = WindDoc();
-        string[] mandatory = allMandatory ? [""] : ["/issuer", "/type"];
+        string[] mandatory = allMandatory ? [""] : ["/issuer", "/credentialSubject/sailNumber"];
 
         var baseProof = await suite.CreateBaseProofAsync(
             document, BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
@@ -151,9 +152,25 @@ public sealed class Bbs2023KeyStoreTests
 
         var proofValue = reveal.GetProperty("proof").GetProperty("proofValue").GetString()!;
         Bbs2023ProofValue.ParseDerivedProof(proofValue).SelectiveIndexes.Should().BeEmpty();
-        VerifyReveal(suite, reveal, publicKey).Verified.Should().BeTrue();
-        new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
-            .Verify(reveal, publicKey).Verified.Should().BeTrue();
+        BbsDisclosureAssertions.VerifyAndRejectMismatches(suite, reveal, publicKey);
+    }
+
+    [BbsFact]
+    public async Task AStoreThatAnswersWithAnotherKeysZeroMessageSignature_IssuesNoProof()
+    {
+        var (_, hmacKey) = KeyMaterial();
+        var (store, info) = await StoreWithVectorKeyAsync();
+        using var alternateKey = Fx.KeyGen.Generate(KeyType.Bls12381G2);
+        using var storeLifetime = store;
+        var provider = new DefaultBbsCryptoProvider();
+        store.TamperSignature = (request, _) => alternateKey.WithPrivateKey(
+            privateKey => provider.Sign(privateKey, [], request.Header.Span));
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, [""]);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*does not verify*");
+        store.LastBbsRequest!.Messages.Should().BeEmpty();
     }
 
     [BbsFact]
@@ -185,18 +202,39 @@ public sealed class Bbs2023KeyStoreTests
         store.Tokens.Should().HaveCount(2).And.OnlyContain(token => token == cts.Token);
     }
 
-    [BbsFact]
-    public async Task InvalidCreated_IsRefusedBeforeTheStoreIsCalled()
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public async Task InvalidTimestamp_IsRefusedBeforeTheStoreIsCalled(string property)
     {
         var (_, hmacKey) = KeyMaterial();
         var (recordingStore, info) = await StoreWithVectorKeyAsync();
         using var store = recordingStore;
-        var options = BaseOptions() with { Created = "yesterday" };
+        var options = property == "created"
+            ? BaseOptions() with { Created = "yesterday" }
+            : BaseOptions() with { Expires = "tomorrow" };
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
             WindDoc(), options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
 
-        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*created*dateTimeStamp*");
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage($"*{property}*dateTimeStamp*");
+        store.Calls.Should().BeEmpty();
+    }
+
+    [BbsTheory]
+    [InlineData("01")]
+    [InlineData("1\0")]
+    public async Task NonCanonicalMandatoryArrayIndex_IsRefusedBeforeTheStoreIsCalled(string index)
+    {
+        var (_, hmacKey) = KeyMaterial();
+        var (recordingStore, info) = await StoreWithVectorKeyAsync();
+        using var store = recordingStore;
+        string[] mandatory = ["/issuer", $"/credentialSubject/sails/{index}"];
+
+        var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+
+        (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*pointer does not match*");
         store.Calls.Should().BeEmpty();
     }
 
@@ -916,8 +954,10 @@ public sealed class Bbs2023KeyStoreTests
         }
         else
         {
-            proof = await new Bbs2023Cryptosuite(new HookedCanonicalizer(Rewrite)).CreateBaseProofAsync(
+            var hook = new HookedCanonicalizer(Rewrite);
+            proof = await new Bbs2023Cryptosuite(hook).CreateBaseProofAsync(
                 WindDoc(), BaseOptions(), sk, hmacKey, pointers);
+            hook.Calls.Should().BePositive();
         }
 
         proof.ProofValue.Should().Be(expected.ProofValue);
@@ -945,11 +985,13 @@ public sealed class Bbs2023KeyStoreTests
         var header = Convert.FromHexString("113377aa");
         var expected = new Bbs2023Cryptosuite().DeriveProof(secured, ["/credentialSubject/sails/0"], header);
         var pointers = new CapturingIds("/credentialSubject/sails/0");
-        var suite = new Bbs2023Cryptosuite(new HookedCanonicalizer(
-            () => pointers.ReplaceInHandedArray("/credentialSubject/sails/0", "/credentialSubject/sails/1")));
+        var hook = new HookedCanonicalizer(
+            () => pointers.ReplaceInHandedArray("/credentialSubject/sails/0", "/credentialSubject/sails/1"));
+        var suite = new Bbs2023Cryptosuite(hook);
 
         var reveal = suite.DeriveProof(secured, pointers, header);
 
+        hook.Calls.Should().BePositive();
         JsonElement.DeepEquals(WithoutProof(reveal), WithoutProof(expected)).Should().BeTrue();
         VerifyReveal(new Bbs2023Cryptosuite(), reveal, PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, info.PublicKey)).Verified.Should().BeTrue();
     }
@@ -963,10 +1005,16 @@ public sealed class Bbs2023KeyStoreTests
         var (_, info) = await StoreWithVectorKeyAsync();
         var secured = Embed(WindDoc(), await new Bbs2023Cryptosuite().CreateBaseProofAsync(WindDoc(), BaseOptions(), sk, hmacKey, WindMandatory()));
         var header = Convert.FromHexString("113377aa");
-        var suite = new Bbs2023Cryptosuite(new HookedCanonicalizer(() => header[0]++));
+        var hook = new HookedCanonicalizer(() => header[0]++);
+        var suite = new Bbs2023Cryptosuite(hook);
 
         var reveal = suite.DeriveProof(secured, ["/credentialSubject/sails/0"], header);
 
+        hook.Calls.Should().BePositive();
+
+        // A proof that verifies may still carry another header, read once after the hook ran.
+        var derived = Bbs2023ProofValue.ParseDerivedProof(reveal.GetProperty("proof").GetProperty("proofValue").GetString()!);
+        derived.PresentationHeader.Should().Equal(Convert.FromHexString("113377aa"));
         VerifyReveal(new Bbs2023Cryptosuite(), reveal, PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, info.PublicKey)).Verified.Should().BeTrue();
     }
 
@@ -981,10 +1029,12 @@ public sealed class Bbs2023KeyStoreTests
         var expected = await new Bbs2023Cryptosuite().CreateBaseProofAsync(WindDoc(), BaseOptions(), sk, hmacKey, WindMandatory());
         var other = new byte[sk.Length];
         other[^1] = 7;
-        var suite = new Bbs2023Cryptosuite(new HookedCanonicalizer(() => other.CopyTo(sk, 0)));
+        var hook = new HookedCanonicalizer(() => other.CopyTo(sk, 0));
+        var suite = new Bbs2023Cryptosuite(hook);
 
         var proof = await suite.CreateBaseProofAsync(WindDoc(), BaseOptions(), sk, hmacKey, WindMandatory());
 
+        hook.Calls.Should().BePositive();
         proof.ProofValue.Should().Be(expected.ProofValue);
         var plain = new Bbs2023Cryptosuite();
         var reveal = plain.DeriveProof(Embed(WindDoc(), proof), ["/credentialSubject/sails/0"], Convert.FromHexString("113377aa"));
@@ -1405,9 +1455,13 @@ public sealed class Bbs2023KeyStoreTests
 
         using var value = JsonDocument.Parse(buffer.AsMemory());
         var proof = derived with { AdditionalProperties = new Dictionary<string, JsonElement> { [note.Key] = value.RootElement } };
-        var suite = new Bbs2023Cryptosuite(new HookedCanonicalizer(() => buffer[1] = (byte)(tampered ? 'x' : 'y')));
+        var hook = new HookedCanonicalizer(() => buffer[1] = (byte)(tampered ? 'x' : 'y'));
+        var suite = new Bbs2023Cryptosuite(hook);
 
-        suite.VerifyProof(reveal, proof, key).Verified.Should().Be(!tampered);
+        var result = suite.VerifyProof(reveal, proof, key);
+
+        result.Verified.Should().Be(!tampered);
+        hook.Calls.Should().BePositive();
     }
 
     [BbsTheory]
@@ -1556,25 +1610,33 @@ public sealed class Bbs2023KeyStoreTests
         lengths.Should().Equal(0, 31, 32, 33, 33, 33);
     }
 
-    // A canonicalizer of the caller's: the RDFC one, after running during on every call.
+    /// <summary>
+    /// A canonicalizer of the caller's: the RDFC one, after running <paramref name="during"/> on every call. A row that expects the same result
+    /// whether or not the caller's code ran asserts <see cref="Calls"/>, so a suite that bypassed it would fail the row.
+    /// </summary>
     private sealed class HookedCanonicalizer(Action during) : IRdfCanonicalizer
     {
         private readonly RdfcDocumentCanonicalizer _inner = new();
 
+        public int Calls { get; private set; }
+
         public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
         {
+            Calls++;
             during();
             return _inner.CanonicalizeJsonLd(document, hashAlgorithm);
         }
 
         public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
         {
+            Calls++;
             during();
             return _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
         }
 
         public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
         {
+            Calls++;
             during();
             return _inner.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm);
         }

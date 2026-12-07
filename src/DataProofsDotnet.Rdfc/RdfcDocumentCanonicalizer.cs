@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using DataProofsDotnet;
 using DataProofsDotnet.Rdfc.Internal;
 using VDS.RDF;
+using VDS.RDF.JsonLd;
 using VDS.RDF.Parsing;
 
 namespace DataProofsDotnet.Rdfc;
@@ -158,23 +159,24 @@ public sealed class RdfcDocumentCanonicalizer : IRdfCanonicalizer
     {
         try
         {
-            var source = (JsonObject)JsonNode.Parse(document.GetRawText())!;
-            if (JsonLdLossAudit.FindLoss(document.GetRawText(), contexts, out var expanded,
+            var json = document.GetRawText();
+            var source = (JsonObject)JsonNode.Parse(json)!;
+            if (JsonLdLossAudit.FindLoss(json, contexts, out var expanded,
                 token => ExpandedSkolemization.AnnotateSource(token, source)) is { } loss)
             {
                 throw new JsonLdDataLossException(DataLossMessage(loss));
             }
 
-            return ExpandedSkolemization.Project(expanded!, source, contexts);
+            return ExpandedSkolemization.Project(expanded!, source, json, contexts);
         }
-        catch (Exception ex)
+        catch (JsonLdProcessorException ex)
         {
             if (RecoverJsonLdException(ex) is { } recovered)
             {
                 ExceptionDispatchInfo.Throw(recovered);
             }
 
-            throw new RdfCanonicalizationException("JSON-LD skolemization failed.", ex);
+            throw new RdfCanonicalizationException("JSON-LD processing failed while preparing identifiers.", ex);
         }
     }
 

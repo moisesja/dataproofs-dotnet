@@ -263,7 +263,7 @@ internal static class JsonLdLossAudit
             : MalformedIri;
     }
 
-    private static JToken ReadJson(string json)
+    internal static JToken ReadJson(string json)
     {
         using var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None };
         return JToken.ReadFrom(reader);

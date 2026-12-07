@@ -1,0 +1,53 @@
+{
+  "type": [
+    "VerifiableCredential"
+  ],
+  "issuer": "https://vc.example/windsurf/racecommittee",
+  "credentialSubject": {
+    "sailNumber": "Earth101",
+    "sails": [
+      {
+        "size": 6.1,
+        "sailName": "Lahaina",
+        "year": 2023
+      },
+      {
+        "size": 7.0,
+        "sailName": "Lahaina",
+        "year": 2020
+      }
+    ],
+    "boards": [
+      {
+        "boardName": "CompFoil170",
+        "brand": "Wailea",
+        "year": 2022
+      },
+      {
+        "boardName": "Kanaha Custom",
+        "brand": "Wailea",
+        "year": 2019
+      }
+    ]
+  },
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    {
+      "@vocab": "https://windsurf.grotto-networking.com/selective#"
+    }
+  ],
+  "proof": {
+    "type": "DataIntegrityProof",
+    "cryptosuite": "bbs-2023",
+    "created": "yesterday",
+    "verificationMethod": "did:key:zUC7DerdEmfZ8f4pFajXgGwJoMkV1ofMTmEG5UoNvnWiPiLuGKNeqgRpLH2TV4Xe5mJ2cXV76gRN7LFQwapF1VFu6x2yrr5ci1mXqC1WNUrnHnLgvfZfMH7h6xP6qsf9EKRQrPQ#zUC7DerdEmfZ8f4pFajXgGwJoMkV1ofMTmEG5UoNvnWiPiLuGKNeqgRpLH2TV4Xe5mJ2cXV76gRN7LFQwapF1VFu6x2yrr5ci1mXqC1WNUrnHnLgvfZfMH7h6xP6qsf9EKRQrPQ",
+    "proofPurpose": "assertionMethod",
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      {
+        "@vocab": "https://windsurf.grotto-networking.com/selective#"
+      }
+    ],
+    "proofValue": "u2V0DhVkCEIAPxS-dsZmiojpIy1QcC8ALcwTpsV_l9Sh_X_oFEGt3KYG5_HKCVumZk-K-qGOgsYKbILFTdoUkzob-QME2Ot7q8ZWcPf4L59BYGZt_HMtPpDqFTAxFBGTBZ6JUXxvYR4oQD3kqsl9Ir0v0lpKrjnqTlGT57rlPwCYtNDu1_5j4fGW9yphjkqMIdYeSGukHxmvNMkOPRNdJk4Cn-leVbDWRKu_Om44uor74xbwYU4dqPYtKs79trrtLT48Ks9exo_k83BRvX1vpHUkZr3H6kkBBN7Bt9NBH2jyD4ZUem-MhFd6_14lBD4Yc9C7UHNZ2HiPAy7hnRPFZLS8ocSYNI1fiDwbXlJ96V4AvleYT3siGakqKwmJwwXY9Cu7Ez9jbgEcztS0fg9DZg6YGgIlh2rNws1MQnE1cCbtG_EgYft1HXxWQHHwYj96H70wHxuuLIEmEr977B6y_wYG8jDByZ9jTfu6XUkEIdoKR2IfBuGWMca6hDqtva0ukbrt4puqyME6putJRHkaOpWJm7SlbWzwdtmK_-cO5FWYJRAYkSvEP3jZCet6e-EeOSxERU0SZxk4ZH4T31BB0y2tMIigpSLtgM9Dt2hwc1Mjqj0DfF2PXZvP5dT_KSGlgbdtx4B02HXTcgKbca5xrNThJgasKdVxHMezHolmSrLvuT-tgeorHo-HiJWK_mzfRDpg8HpPWQaYAAgEEAgMDBwQGBQCOAAECBQYICQoODxAREhOGAwQFCAkKRBEzd6o"
+  }
+}

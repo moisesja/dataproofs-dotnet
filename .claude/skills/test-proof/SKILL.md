@@ -28,6 +28,10 @@ could not fail for their stated reason (#61). Every fix and every review round p
   escape, compare `OrdinalIgnoreCase`, replace a count with a constant. If no guard fails, the guards prove
   nothing (#30, #33, #61).
 - For a new option or check, ablate it: switch it off and count the failures (#40).
+- A new check that rejects input earlier can mask the tests of a mechanism behind it: they still refuse, now for
+  the new check's reason. Disable each such mechanism twice, with the new check on and with it off. A test
+  that fails only with the check off is masked. Change its fixture so it reaches the mechanism again, and
+  give it a positive control that fails if anything refuses earlier (PR #85).
 
 ## 3. The test fails for its stated reason
 

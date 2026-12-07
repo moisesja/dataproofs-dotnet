@@ -3,10 +3,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DataProofsDotnet.DataIntegrity;
 using DataProofsDotnet.Rdfc.DataIntegrity;
+using DataProofsDotnet.Rdfc.Internal;
 using DataProofsDotnet.Rdfc.Tests.TestSupport;
 using DataProofsDotnet.Tests.Shared;
 using FluentAssertions;
 using NetCrypto;
+using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace DataProofsDotnet.Rdfc.Tests;
@@ -842,6 +844,10 @@ public sealed class Issue36DataLossTests
     [InlineData("""{"extra":{"@id":"urn:extra","@container":"@id"}}""", """{"@none":{"name":"x","note":"withhold"}}""", "/@none/name", """{"@none":{"name":"y"}}""", """{"@none":{"name":"x"}}""")]
     [InlineData("""{"extra":{"@id":"urn:extra","@container":"@id"}}""", """{"@none":[{"name":"x"},{"name":"w","note":"withhold"}]}""", "/@none/1/name", """{"@none":[{"name":"y"}]}""", """{"@none":[{"name":"w"}]}""")]
     [InlineData("""{"extra":"urn:extra","e":"urn:extra"}""", """{"name":"x","note":"withhold"}""", "/name", """{"name":"y"}""", """{"name":"x"}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@context":{"v":"@value","q":"@language"}}}""", """{"v":"Example label","q":"en"}""", "", """{"v":"Changed label","q":"en"}""", """{"v":"Example label","q":"en"}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@context":{"v":"@value","q":"@direction"}}}""", """{"v":"Example label","q":"rtl"}""", "", """{"v":"Changed label","q":"rtl"}""", """{"v":"Example label","q":"rtl"}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@context":{"v":"@value","q":"@type"}}}""", """{"v":"Example label","q":"urn:example:datatype"}""", "", """{"v":"Changed label","q":"urn:example:datatype"}""", """{"v":"Example label","q":"urn:example:datatype"}""")]
+    [InlineData("""{"extra":{"@id":"urn:extra","@container":"@language"}}""", """{"en":"Welcome","id":"Selamat datang"}""", "", """{"en":"Hello","id":"Selamat datang"}""", """{"en":"Welcome","id":"Selamat datang"}""")]
     public async Task Bbs2023_DisclosesExpandedShapesUsingSourcePointers(
         string context, string value, string suffix, string changed, string disclosed)
     {
@@ -899,6 +905,138 @@ public sealed class Issue36DataLossTests
             .Should().Throw<ProofGenerationException>().WithMessage("*not a whole statement*");
     }
 
+    [Theory]
+    [InlineData("@language", "en", "root")]
+    [InlineData("@language", "en", "property")]
+    [InlineData("@language", "en", "type")]
+    [InlineData("@type", "urn:example:datatype", "property")]
+    [InlineData("@direction", "rtl", "property")]
+    public void ExpandedSkolemization_UsesTheActiveContextToFindWholeValues(
+        string keyword, string metadata, string scope)
+    {
+        var aliases = new JsonObject
+        {
+            ["v"] = "@value",
+            ["qualifier"] = keyword,
+            ["indexAlias"] = "@index",
+        };
+        var context = new JsonObject
+        {
+            ["claim"] = "urn:example:claim",
+            ["ordinary"] = "urn:example:ordinary",
+            ["labels"] = new JsonObject { ["@id"] = "urn:example:labels", ["@container"] = "@language" },
+            ["qualified"] = new JsonObject { ["@id"] = "urn:example:qualified", ["@type"] = "urn:example:datatype" },
+        };
+        var document = new JsonObject
+        {
+            ["@context"] = context,
+            ["@id"] = "urn:example:entity",
+            ["claim"] = new JsonObject { ["v"] = "Example", ["qualifier"] = metadata },
+            ["ordinary"] = "Plain text",
+            ["labels"] = new JsonObject { ["en"] = "Example name", ["fr"] = "Nom" },
+            ["qualified"] = "Application label",
+        };
+        if (scope == "property")
+        {
+            context["claim"] = new JsonObject { ["@id"] = "urn:example:claim", ["@context"] = aliases };
+        }
+        else if (scope == "type")
+        {
+            context["ExampleType"] = new JsonObject { ["@id"] = "urn:example:class", ["@context"] = aliases };
+            document["@type"] = "ExampleType";
+        }
+        else
+        {
+            foreach (var alias in aliases)
+            {
+                context[alias.Key] = alias.Value!.DeepClone();
+            }
+        }
+
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+        var layout = canonicalizer.SkolemizeJsonLd(Parse(document.ToJsonString()), canonicalizer.CreateContextCache());
+
+        layout.WholeValues.Should().ContainSingle().Which.Should().BeSameAs(layout.Document["claim"]);
+        JsonPointer.SelectsPartOfAValue(layout.Document, "/claim/v", layout.WholeValues).Should().BeTrue();
+        JsonPointer.SelectsPartOfAValue(layout.Document, "/claim/qualifier", layout.WholeValues).Should().BeTrue();
+        foreach (var pointer in new[] { "/claim", "/ordinary", "/labels/en", "/qualified" })
+        {
+            JsonPointer.SelectsPartOfAValue(layout.Document, pointer, layout.WholeValues).Should().BeFalse(pointer);
+        }
+        JsonNode.DeepEquals(layout.Document["@context"], context).Should().BeTrue();
+        layout.Document["claim"]!.AsObject().ContainsKey("@index").Should().BeFalse();
+    }
+
+    [Fact]
+    public void ExpandedSkolemization_UsesOriginalNestedLayoutForValueMetadata()
+    {
+        var document = Parse("""
+            {
+              "@context": {
+                "claim": "urn:example:claim",
+                "v": "@value",
+                "metadata": "@nest",
+                "locale": "@language"
+              },
+              "@id": "urn:example:entity",
+              "claim": {"v": "Example name", "metadata": {"locale": "en"}}
+            }
+            """);
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+
+        var layout = canonicalizer.SkolemizeJsonLd(document, canonicalizer.CreateContextCache());
+
+        layout.WholeValues.Should().ContainSingle().Which.Should().BeSameAs(layout.Document["claim"]);
+        JsonPointer.SelectsPartOfAValue(layout.Document, "/claim/metadata/locale", layout.WholeValues).Should().BeTrue();
+        JsonPointer.SelectsPartOfAValue(layout.Document, "/claim", layout.WholeValues).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ExpandedSkolemization_LeavesOrdinaryTypedValuesInNestedPropertiesSelectable()
+    {
+        var document = Parse("""
+            {
+              "@context": {
+                "first": "@nest",
+                "second": "@nest",
+                "firstLabel": {"@id": "urn:example:first", "@type": "urn:example:datatype"},
+                "secondLabel": {"@id": "urn:example:second", "@type": "urn:example:datatype"}
+              },
+              "@id": "urn:example:entity",
+              "first": {"@type": "urn:example:class-one", "firstLabel": "First normal label"},
+              "second": {"@type": "urn:example:class-two", "secondLabel": "Second normal label"}
+            }
+            """);
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+
+        var layout = canonicalizer.SkolemizeJsonLd(document, canonicalizer.CreateContextCache());
+
+        layout.WholeValues.Should().BeEmpty();
+        JsonPointer.SelectsPartOfAValue(layout.Document, "/first/firstLabel", layout.WholeValues).Should().BeFalse();
+        JsonPointer.SelectsPartOfAValue(layout.Document, "/second/secondLabel", layout.WholeValues).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ExpandedSkolemization_ReportsAnExplicitScopedIndexAsDataLoss()
+    {
+        var document = Parse("""
+            {
+              "@context": {
+                "claim": {
+                  "@id": "urn:example:claim",
+                  "@context": {"v": "@value", "locale": "@language", "order": "@index"}
+                }
+              },
+              "@id": "urn:example:entity",
+              "claim": {"v": "Example name", "locale": "en", "order": "position"}
+            }
+            """);
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+
+        FluentActions.Invoking(() => canonicalizer.SkolemizeJsonLd(document, canonicalizer.CreateContextCache()))
+            .Should().Throw<JsonLdDataLossException>().WithMessage("*uses @index*");
+    }
+
     [BbsFact]
     public async Task Bbs2023_RejectsSelectingOnlyAnAliasedLanguageValue()
     {
@@ -913,6 +1051,237 @@ public sealed class Issue36DataLossTests
         var act = () => suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, ["/credentialSubject/extra/v"]);
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*not a whole statement*");
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_WrappedCanonicalizerRetainsTheCheckedCompactPath()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite(new DuringCanonicalizer(() => { }));
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""{"extra":{"@id":"urn:extra","@type":"@json"}}"""));
+            vc["credentialSubject"]!["extra"] = JsonNode.Parse("""{"value":"Example"}""");
+        });
+
+        var act = () => suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+
+        (await act.Should().ThrowAsync<ProofGenerationException>())
+            .WithInnerException<JsonLdDataLossException>().WithMessage("*skolemization would change it*");
+    }
+
+    [Fact]
+    public void ExpandedSkolemization_RefusesAnUnresolvedIdentityAndTypeSpelling()
+    {
+        var document = Parse("""
+            {
+              "@context": {
+                "first": {"@id":"urn:example:first","@context":{"entry":"@id","caption":"urn:example:caption"}},
+                "second": {"@id":"urn:example:second","@context":{"entry":"@type","caption":"urn:example:caption"}}
+              },
+              "@id": "urn:example:entity",
+              "first": {"entry":"urn:example:child","caption":"First entry"},
+              "second": {"entry":"urn:example:category","caption":"Second entry"}
+            }
+            """);
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+
+        FluentActions.Invoking(() => canonicalizer.SkolemizeJsonLd(document, canonicalizer.CreateContextCache()))
+            .Should().Throw<RdfCanonicalizationException>().WithMessage("*unresolved identity or type metadata*");
+    }
+
+    [BbsTheory]
+    [InlineData("urn:example:service")]
+    [InlineData("_:service")]
+    public async Task Bbs2023_CarriesAnAliasedIdentityAndKeepsTheTypeScope(string identifier)
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""
+                {
+                    "profile": "urn:example:profile",
+                    "entity": "@id",
+                    "kind": "@type",
+                    "Profile": {
+                        "@id": "urn:example:profile-class",
+                        "@context": {"nickname": "urn:example:nickname", "size": "urn:example:size"}
+                    }
+                }
+                """));
+            vc["credentialSubject"]!["profile"] = new JsonObject
+            {
+                ["entity"] = identifier,
+                ["kind"] = new JsonArray("Profile", "urn:example:verified"),
+                ["nickname"] = "Example profile",
+                ["size"] = 2,
+            };
+        });
+        var proof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        var reveal = suite.DeriveProof(secured, ["/credentialSubject/profile/nickname"], default);
+
+        var profile = reveal.GetProperty("credentialSubject").GetProperty("profile");
+        profile.GetProperty("entity").GetString().Should().Be(identifier);
+        profile.GetProperty("kind").EnumerateArray().Select(type => type.GetString()).Should().Equal("Profile", "urn:example:verified");
+        profile.GetProperty("nickname").GetString().Should().Be("Example profile");
+        profile.TryGetProperty("size", out _).Should().BeFalse();
+        Verify(reveal, suite, sk).Should().BeTrue();
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_SelectsAnOrdinaryScopedIdOnlyWhenRequested()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""
+                {
+                    "catalogRecord": {
+                        "@id": "urn:example:catalog-record",
+                        "@context": {
+                            "id": {"@id": "urn:example:reference", "@type": "@id"},
+                            "title": "urn:example:title"
+                        }
+                    }
+                }
+                """));
+            vc["credentialSubject"]!["catalogRecord"] = JsonNode.Parse("""
+                {"id":"urn:example:catalog-entry","title":"Example record"}
+                """);
+        });
+        var proof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        var title = suite.DeriveProof(secured, ["/credentialSubject/catalogRecord/title"], default);
+        var reference = suite.DeriveProof(secured, ["/credentialSubject/catalogRecord/id"], default);
+
+        JsonElement.DeepEquals(title.GetProperty("credentialSubject").GetProperty("catalogRecord"),
+            Parse("""{"title":"Example record"}""")).Should().BeTrue();
+        JsonElement.DeepEquals(reference.GetProperty("credentialSubject").GetProperty("catalogRecord"),
+            Parse("""{"id":"urn:example:catalog-entry"}""")).Should().BeTrue();
+        Verify(title, suite, sk).Should().BeTrue();
+        Verify(reference, suite, sk).Should().BeTrue();
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_SelectsAnOrdinaryScopedTypeOnlyWhenRequested()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""
+                {
+                    "catalogRecord": {
+                        "@id": "urn:example:catalog-record",
+                        "@context": {
+                            "type": {"@id": "urn:example:category", "@type": "@id"},
+                            "title": "urn:example:title"
+                        }
+                    }
+                }
+                """));
+            vc["credentialSubject"]!["catalogRecord"] = JsonNode.Parse("""
+                {"type":"urn:example:books","title":"Example record"}
+                """);
+        });
+        var proof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        var title = suite.DeriveProof(secured, ["/credentialSubject/catalogRecord/title"], default);
+        var category = suite.DeriveProof(secured, ["/credentialSubject/catalogRecord/type"], default);
+
+        JsonElement.DeepEquals(title.GetProperty("credentialSubject").GetProperty("catalogRecord"),
+            Parse("""{"title":"Example record"}""")).Should().BeTrue();
+        JsonElement.DeepEquals(category.GetProperty("credentialSubject").GetProperty("catalogRecord"),
+            Parse("""{"type":"urn:example:books"}""")).Should().BeTrue();
+        Verify(title, suite, sk).Should().BeTrue();
+        Verify(category, suite, sk).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("warning", "*reported warnings*")]
+    [InlineData("missing", "*lost*provenance*")]
+    [InlineData("unannotated", "*invalid*provenance*")]
+    [InlineData("unexpected", "*invalid*provenance*")]
+    [InlineData("duplicate", "*invalid*provenance*")]
+    public void ExpandedSkolemization_RejectsIncompleteKeywordProbeProvenance(string condition, string message)
+    {
+        const string property = "urn:example:scratch-owner";
+        var owner = new ExpandedSkolemization.KeywordProbeOwner(new JsonObject());
+        var annotatedValue = new JValue("owner");
+        annotatedValue.AddAnnotation(condition == "unexpected"
+            ? new ExpandedSkolemization.KeywordProbeOwner(owner.Source) : owner);
+        var value = condition == "unannotated" ? new JValue("owner") : annotatedValue;
+        var tag = new JObject { ["@value"] = value };
+        var expanded = condition == "missing" ? new JArray() : new JArray(new JObject
+        {
+            [property] = condition == "duplicate" ? new JArray(tag, tag.DeepClone()) : new JArray(tag),
+        });
+
+        FluentActions.Invoking(() => ExpandedSkolemization.MatchKeywordProbeOwners(
+                expanded, property, [owner], hasWarnings: condition == "warning"))
+            .Should().Throw<RdfCanonicalizationException>().WithMessage(message);
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_PreservesAnAliasedIdentifierAndTypesInTwoNestEntries()
+    {
+        var (sk, hmacKey) = BbsKeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(WindDoc(), vc =>
+        {
+            ((JsonArray)vc["@context"]!).Add(JsonNode.Parse("""
+                {
+                    "profile": "urn:example:profile",
+                    "entity": "@id",
+                    "kind": "@type",
+                    "details": "@nest",
+                    "caption": "urn:example:caption"
+                }
+                """));
+            vc["credentialSubject"]!["profile"] = JsonNode.Parse("""
+                {
+                    "entity": "urn:example:catalog-entry",
+                    "details": [
+                        {"kind": "urn:example:profile", "caption": "Public record"},
+                        {"kind": "urn:example:directory", "caption": "Directory record"}
+                    ]
+                }
+                """);
+        });
+
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+        var layout = canonicalizer.SkolemizeJsonLd(document, canonicalizer.CreateContextCache());
+        JsonNode.DeepEquals(layout.Document["credentialSubject"]!["profile"],
+            JsonNode.Parse(document.GetProperty("credentialSubject").GetProperty("profile").GetRawText())).Should().BeTrue();
+        Encoding.UTF8.GetString(canonicalizer.CanonicalizeJsonLd(Parse(layout.Document.ToJsonString())))
+            .Should().NotContain("https://example.invalid/bbs-keyword/");
+        var proof = await suite.CreateBaseProofAsync(document, BbsOptions(), sk, hmacKey, WindMandatory());
+        var secured = Fx.Mutate(document, vc => vc["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        var reveal = suite.DeriveProof(secured, ["/credentialSubject/profile/details/0/caption"], default);
+
+        JsonElement.DeepEquals(reveal.GetProperty("credentialSubject").GetProperty("profile"), Parse("""
+            {
+                "entity": "urn:example:catalog-entry",
+                "details": [{"kind": "urn:example:profile", "caption": "Public record"}]
+            }
+            """)).Should().BeTrue();
+        Verify(reveal, suite, sk).Should().BeTrue();
+    }
+
+    private static bool Verify(JsonElement reveal, Bbs2023Cryptosuite suite, byte[] privateKey)
+    {
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(suite);
+        var key = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2,
+            Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, privateKey).PublicKey);
+        return new DataIntegrityProofPipeline(registry).Verify(reveal, key).Verified;
     }
 
     [BbsFact]
