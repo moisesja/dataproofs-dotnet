@@ -9,6 +9,14 @@ to `DeriveProof` to reveal just those statements. An issuer can make every state
 passing `[""]` as the mandatory pointer list. The cross-stack check uses the sample's public
 artifact export to verify both cases.
 
+Pass the verifier's expected bytes to `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
+or set `ProofVerificationOptions.ExpectedPresentationHeader` when using the pipeline.
+A successful BBS derived result exposes its authenticated `PresentationHeader`.
+Leave the expectation null, or a null array, to read without matching it, or pass an
+empty array to require a zero-length header. A configured pipeline expectation applies
+to every proof in the document, including a proof without a presentation header.
+The application owns header freshness and one-time use.
+
 `VerificationAdmission.cs` demonstrates a deliberately small credential service profile:
 
 | Boundary | Example policy |

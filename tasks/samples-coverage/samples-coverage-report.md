@@ -1,7 +1,7 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **641**
-- Covered by at least one sample: **638**
+- Public members across 6 packages: **645**
+- Covered by at least one sample: **642**
 - Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
@@ -159,6 +159,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidChallengeError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidDomainError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidVerificationMethod`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.PresentationHeaderMismatch`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofExpired`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofGenerationError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofTransformationError`
@@ -176,6 +177,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions..ctor()`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedChallenge`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedDomain`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime`
@@ -183,6 +185,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult..ctor()`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Failure`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.FailureWithReason`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Proof`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Success`
@@ -611,6 +614,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite..ctor(IRdfCanonicalizer)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite.CreateProofAsync`
