@@ -27,6 +27,11 @@ the authenticated value after successful verification.
    second `VerifyProof` overload, which broke `var verify = suite.VerifyProof;`
    (CS8917) and name-only reflection. The direct check is now a separate method,
    `VerifyProofWithPresentationHeader`, and `VerifyProof` keeps its one signature.
+   *Amended 2026-12-07 (PR #88 review 6230122884, P2):* "nullable byte memory" became
+   `byte[]?` on both properties. With `ReadOnlyMemory<byte>?`, a null `byte[]`
+   converted to a present empty header. Null now means absent, and only an empty
+   array means an empty header. The bytes are copied on set and on get. The direct
+   method takes `byte[]` and refuses null.
 2. Compare only successful outcomes using the same fixed-time comparator on
    both paths. A non-matching or missing authenticated header yields
    `PROOF_VERIFICATION_ERROR` with a specific reason and fixed message. In the
@@ -164,3 +169,41 @@ fixes are small, and each is backed by a test that fails without it.
   - `IReadOnlyList<byte>?`: unidiomatic for bytes.
 
   The type is kept, the behaviour is pinned by tests, and the docs state it.
+
+  *Resolved in round 2:* the reviewer kept the finding as P2. The owner had me challenge it, and the type changed
+  to `byte[]?`.
+
+### PR #88 review, round 2 (review 6230122884 on 64e41a5, 2026-12-07T21:41:50Z)
+
+One thorough review (one P2, two P3s). It confirms the three round-1 findings are resolved. All 12 CI jobs passed
+on 64e41a5. The owner asked for the findings to be addressed. The owner first asked whether I had challenged the P2,
+so the challenge and the reviewer's answer are recorded here.
+
+- **My challenge:**
+  - Released 2.1.0 COSE options use `ReadOnlyMemory<byte>?` for optional bytes (`DetachedPayload`, both `KeyId`
+    properties, `CwtId`, the `keyId` parameter of `EnvelopeCredentialAsync`), with the same conversion.
+  - No built-in suite assigns a null header; bbs-2023 assigns the parser's non-null array.
+  - On the options, `byte[]?` would turn a missed nonce lookup from "require empty" into "unchecked". Neither stops
+    an attacker, because a holder can derive with an empty header.
+- **The reviewer's answer, which I accepted:** whether a header is absent or authenticated as empty is a trust
+  signal a registered suite reports to the pipeline. On the options, the same distinction decides whether the
+  check runs. That is unlike COSE's optional fields, where absence and emptiness are only two encodings. The
+  reviewer also accepted an explicit header type or an absence-preserving setter as alternatives.
+
+| # | Finding | Reproduction on 64e41a5 | Fix | Proof |
+|---|---|---|---|---|
+| S1 [P2] | A null `byte[]` became a present empty header on both properties | `ANullArrayIsAnEmptyHeader_NotAnUnsetOne` passes there, asserting both conversions. In round 1 the fake suite needed an explicit cast to report no header | 85d6ff3: both properties are `byte[]?`, with `ByteContent` copying in and out and keeping content equality. Same-class sweep, which is my addition and not the reviewer's: `VerifyProofWithPresentationHeader` takes `byte[]` and throws `ArgumentNullException` for null | Each mutant fails a test: N4 (null to empty again), N2 (no copy in), N3 (no copy out), N5 (direct method reads null as empty), N6 (one-sided null in `Equals`) |
+| S2 [P3] | No successful proof-set test under an expectation | N1b keeps the per-proof results but fails the document verdict for any proof array under an expectation. It fails only the two new tests, so the earlier tests let it through | dad90e7: a third-party-suite set and a set of two separately derived BBS proofs; per-proof results and the verdict are asserted | N1b, and N1 (every proof in an array fails), which the earlier set tests also catch |
+| S3 [P3] | The `KnownContexts` test name claimed an ordering it does not observe | Wording | dad90e7: renamed `TheOptionsOwnTheirExpectation_SoCallerCodeDuringVerificationCannotChangeIt`. Its comment says it shows ownership, not when the pipeline reads the option. The PRD makes no pipeline-order claim | n/a |
+
+**Adversarial pass on the repair:** a fresh agent at dad90e7 was still running when the owner asked to push; its results will be recorded in a follow-up.
+
+**Verification at dad90e7** (the plan commit after it changes only this file):
+
+- The Release build with `--no-incremental /warnaserror` had 0 warnings and 0 errors.
+- 5,085 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 796, Legacy 617,
+  RDFC 1,453.
+- ac-6, ac-7 and ac-9 exit 0 (the coverage report is unchanged), and all 16 samples run. The key-store filters
+  pass (RDFC 147 and Core 4, 0 skipped). The pinned JavaScript stack verifies four disclosures. Branch whitespace
+  is clean.
+- The AOT legs and the package install are left to CI.
