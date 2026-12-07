@@ -31,8 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
   suites do. The built-in RDFC canonicalizer preserves a cancellation that the context loader
-  throws itself. A loader exception that only carries a cancellation as its cause is still a
-  canonicalization failure. Legacy RDFC issuance and `bbs-2023` base proof creation and
+  throws itself, except one caused by a `TimeoutException`, as `HttpClient` reports its timeout.
+  The canonicalizer reads only the type of what the loader throws: any other loader exception
+  is a canonicalization failure whatever its causes, so a loader exception caused by a
+  `JsonLdDataLossException` is no longer reported as data loss. Legacy RDFC issuance and `bbs-2023` base proof creation and
   derivation propagate exceptions from a caller's canonicalizer outside its typed RDF
   validation contract. Callers can handle these exceptions at their original type, including
   `OperationCanceledException` during verification. `bbs-2023` verification reports
