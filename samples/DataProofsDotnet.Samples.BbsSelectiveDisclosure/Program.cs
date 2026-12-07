@@ -94,6 +94,10 @@ try
 
     // --- 2. HOLDER: derive a proof revealing gpa but withholding favoriteColor ---
     string[] selectivePointers = ["/credentialSubject/gpa"];
+    // Interoperability fixture: a fixed value, the presentation header of the W3C bbs-2023 derived-proof vector,
+    // which the holder binds here and the verifier below expects. A live verifier generates a
+    // fresh, unpredictable header for each presentation request, sends it to the holder, and accepts it only once.
+    // The library compares the bytes; freshness and one-time use are the application's (README.md).
     byte[] presentationHeader = [0x11, 0x33, 0x77, 0xaa];
 
     JsonElement reveal = suite.DeriveProof(securedBase, selectivePointers, presentationHeader);
