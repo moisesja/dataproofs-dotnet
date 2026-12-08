@@ -163,12 +163,45 @@ public sealed class Bbs2023ProofSetTests
     }
 
     [Fact]
-    public void DeriveProofById_RefusesANullProofId()
+    public void DeriveProofById_RefusesANullProofIdOrPointerList()
     {
-        var derive = () => new Bbs2023Cryptosuite().DeriveProofById(
-            Vector("addSignedSDBase.json"), Pointers("windSelective.json"), Header, null!);
+        var suite = new Bbs2023Cryptosuite();
+        var nullId = () => suite.DeriveProofById(Vector("addSignedSDBase.json"), Pointers("windSelective.json"), Header, null!);
+        var nullPointers = () => suite.DeriveProofById(Vector("addSignedSDBase.json"), null!, Header, FirstBaseId);
 
-        derive.Should().Throw<ArgumentNullException>().WithParameterName("proofId");
+        nullId.Should().Throw<ArgumentNullException>().WithParameterName("proofId");
+        nullPointers.Should().Throw<ArgumentNullException>().WithParameterName("selectivePointers");
+    }
+
+    [BbsFact]
+    public async Task DeriveProofById_PassesOverADerivedProofWithTheSameId()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var bases = await WithTwoBaseProofsAsync(suite, SecondBaseId);
+        var firstBase = bases.GetProperty("proof")[0];
+        var derivedFromFirst = suite.DeriveProof(WithSet(bases, firstBase), [""], Header).GetProperty("proof");
+        derivedFromFirst.GetProperty("id").GetString().Should().Be(FirstBaseId);
+        var document = WithSet(bases, derivedFromFirst, firstBase);
+
+        var derived = suite.DeriveProofById(document, Pointers("windSelective.json"), Header, FirstBaseId);
+
+        AssertDerived(derived, pipeline);
+    }
+
+    // A single entry that matches the suite and ID is parsed as a base proof, so a derived proof is refused rather
+    // than passed over: the base-proof header only breaks ties between several matches.
+    [BbsFact]
+    public void DeriveProofById_RefusesASingleMatchThatIsADerivedProof()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var reveal = suite.DeriveProof(Vector("addSignedSDBase.json"), [""], Header);
+        var derivedEntry = Fx.Mutate(reveal, node => node["proof"]!["id"] = FirstBaseId).GetProperty("proof");
+        var document = WithSet(Vector("addSignedSDBase.json"), derivedEntry, Vector("addSignedSDBase.json").GetProperty("proof"));
+
+        var derive = () => suite.DeriveProofById(document, Pointers("windSelective.json"), Header, FirstBaseId);
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage("The base proofValue is not a valid bbs-2023 base proof.");
     }
 
     // PR #90 review: the created and expires checks that derivation runs on the base proof (issue #72, PR #89) run on

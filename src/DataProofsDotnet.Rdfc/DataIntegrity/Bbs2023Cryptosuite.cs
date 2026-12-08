@@ -572,9 +572,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The holder APIs verify one base proof object and refuse a proof array, which the pipeline would verify proof by
     // proof (PR #89 review). DeriveProof selects a base proof from a set (issue #69); a holder verifies that proof as a
-    // single-proof copy and derives from the same copy (PR #90 review). The pipeline verifies the copy that was checked, and runs its own input check on
-    // it. This check runs the input check only for a proof member that is not an object, so a valid document is not
-    // scanned twice, and a document the pipeline refuses keeps the pipeline's result (PR #89 review 2).
+    // single-proof copy and derives from the same copy (PR #90 review). The pipeline verifies the copy that was
+    // checked, and runs its own input check on it. This check runs the input check only for a proof member that is
+    // not an object, so a valid document is not scanned twice, and a document the pipeline refuses keeps the
+    // pipeline's result (PR #89 review 2).
     private static (JsonElement Document, DocumentVerificationResult? Refused) SingleBaseProofDocument(
         JsonElement securedDocument)
     {
