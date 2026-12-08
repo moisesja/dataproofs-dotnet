@@ -111,7 +111,9 @@ internal static class JsonPointer
         // (notably inside @json literals) contain actual data, including meaningful nulls.
         var sparseArrays = new Dictionary<JsonArray, HashSet<int>>(ReferenceEqualityComparer.Instance);
 
-        foreach (var pointer in pointers)
+        // A pointer listed again selects nothing new, and each selection copies what it addresses, so each distinct
+        // pointer is selected once: a stored base can repeat one as often as its proofValue allows (PR #89 review).
+        foreach (var pointer in pointers.Distinct(StringComparer.Ordinal))
         {
             var tokens = Parse(pointer);
             if (tokens.Count == 0)

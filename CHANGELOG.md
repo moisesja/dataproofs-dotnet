@@ -138,6 +138,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mandatory pointer. Holders of affected credentials must ask their issuer to reissue.
   [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
 
+- BBS derivation selects each distinct mandatory pointer once. A stored base proof can repeat a
+  pointer as often as its `proofValue` allows, and earlier versions copied the selected value once per
+  copy before checking the signature. In one 2.1.0 measurement, 80,000 copies of a pointer to a 50 KB
+  value took 4.7 seconds and allocated about 23 GiB.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
 - `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` and `expires` timestamps at
   issuance and validate `created` during verification. Earlier versions of this library could issue
   proofs with malformed timestamps and verify proofs with malformed creation times. Holders of

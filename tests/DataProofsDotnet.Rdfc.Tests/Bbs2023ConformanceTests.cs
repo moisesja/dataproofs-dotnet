@@ -502,6 +502,38 @@ public sealed class Bbs2023ConformanceTests
         }
     }
 
+    [BbsFact]
+    public void RepeatedStoredPointer_IsSelectedOnce()
+    {
+        // PR #89 adversarial pass: a stored base can repeat a mandatory pointer as often as its proofValue allows, and
+        // every selection copied what it addresses, before any signature check: 20,000 copies of one pointer to a
+        // 50 KB value allocated about 6 GB at derivation in 2.1.0. Each distinct pointer is now selected once. The
+        // document is changed, so neither call succeeds; the bound is on the work before the signature check.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var repeated = Fx.Mutate(secured, node =>
+        {
+            node["n"] = new string('x', 50_000);
+            node["proof"]!["proofValue"] = WithMandatoryPointers(proof.ProofValue!, [.. Enumerable.Repeat("/n", 20_000)]);
+        });
+        var suite = new Bbs2023Cryptosuite();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = suite.VerifyBaseProof(repeated, key);
+        var verifying = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        var derivation = Record.Exception(() => suite.DeriveProof(repeated, ["/n"], new byte[4]));
+        var deriving = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle()
+            .Which.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
+        derivation.Should().BeOfType<ProofGenerationException>()
+            .Which.Message.Should().StartWith("The base proof's BBS header does not match");
+        verifying.Should().BeLessThan(256L * 1024 * 1024);
+        deriving.Should().BeLessThan(256L * 1024 * 1024);
+    }
+
     [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]
