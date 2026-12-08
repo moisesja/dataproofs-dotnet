@@ -467,6 +467,32 @@ public sealed class Bbs2023ConformanceTests
     }
 
     [BbsFact]
+    public async Task BaseProof_BindsTheMandatoryStatementsNotThePointerList()
+    {
+        // PR #89 review: the BBS header binds the hash of the mandatory statements. The pointer strings and their
+        // order are not signed: a reordered list that selects the same statements verifies, and the metadata reports
+        // it as the proof value lists it. A list that selects other statements does not verify.
+        var document = Vector("addSignedSDBase.json");
+        var pointers = Pointers("windMandatory.json");
+        string[] reordered = [.. pointers.Reverse()];
+        var reorderedDocument = WithStoredMandatoryPointers(document, reordered);
+
+        foreach (var result in await HolderResults(reorderedDocument))
+        {
+            result.Verified.Should().BeTrue();
+        }
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(Split(reorderedDocument).Proof.ProofValue, out var metadata)
+            .Should().BeTrue();
+        metadata!.MandatoryPointers.Should().Equal(reordered);
+
+        foreach (var result in await HolderResults(WithStoredMandatoryPointers(document, pointers[1..])))
+        {
+            result.Problems.Should().ContainSingle().Which.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
+        }
+    }
+
+    [BbsFact]
     public void DerivedRevealVector_Verifies_DirectlyAndThroughThePipeline()
     {
         // The headline: a reveal document and derived proof the reference implementation produced.

@@ -545,6 +545,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Inspects a baseline <c>bbs-2023</c> proof value without verifying it.
     /// </summary>
+    /// <remarks>
+    /// The mandatory pointers are listed in the order the proof value gives them. A proof value carrying a pointer
+    /// that RFC 6901 does not allow is not parsed. After <see cref="VerifyBaseProof"/> or
+    /// <see cref="VerifyBaseProofAsync"/> succeeds, the pointers select, in the verified document, exactly the
+    /// mandatory statements the issuer signed. The signature covers those statements, not the pointer strings or
+    /// their order, so a different list that selects the same statements also verifies.
+    /// </remarks>
     /// <param name="proofValue">The proof value to parse.</param>
     /// <param name="metadata">The proof kind and any mandatory pointers when parsing succeeds.</param>
     /// <returns><see langword="true"/> if a supported baseline proof value could be parsed.</returns>
