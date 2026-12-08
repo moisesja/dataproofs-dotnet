@@ -320,6 +320,74 @@ public sealed class Bbs2023ProofSetTests
         Bbs2023ProofValue.HasBaseHeader(document.RootElement).Should().Be(expected);
     }
 
+    // Adversarial pass 2, PR #90: an id is compared by its decoded value, so an escaped spelling in the document still
+    // matches the plain proofId.
+    [BbsFact]
+    public async Task DeriveProofById_MatchesAnIdWrittenWithEscapes()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var plain = (await WithTwoBaseProofsAsync(suite, SecondBaseId)).GetRawText();
+        var escaped = plain.Replace($"\"id\":\"{FirstBaseId}\"", $"\"id\":\"\\u0075{FirstBaseId[1..]}\"");
+        escaped.Should().NotBe(plain);
+        using var document = JsonDocument.Parse(escaped);
+
+        var derived = suite.DeriveProofById(document.RootElement, Pointers("windSelective.json"), Header, FirstBaseId);
+
+        AssertDerived(derived, new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023()));
+        derived.GetProperty("proof").GetProperty("id").GetString().Should().Be(FirstBaseId);
+    }
+
+    // Adversarial pass 2, PR #90: a competing bbs-2023 entry whose id is far longer than the requested one is passed
+    // over without decoding its id, so it costs no more than a non-BBS sibling of the same size.
+    [BbsFact]
+    public async Task DeriveProofById_DoesNotDecodeACompetingIdThatCannotMatch()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var firstBase = (await WithTwoBaseProofsAsync(suite, SecondBaseId)).GetProperty("proof")[0];
+        var longId = "urn:" + new string('A', 8 << 20);
+
+        long Allocated(string cryptosuite)
+        {
+            var sibling = JsonDocument.Parse(new JsonObject
+            {
+                ["type"] = "DataIntegrityProof",
+                ["cryptosuite"] = cryptosuite,
+                ["id"] = longId,
+                ["proofValue"] = "u2V0D",
+            }.ToJsonString()).RootElement;
+            var document = WithSet(Vector("windDoc.json"), sibling, firstBase);
+            suite.DeriveProofById(document, Pointers("windSelective.json"), Header, FirstBaseId);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            suite.DeriveProofById(document, Pointers("windSelective.json"), Header, FirstBaseId);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        (Allocated(Bbs2023Cryptosuite.CryptosuiteName) - Allocated(EddsaRdfc2022Cryptosuite.CryptosuiteName))
+            .Should().BeLessThan(4 << 20);
+    }
+
+    // Adversarial pass 2, PR #90: a base proof without an id is selected by DeriveProof only when no other base proof
+    // is in the set, and DeriveProofById cannot select it; a copy whose proof is that entry derives it.
+    [BbsFact]
+    public async Task AnIdLessBaseProofBesideAnotherBase_DerivesOnlyFromASingleProofCopy()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var idLess = Vector("addSignedSDBase.json").GetProperty("proof");
+        var withId = (await WithTwoBaseProofsAsync(suite, SecondBaseId)).GetProperty("proof")[0];
+        var document = WithSet(Vector("windDoc.json"), idLess, withId);
+
+        var derive = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+        var deriveEmptyId = () => suite.DeriveProofById(document, Pointers("windSelective.json"), Header, "");
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage(
+            "The secured base document carries multiple matching bbs-2023 base proofs. Specify a unique proof id.");
+        deriveEmptyId.Should().Throw<ProofGenerationException>()
+            .WithMessage("The secured base document carries no matching bbs-2023 base proof.");
+        var copy = Fx.Mutate(document, node => node["proof"] = JsonNode.Parse(idLess.GetRawText()));
+        AssertDerived(suite.DeriveProof(copy, Pointers("windSelective.json"), Header),
+            new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023()));
+    }
+
     // PR #90 review 2: every option of the selected proof, its id included, is copied into each derived proof (BBS
     // §3.3.3 step 3), so presentations derived from one base proof carry the same id.
     [BbsFact]
@@ -363,6 +431,10 @@ public sealed class Bbs2023ProofSetTests
         var key = PublicKeyMaterial.FromMultikey(Fx.MultikeyOf(baseProof.VerificationMethod!));
         var result = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023()).Verify(reveal, key);
         result.Verified.Should().BeFalse();
+        // The suite's own verification checks the BBS proof, not proof chains (adversarial pass 2, PR #90).
+        var unsecured = Fx.Mutate(reveal, node => node.Remove("proof"));
+        var derivedProof = reveal.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+        suite.VerifyProof(unsecured, derivedProof, key).Verified.Should().BeTrue();
         var problem = result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle().Subject;
         problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
         problem.Message.Should().Be($"previousProof references '{EdProofId}', which matches no proof id in the document.");

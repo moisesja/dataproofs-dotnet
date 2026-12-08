@@ -796,12 +796,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <para>The <c>proof</c> member may be a proof object or a set of independent proofs. When several
     /// <c>bbs-2023</c> entries are present, one counts as a base proof when its <c>proofValue</c> starts with the
     /// base-proof header, before its payload is validated, so a malformed entry with that header makes the set
-    /// ambiguous. Several base proofs that have no <c>id</c>, or that share one, cannot be told apart here: derive
-    /// from a copy of the document whose <c>proof</c> is the chosen entry.</para>
-    /// <para>The derived proof keeps every option of the selected base proof, its <c>id</c> included, so verifiers
-    /// can link the presentations derived from a base proof that has an <c>id</c> (BBS spec §6.2.4). This operation
-    /// does not reconstruct proof chains: a base proof that names a <c>previousProof</c> still derives, but the reveal
-    /// carries none of the proofs it references, so the Data Integrity pipeline refuses it.</para>
+    /// ambiguous. A base proof without an <c>id</c> is selected only when no other base proof is in the set, and
+    /// <see cref="DeriveProofById"/> cannot select it. To derive from such a proof, or from one of several base proofs
+    /// that share an <c>id</c>, pass a copy of the document whose <c>proof</c> is that entry.</para>
+    /// <para>The derived proof keeps every signed option of the selected base proof, its <c>id</c> included, so
+    /// verifiers can link the presentations derived from a base proof that has an <c>id</c> (BBS spec §6.2.4). This
+    /// operation does not reconstruct proof chains: a base proof that names a <c>previousProof</c> still derives, but
+    /// the reveal carries none of the proofs it references, so the Data Integrity pipeline refuses it. The suite's own
+    /// <see cref="VerifyProof"/> checks the BBS proof, not proof chains.</para>
     /// <para>The base document, the selective pointers and the presentation header are copied before a canonicalizer
     /// of the caller's runs, and each is read once, so code that changes them meanwhile does not change the derived
     /// proof.</para>
@@ -833,9 +835,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <remarks>
     /// Selection among several matching entries, proof chains and input copying are as for <see cref="DeriveProof"/>.
     /// The selected proof's <c>id</c> is copied into every proof derived from it, so verifiers can link those
-    /// presentations even when they reveal different claims (BBS spec §6.2.4). An issuer that needs to avoid this
-    /// linkage can issue the base proof without an <c>id</c>; <see cref="DeriveProof"/> selects it when no other
-    /// <c>bbs-2023</c> base proof is in the set.
+    /// presentations even when they reveal different claims (BBS spec §6.2.4). An issuer can avoid this
+    /// <c>id</c>-based linkage by issuing the base proof without an <c>id</c>, which <see cref="DeriveProof"/> selects
+    /// when no other <c>bbs-2023</c> base proof is in the set. Other proof options, such as <c>created</c>, can link
+    /// presentations too (§6.2.4).
     /// This method has its own name, not a <see cref="DeriveProof"/> overload, so that code taking
     /// <see cref="DeriveProof"/> as a method group or looking it up by name still binds (PR #90 review).
     /// </remarks>
@@ -1751,12 +1754,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // JsonElement.ValueEquals(string) sizes its buffer at three bytes per character with checked arithmetic, so a
     // caller's ID of more than about 715 million characters would throw OverflowException or OutOfMemoryException
-    // (adversarial pass, PR #90). A JSON string decodes to at most one UTF-16 code unit per raw byte, so an ID longer
-    // than the raw token cannot match and is not compared. Otherwise the decoded ID, bounded by the document, is
-    // compared ordinally.
+    // (adversarial pass, PR #90). A JSON string's content takes at least one raw byte and at most six (an escape) per
+    // UTF-16 code unit it decodes to, so an ID whose raw content is shorter than proofId, or more than six times longer,
+    // cannot match and is not decoded. Only an ID of comparable size is decoded, so a competing ID is not copied in
+    // full and its size does not reach the transcoder (adversarial pass 2, PR #90).
     private static bool IdEquals(JsonElement id, string proofId)
-        => proofId.Length <= JsonMarshal.GetRawUtf8Value(id).Length
+    {
+        var content = JsonMarshal.GetRawUtf8Value(id).Length - 2;
+        return proofId.Length <= content && content <= 6L * proofId.Length
             && string.Equals(id.GetString(), proofId, StringComparison.Ordinal);
+    }
 
     private static void RequirePointers(IReadOnlyList<string> pointers, string message)
     {

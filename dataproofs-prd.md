@@ -174,11 +174,12 @@ ID with `ArgumentNullException`. When several entries match, both keep only thos
 refused if it is not one. It has its own name, not a `DeriveProof`
 overload, so a `DeriveProof` method-group conversion or name lookup still binds (PR #90 review).
 A missing or ambiguous match is a `ProofGenerationException`. The reveal carries only the
-selected proof's derived form, which keeps every option of the base proof, its `id` included, so
+selected proof's derived form, which keeps every signed option of the base proof, its `id` included, so
 verifiers can link the presentations derived from a base proof that has an `id` (BBS spec §6.2.4,
 PR #90 review 2). Data Integrity proof chains that require preceding proof graphs are unsupported
 by BBS derivation: a base proof that names a `previousProof` still derives, but the reveal carries
-none of the proofs it references, so the pipeline refuses it.
+none of the proofs it references, so the pipeline refuses it. The suite's own `VerifyProof` checks
+the BBS proof alone, not proof chains.
 
 ---
 
