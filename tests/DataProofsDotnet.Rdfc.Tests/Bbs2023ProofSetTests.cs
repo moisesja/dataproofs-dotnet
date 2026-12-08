@@ -131,6 +131,51 @@ public sealed class Bbs2023ProofSetTests
         derive.Should().Throw<ArgumentNullException>().WithParameterName("proofId");
     }
 
+    // PR #90 review: the created and expires checks that derivation runs on the base proof (issue #72, PR #89) run on
+    // the proof that was selected from the set, after selection, whichever entry point selects it.
+    [BbsTheory]
+    [InlineData("created", false)]
+    [InlineData("created", true)]
+    [InlineData("expires", false)]
+    [InlineData("expires", true)]
+    public async Task Derive_RefusesAMalformedTimestampOnTheSelectedBaseProofInASet(string member, bool byId)
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var document = byId
+            ? WithMember(await WithTwoBaseProofsAsync(suite, SecondBaseId), 1, member, "not-a-dateTimeStamp")
+            : WithSet(Vector("addSignedSDBase.json"), EdSibling(), Fx.Mutate(Vector("addSignedSDBase.json"),
+                node => node["proof"]![member] = "not-a-dateTimeStamp").GetProperty("proof"));
+
+        var derive = () => byId
+            ? suite.DeriveProofById(document, Pointers("windSelective.json"), Header, SecondBaseId)
+            : suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        derive.Should().Throw<ProofGenerationException>()
+            .WithMessage($"The base proof '{member}' is not a valid dateTimeStamp.");
+    }
+
+    // The boundary pair: a malformed timestamp on a proof that is not selected, placed first, does not stop derivation.
+    [BbsTheory]
+    [InlineData("created", false)]
+    [InlineData("created", true)]
+    [InlineData("expires", false)]
+    [InlineData("expires", true)]
+    public async Task Derive_IgnoresAMalformedTimestampOnAnUnselectedProof(string member, bool byId)
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var document = byId
+            ? WithMember(await WithTwoBaseProofsAsync(suite, SecondBaseId), 0, member, "not-a-dateTimeStamp")
+            : WithSet(Vector("addSignedSDBase.json"), Fx.Mutate(EdSibling(), node => node[member] = "not-a-dateTimeStamp"),
+                Vector("addSignedSDBase.json").GetProperty("proof"));
+
+        var derived = byId
+            ? suite.DeriveProofById(document, Pointers("windSelective.json"), Header, SecondBaseId)
+            : suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        AssertDerived(derived, pipeline);
+    }
+
     [Theory]
     [InlineData("[]", "The secured base document must carry a proof object or a nonempty proof array.")]
     [InlineData("[null]", "Each entry in the secured base document's proof array must be an object.")]
@@ -184,6 +229,20 @@ public sealed class Bbs2023ProofSetTests
         var key = PublicKeyMaterial.FromMultikey(Fx.MultikeyOf(proof.GetProperty("verificationMethod").GetString()!));
         pipeline.Verify(derived, key).Verified.Should().BeTrue();
     }
+
+    // An independent proof the BBS selector passes over: it reads only the cryptosuite of an entry it does not select.
+    private static JsonElement EdSibling() => JsonSerializer.SerializeToElement(new DataIntegrityProof
+    {
+        Cryptosuite = EddsaRdfc2022Cryptosuite.CryptosuiteName,
+        Id = EdProofId,
+        Created = "2026-01-02T00:00:00Z",
+        VerificationMethod = VerificationMethod,
+        ProofPurpose = ProofPurposes.AssertionMethod,
+        ProofValue = "z3FXQjecWufY46yg5abdVZsXqLhxhueuSoZgNSARiKBk9czhSePTFehP8c3PGfb6a22gkfUKKHFi2rHT4aK8mhjKN",
+    }, DataProofsJsonOptions.Default);
+
+    private static JsonElement WithMember(JsonElement document, int index, string member, string value)
+        => Fx.Mutate(document, node => node["proof"]![index]![member] = value);
 
     private static JsonElement WithSet(JsonElement document, params JsonElement[] proofs)
         => Fx.Mutate(document, node => node["proof"] = new JsonArray(proofs.Select(proof => JsonNode.Parse(proof.GetRawText())).ToArray()));
