@@ -131,10 +131,70 @@ Verify on `bf260d9`:
 `1b3df70` changes tests, the PRD and one comment. Its 24 proof-set tests passed locally, and hosted CI covers
 the rest.
 
-Adversarial pass over the repair: started on `bf260d9` before the push, still running at push time (owner:
-"push now"). Its findings will be recorded here.
+Adversarial pass over the repair: started on `bf260d9` before the push and finished after it (the owner said "push
+now"). Its findings and their dispositions are in round 2.
 
 Not folded in (owner's call):
 - Proof-set selection in `VerifyBaseProof`/`VerifyBaseProofAsync`. The review asked to keep the refusal, and
   the README recipe covers the need.
 - Syncing #91, #95 and #96 onto this head. They stay on hold.
+
+### PR #90 review, round 2 (review 6242294643 on 654393f, 2026-12-08T14:14:58Z)
+
+The review confirms the three round-1 findings are resolved. It asks for:
+- a note that a proof `id` lets verifiers link presentations (BBS §6.2.4);
+- a test that a header-only sibling counts toward ambiguity, through both entry points;
+- optionally, no `GetString()` copy of competing proof values.
+
+The owner said to do all three in this PR, together with the confirmed results of the adversarial pass.
+
+Adversarial pass 1 (over `bf260d9`). I reproduced each finding on `654393f`, and on `f7909a5` where it says so:
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| F1 | `DeriveProofById` with a `proofId` of 715,827,882 characters or more throws OutOfMemory/Overflow (`ValueEquals`) | P2 (needs a 1.4 GB argument) | Yes, the ID API | Fixed in `be86f90` (length guard + ordinal compare); probe now gets `ProofGenerationException` at all three lengths |
+| F2 | Suite and ID checks on a single proof object untested (mutants M8, M9 survived) | P3 | Yes | Tests added in `be86f90`; both mutants killed |
+| F3 | Lone-derived-match diagnostic not pinned (M7) | P3 | Yes | Already killed by `1b3df70` (the agent tested `bf260d9`); `DeriveProof` variant added in `be86f90` |
+| F4 | `DeriveProof` remark said inputs are copied before caller code can change them; the header's `GetSpan` runs before the pointers are copied | P3 | Yes (`9cb490b` wording) | Main's sentence restored in `f474369` |
+| F5 | Tie-break copies whole competing proof values (50 MB sibling: about 148 MB allocated vs about 48 MB control) | P3 | Yes | Raw UTF-8 prefix in `be86f90`; now about 48 MB; allocation test added |
+| F6 | A base proof naming `previousProof` derives into a reveal the pipeline refuses | P3 | No: on main for a single object; this PR extends it to sets | Documented in `f474369`; test in `be86f90`. Refusing at selection is not folded in (owner's call) |
+| F7 | Wording: "returns only the derived proof"; ambiguity rule only on `DeriveProofById`; no guidance for ID-less or shared-ID sets; PRD "base proof kind"; plan Decision 1 stale | P3 | Yes | Fixed in `f474369` (PRD already in `1b3df70`) |
+
+Not caused by this PR: `DeriveProof` sits in `PublicAPI.Unshipped.txt` although it shipped in 2.1.0. The v2.1.0
+tag has the same entry. That is a release-procedure question.
+
+Commits:
+- `be86f90`: selector hardening (F1, F5) and tests (review item 2, F2, F3, and the evidence for F6 and the ID-linkage
+  claims).
+- `f474369`: docs (review item 1, F4, F6, F7). The sample now checks that both presentations carry the base
+  proof's `id`; a negative control makes that check fail.
+
+Mutants, all killed:
+
+| Mutant | Tests failing |
+| --- | ---: |
+| `HasBaseHeader` always copies the value | 1 (allocation test) |
+| No escape fallback | 4 |
+| Escaped prefixes always count | 3 |
+| Header filter on a single match | 2 |
+| Single object ignores the ID | 2 |
+| Single object unchecked | 3 |
+
+At first the escaped derivation tests did not bite: `WithSet` re-serializes the JSON and drops the escape.
+`WithRawSet` keeps the raw text, and the mutant now fails them.
+
+Verify on `f474369`:
+- Release build (`--no-incremental`): 0 errors under `/warnaserror`.
+- Tests: ApiSurface 8, DI 11, Cose 129, Jose 2,071, Core 796, Legacy 617, Rdfc 1,576; 0 failed, 0 skipped.
+- ac-6 and ac-7 clean; ac-9: 653 members, 650 covered, 3 allowlisted. All 16 samples exit 0. Branch whitespace
+  check clean.
+- Interop: 4 disclosures verify in the pinned JavaScript stack, and tampering is rejected.
+- ac-12 osx-arm64: four emits (56 checks each), compare (29 values identical), four cross-verifies, and the IL
+  scan with self-test.
+
+Adversarial pass 2 over the fixes: started on `f474369`, still running at push time (the owner said "push now and
+comment"). Its findings will be recorded here.
+
+Not folded in (owner's call):
+- Refusing a selected base proof that names `previousProof` (F6). That would change `DeriveProof` for a single
+  proof object as on main and 2.1.0. The docs now state the behaviour.
