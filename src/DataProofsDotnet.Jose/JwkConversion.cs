@@ -107,8 +107,9 @@ public static class JwkConversion
     /// </summary>
     /// <param name="jwk">A JWK whose public material to encode. Private members are ignored.</param>
     /// <exception cref="ArgumentNullException">When <paramref name="jwk"/> is null.</exception>
-    /// <exception cref="MalformedJoseException">When the JWK is malformed, has an invalid EC point,
-    /// or its key type has no multicodec mapping.</exception>
+    /// <exception cref="MalformedJoseException">When no public key can be read from the JWK (an unsupported
+    /// or missing key type or curve, an undecodable coordinate, or an OKP <c>x</c> that is not 32 bytes), or
+    /// when its EC point is invalid.</exception>
     public static string ToMultikey(Jwk jwk)
     {
         ArgumentNullException.ThrowIfNull(jwk);
