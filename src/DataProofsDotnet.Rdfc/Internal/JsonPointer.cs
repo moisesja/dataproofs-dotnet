@@ -135,26 +135,35 @@ internal static class JsonPointer
         }
 
         // Densify only the tracked sparse arrays (selectJsonLd step 6), preserving every explicitly populated slot in
-        // order. Each array is rebuilt in one pass: removing one hole at a time shifts every later element, which made
-        // selecting many elements of a large array quadratic in its length (PR #89 review).
+        // order.
         foreach (var (array, populated) in sparseArrays)
         {
-            var kept = new List<JsonNode?>(populated.Count);
-            for (var i = 0; i < array.Count; i++)
-            {
-                if (populated.Contains(i))
-                {
-                    kept.Add(array[i]);
-                }
-            }
-
-            array.Clear();
-            foreach (var node in kept)
-            {
-                array.Add(node);
-            }
+            CompactInOnePass(array, populated);
         }
         return selection;
+    }
+
+    /// <summary>
+    /// Keeps the items at <paramref name="kept"/>, in order, and drops the rest. The list is read once and rebuilt
+    /// once: removing one item at a time shifts every later item, which made selecting many elements of a large array
+    /// quadratic in its length (PR #89 review).
+    /// </summary>
+    internal static void CompactInOnePass<T>(IList<T> list, IReadOnlySet<int> kept)
+    {
+        var items = new List<T>(kept.Count);
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (kept.Contains(i))
+            {
+                items.Add(list[i]);
+            }
+        }
+
+        list.Clear();
+        foreach (var item in items)
+        {
+            list.Add(item);
+        }
     }
 
     /// <summary>
