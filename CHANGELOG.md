@@ -144,6 +144,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value took 4.7 seconds and allocated about 23 GiB.
   [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
 
+- BBS derivation refuses a base `proofValue` with bytes after its CBOR array, as base verification
+  does. Earlier versions derived from such a base.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
 - `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` and `expires` timestamps at
   issuance and validate `created` during verification. Earlier versions of this library could issue
   proofs with malformed timestamps and verify proofs with malformed creation times. Holders of

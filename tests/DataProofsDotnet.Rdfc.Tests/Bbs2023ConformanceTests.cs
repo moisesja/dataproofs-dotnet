@@ -534,6 +534,20 @@ public sealed class Bbs2023ConformanceTests
         deriving.Should().BeLessThan(256L * 1024 * 1024);
     }
 
+    [BbsFact]
+    public void DeriveProof_RefusesABaseProofValueWithTrailingCbor()
+    {
+        // PR #89 adversarial pass: base verification refuses bytes after the CBOR array, so derivation does too.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var trailing = Fx.Mutate(secured, node => node["proof"]!["proofValue"] = WithTrailingCborItem(proof.ProofValue!));
+        var suite = new Bbs2023Cryptosuite();
+
+        suite.DeriveProof(secured, Pointers("windSelective.json"), new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
+        FluentActions.Invoking(() => suite.DeriveProof(trailing, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("The base proofValue is not a valid bbs-2023 base proof.");
+    }
+
     [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]

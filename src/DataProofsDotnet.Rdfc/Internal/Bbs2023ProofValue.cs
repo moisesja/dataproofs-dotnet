@@ -98,7 +98,8 @@ internal static class Bbs2023ProofValue
     public static BaseProofComponents ParseBaseProof(string proofValue)
         => ReadBaseProof(DecodeHeadered(proofValue, BaseHeader, "base"));
 
-    private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload, bool requireCompleteValue = false)
+    // The whole value must be the one CBOR array, at derivation as at verification (PR #89 review).
+    private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload)
     {
         var reader = new CborReader(payload);
 
@@ -114,7 +115,7 @@ internal static class Bbs2023ProofValue
         var hmacKey = reader.ReadByteString();
         var mandatoryPointers = ReadStringArray(reader);
         reader.ReadEndArray();
-        RequireCompleteValue(reader, requireCompleteValue);
+        RequireCompleteValue(reader, required: true);
 
         // BLS12-381-SHA-256 fixes both sizes: a signature is a G1 point and a scalar (80 bytes), a
         // public key a compressed G2 point (96 bytes). Checked here so a wrong size from the
@@ -167,7 +168,7 @@ internal static class Bbs2023ProofValue
     internal static bool TryParseBaseProof(
         string proofValue, out BaseProofComponents components, out string? reason)
         => TryParseProof(proofValue, BaseHeader, DerivedHeader[2],
-            static payload => ReadBaseProof(payload, requireCompleteValue: true), out components, out reason);
+            static payload => ReadBaseProof(payload), out components, out reason);
 
     internal static bool TryParseDerivedProof(
         string proofValue, out DerivedProofComponents components, out string? reason)
@@ -227,7 +228,7 @@ internal static class Bbs2023ProofValue
             var bytes = Decode(proofValue);
             if (bytes.AsSpan().StartsWith(BaseHeader))
             {
-                var components = ReadBaseProof(bytes.AsMemory(BaseHeader.Length), requireCompleteValue: true);
+                var components = ReadBaseProof(bytes.AsMemory(BaseHeader.Length));
                 foreach (var pointer in components.MandatoryPointers)
                 {
                     _ = JsonPointer.Parse(pointer);
