@@ -249,3 +249,24 @@ clean. No code paths changed, so the earlier full gate on `44fc374` stands for e
 again.
 
 After three review rounds, a whole-PR pass against `main` comes before I call this ready (lessons, PR #62).
+
+### Whole-PR pass (after three review rounds), `f7909a5...1b95c78`
+
+An independent agent reviewed the whole diff against `main`. It found no P1 or P2. I checked each finding below
+against the code on `1b95c78` (and `f7909a5` for messages):
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | The sample comment said omitting the proof `id` avoids linkage; its presentations also share `created` and the mandatory `credentialSubject.id` | P3 | Yes | Comment and sample README corrected |
+| 2 | "A malformed entry with that header makes the set ambiguous" holds only beside another base proof | P3 | Yes | "beside a base proof" |
+| 3 | Single-proof refusal messages changed: missing or non-object `proof`; `cryptosuite` missing or not `bbs-2023` | P3 | Yes | CHANGELOG states it; test rows for a missing proof, a null proof and a missing `cryptosuite` |
+| 4 | `DeriveProof` XML docs omit `ArgumentNullException` | P3 | No (on base too) | Documented; asserted in the null test |
+| nit | PRD "It has its own name" had no clear antecedent; PR body said the PRD documents omitting the `id` | P3 | Yes | PRD names `DeriveProofById`; PR body corrected |
+
+The pass also reported: 2.1.0 single-object successes are byte-identical; 11 of its own mutants were killed; native
+AOT on osx-arm64 passed; every spec citation checked out.
+
+Verify on the fix commit:
+- Release build with `/warnaserror`: succeeds.
+- Rdfc: 1,582 passed, 0 skipped.
+- `git diff --check`: clean.
