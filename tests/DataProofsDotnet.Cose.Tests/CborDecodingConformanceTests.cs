@@ -25,9 +25,39 @@ public sealed class CborDecodingConformanceTests
         { "ignored text inside an extension array", BuildWithHeaderEntry(false, writer =>
             {
                 writer.WriteInt64(42);
-                writer.WriteStartArray(1);
+                WriteIncompleteTextArray(writer);
+            }) },
+        { "ignored value of a text label", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteTextString("x");
                 writer.WriteEncodedValue(IncompleteUtf8Text);
-                writer.WriteEndArray();
+            }) },
+        { "text label inside crit", BuildWithHeaderEntry(true, writer =>
+            {
+                writer.WriteInt64(2);
+                WriteIncompleteTextArray(writer);
+            }) },
+        { "alg text", BuildWithProtectedAlg(writer => writer.WriteEncodedValue(IncompleteUtf8Text)) },
+        { "alg with an array value", BuildWithProtectedAlg(WriteIncompleteTextArray) },
+        { "typ text", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(16);
+                writer.WriteEncodedValue(IncompleteUtf8Text);
+            }) },
+        { "content type with an array value", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(3);
+                WriteIncompleteTextArray(writer);
+            }) },
+        { "kid with an array value", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(4);
+                WriteIncompleteTextArray(writer);
+            }) },
+        { "typ with an array value", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(16);
+                WriteIncompleteTextArray(writer);
             }) },
     };
 
@@ -43,38 +73,73 @@ public sealed class CborDecodingConformanceTests
         decode.Should().Throw<CoseException>(field);
     }
 
-    [Theory]
-    [InlineData(1)] // iss
-    [InlineData(2)] // sub
-    [InlineData(3)] // aud
-    public void RegisteredCwtTextClaimsMustBeValidUtf8(byte claimKey)
+    public static TheoryData<string, byte[]> InvalidClaimsCbor => new()
     {
-        byte[] claims = ClaimsWithIncompleteText(claimKey);
+        { "iss", [0xA1, 0x01, .. IncompleteUtf8Text] },
+        { "sub", [0xA1, 0x02, .. IncompleteUtf8Text] },
+        { "aud", [0xA1, 0x03, .. IncompleteUtf8Text] },
+        // RFC 8949 §3.2.3: each chunk must be valid UTF-8, so a scalar cannot span two chunks.
+        { "iss split inside a scalar across indefinite-length chunks", [0xA1, 0x01, 0x7F, 0x61, 0xC3, 0x61, 0xA9, 0xFF] },
+        { "ignored unregistered integer claim value", [0xA1, 0x18, 0x2A, .. IncompleteUtf8Text] },
+        { "ignored text claim key", [0xA1, .. IncompleteUtf8Text, 0xF6] },
+        { "ignored value of a text claim key", [0xA1, 0x61, 0x78, .. IncompleteUtf8Text] },
+        // RFC 8949 §3.3: simple values 0..31 must use the one-byte encoding.
+        { "simple value 0 in the two-byte encoding", [0xA1, 0x18, 0x2A, 0xF8, 0x00] },
+    };
 
+    [Theory]
+    [MemberData(nameof(InvalidClaimsCbor))]
+    public void CwtClaimsMustBeValidCbor(string field, byte[] claims)
+    {
         Action decode = () => Cwt.DecodeClaims(claims);
 
-        decode.Should().Throw<CoseException>().WithMessage("Malformed CWT claims set:*");
+        decode.Should().Throw<CoseException>(field).WithMessage("Malformed CWT claims set:*");
     }
 
     [Theory]
-    [InlineData(1)] // iss
-    [InlineData(2)] // sub
-    [InlineData(3)] // aud
-    public async Task SignedCwtWithInvalidUtf8TextClaimIsMalformedClaims(byte claimKey)
+    [MemberData(nameof(InvalidClaimsCbor))]
+    public async Task SignedCwtWithInvalidClaimsCborIsMalformedClaims(string field, byte[] claims)
     {
         // The signature is valid, so verification reaches the claims reader.
         KeyPair keyPair = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
-        var signer = new KeyPairSigner(keyPair, TestCose.Crypto);
-        byte[] encoded = await CoseSign1.SignAsync(
-            ClaimsWithIncompleteText(claimKey), signer, new CoseSign1SignOptions { Algorithm = CoseAlgorithm.EdDsa });
+        byte[] encoded = await SignClaimsAsync(claims, keyPair);
 
         CwtVerificationResult result = Cwt.Verify(encoded, KeyType.Ed25519, keyPair.PublicKey);
 
-        result.Verified.Should().BeFalse();
-        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedClaims);
+        result.Verified.Should().BeFalse(field);
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedClaims, field);
     }
 
-    private static byte[] ClaimsWithIncompleteText(byte claimKey) => [0xA1, claimKey, .. IncompleteUtf8Text];
+    [Fact]
+    public async Task CwtChecksTheSignatureBeforeDecodingClaims()
+    {
+        KeyPair signingKey = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
+        KeyPair otherKey = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
+        byte[] encoded = await SignClaimsAsync([0xA1, 0x01, .. IncompleteUtf8Text], signingKey);
+
+        CwtVerificationResult result = Cwt.Verify(encoded, KeyType.Ed25519, otherKey.PublicKey);
+
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidSignature);
+    }
+
+    [Fact]
+    public void HeaderSimpleValuesMustUseTheirShortestEncoding()
+    {
+        // RFC 8949 §3.3: simple values 0..31 must use the one-byte encoding.
+        byte[] encoded = BuildWithHeaderEntry(false, writer =>
+        {
+            writer.WriteInt64(42);
+            writer.WriteEncodedValue([0xF8, 0x00]);
+        });
+
+        CoseSign1.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
+            .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage);
+    }
+
+    private static Task<byte[]> SignClaimsAsync(byte[] claims, KeyPair keyPair) =>
+        CoseSign1.SignAsync(
+            claims, new KeyPairSigner(keyPair, TestCose.Crypto), new CoseSign1SignOptions { Algorithm = CoseAlgorithm.EdDsa });
 
     [Fact]
     public void CwtRejectsDuplicateEncodedMapKeys()
@@ -148,6 +213,26 @@ public sealed class CborDecodingConformanceTests
         writer.WriteEncodedValue(IncompleteUtf8Text);
         writer.WriteNull();
     }
+
+    private static void WriteIncompleteTextArray(CborWriter writer)
+    {
+        writer.WriteStartArray(1);
+        writer.WriteEncodedValue(IncompleteUtf8Text);
+        writer.WriteEndArray();
+    }
+
+    // The protected header holds only alg, so no other entry can fail first.
+    private static byte[] BuildWithProtectedAlg(Action<CborWriter> writeAlgValue) => TestCose.BuildSign1(
+        writer =>
+        {
+            writer.WriteStartMap(1);
+            writer.WriteInt64(1);
+            writeAlgValue(writer);
+            writer.WriteEndMap();
+        },
+        null,
+        [],
+        []);
 
     private static byte[] BuildWithHeaderEntry(bool isProtected, Action<CborWriter> writeEntry)
     {
