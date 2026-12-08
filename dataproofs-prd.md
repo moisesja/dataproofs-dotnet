@@ -244,6 +244,9 @@ Text strings must contain valid UTF-8, including inside skipped values
 `MalformedMessage`. After signature verification, malformed CBOR in the CWT
 claims set yields `MalformedClaims`. The decode-only APIs report malformed input with
 `CoseException`. Readers accept valid noncanonical encodings in supported shapes.
+Indefinite-length text in header labels, `crit` labels, claim keys and the `alg`,
+content-type and `typ` values, and an indefinite-length `kid`, are read like their
+definite-length forms.
 Generic COSE payloads are byte strings.
 
 ---

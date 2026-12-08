@@ -13,6 +13,10 @@ public sealed class CborDecodingConformanceTests
     // The CBOR item has its advertised length. The UTF-8 scalar inside it lacks its final byte.
     private static readonly byte[] IncompleteUtf8Text = [0x61, 0xC2];
 
+    // RFC 8949 §3.2.3: the UTF-8 bytes of one scalar value cannot be spread between chunks.
+    // Joined, C3 A9 would be "é"; split across two chunks, each chunk is invalid.
+    private static readonly byte[] SplitScalarChunks = [0x7F, 0x61, 0xC3, 0x61, 0xA9, 0xFF];
+
     public static TheoryData<string, byte[]> InvalidHeaderText => new()
     {
         { "protected content type", BuildWithHeaderEntry(true, writer =>
@@ -41,6 +45,16 @@ public sealed class CborDecodingConformanceTests
             {
                 writer.WriteTextString("x");
                 writer.WriteEncodedValue(IncompleteUtf8Text);
+            }) },
+        { "text label split inside a scalar across chunks", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteEncodedValue(SplitScalarChunks);
+                writer.WriteNull();
+            }) },
+        { "typ split inside a scalar across chunks", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(16);
+                writer.WriteEncodedValue(SplitScalarChunks);
             }) },
         { "text label inside crit", BuildWithHeaderEntry(true, writer =>
             {
@@ -92,8 +106,8 @@ public sealed class CborDecodingConformanceTests
         { "iss", [0xA1, 0x01, .. IncompleteUtf8Text] },
         { "sub", [0xA1, 0x02, .. IncompleteUtf8Text] },
         { "aud", [0xA1, 0x03, .. IncompleteUtf8Text] },
-        // RFC 8949 §3.2.3: the UTF-8 bytes of one scalar value cannot be spread between chunks.
-        { "iss split inside a scalar across indefinite-length chunks", [0xA1, 0x01, 0x7F, 0x61, 0xC3, 0x61, 0xA9, 0xFF] },
+        { "iss split inside a scalar across indefinite-length chunks", [0xA1, 0x01, .. SplitScalarChunks] },
+        { "text claim key split inside a scalar across chunks", [0xA1, .. SplitScalarChunks, 0xF6] },
         { "ignored unregistered integer claim value", [0xA1, 0x18, 0x2A, .. IncompleteUtf8Text] },
         { "ignored text claim key", [0xA1, .. IncompleteUtf8Text, 0xF6] },
         { "ignored value of a text claim key", [0xA1, 0x61, 0x78, .. IncompleteUtf8Text] },
@@ -186,6 +200,8 @@ public sealed class CborDecodingConformanceTests
         claims.WriteStartMap(null);
         claims.WriteInt64(2);
         claims.WriteTextString(subject);
+        WriteChunkedText(claims, "x-", "claim"); // ignored text claim key in valid chunks
+        claims.WriteNull();
         claims.WriteEncodedValue([0x18, 0x01]); // issuer key in a non-shortest integer representation
         claims.WriteStartIndefiniteLengthTextString(); // valid chunks split at a scalar boundary
         claims.WriteTextString("https://issuer.");
@@ -235,6 +251,114 @@ public sealed class CborDecodingConformanceTests
         decoded.Type.Should().Be(type);
         decoded.KeyId!.Value.ToArray().Should().Equal("fixture-key"u8.ToArray());
         decoded.Payload!.Value.ToArray().Should().Equal(opaquePayload);
+    }
+
+    [Fact]
+    public void CoseAcceptsChunkedTextAndByteStringsInHeaders()
+    {
+        byte[] encoded = TestCose.BuildSign1(
+            writer =>
+            {
+                writer.WriteStartMap(3);
+                writer.WriteInt64(1);
+                writer.WriteInt64(-8);
+                writer.WriteInt64(3);
+                WriteChunkedText(writer, "application/", "cbor");
+                WriteChunkedText(writer, "x-", "protected"); // ignored text label
+                writer.WriteNull();
+                writer.WriteEndMap();
+            },
+            writer =>
+            {
+                writer.WriteStartMap(3);
+                writer.WriteInt64(4);
+                writer.WriteStartIndefiniteLengthByteString();
+                writer.WriteByteString("fixture-"u8);
+                writer.WriteByteString("key"u8);
+                writer.WriteEndIndefiniteLengthByteString();
+                writer.WriteInt64(16);
+                WriteChunkedText(writer, "application/", "cose");
+                WriteChunkedText(writer, "x-", "unprotected"); // ignored text label
+                writer.WriteNull();
+                writer.WriteEndMap();
+            },
+            [0x01],
+            []);
+
+        CoseSign1Message decoded = CoseSign1.Decode(encoded);
+
+        decoded.ContentType.Should().Be("application/cbor");
+        decoded.Type.Should().Be("application/cose");
+        decoded.KeyId!.Value.ToArray().Should().Equal("fixture-key"u8.ToArray());
+    }
+
+    [Fact]
+    public async Task VcCoseVerifiesChunkedTypAndContentType()
+    {
+        KeyPair keyPair = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
+        byte[] encoded = await TestCose.SignSign1Async(
+            new KeyPairSigner(keyPair, TestCose.Crypto),
+            writer =>
+            {
+                writer.WriteStartMap(3);
+                writer.WriteInt64(1);
+                writer.WriteInt64(-8);
+                writer.WriteInt64(3);
+                WriteChunkedText(writer, "application/", "vc");
+                writer.WriteInt64(16);
+                WriteChunkedText(writer, "application/", "vc+cose");
+                writer.WriteEndMap();
+            },
+            null,
+            "{}"u8.ToArray());
+
+        VcCose.Verify(encoded, KeyType.Ed25519, keyPair.PublicKey).Verified.Should().BeTrue();
+    }
+
+    public static TheoryData<string, Action<CborWriter, Action<CborWriter>>> TextPositions => new()
+    {
+        { "alg text", (writer, writeText) =>
+            {
+                writer.WriteStartMap(1);
+                writer.WriteInt64(1);
+                writeText(writer);
+                writer.WriteEndMap();
+            } },
+        { "crit text label", (writer, writeText) =>
+            {
+                writer.WriteStartMap(3);
+                writer.WriteInt64(1);
+                writer.WriteInt64(-8);
+                writer.WriteInt64(2);
+                writer.WriteStartArray(1);
+                writeText(writer);
+                writer.WriteEndArray();
+                writeText(writer);
+                writer.WriteNull();
+                writer.WriteEndMap();
+            } },
+    };
+
+    [Theory]
+    [MemberData(nameof(TextPositions))]
+    public void ChunkedHeaderTextIsReadLikeDefiniteText(string position, Action<CborWriter, Action<CborWriter>> writeProtectedMap)
+    {
+        byte[] definite = TestCose.BuildSign1(writer => writeProtectedMap(writer, w => w.WriteTextString("x-text")), null, [], []);
+        byte[] chunked = TestCose.BuildSign1(writer => writeProtectedMap(writer, w => WriteChunkedText(w, "x-", "text")), null, [], []);
+
+        CoseVerificationFailure expected = CoseSign1.Verify(definite, KeyType.Ed25519, PublicKeyFixture.PublicKey).Failure!;
+        CoseVerificationFailure actual = CoseSign1.Verify(chunked, KeyType.Ed25519, PublicKeyFixture.PublicKey).Failure!;
+
+        actual.Code.Should().Be(expected.Code, position);
+        actual.Message.Should().Be(expected.Message, position);
+    }
+
+    private static void WriteChunkedText(CborWriter writer, string first, string second)
+    {
+        writer.WriteStartIndefiniteLengthTextString();
+        writer.WriteTextString(first);
+        writer.WriteTextString(second);
+        writer.WriteEndIndefiniteLengthTextString();
     }
 
     private static void WriteIncompleteTextLabel(CborWriter writer)

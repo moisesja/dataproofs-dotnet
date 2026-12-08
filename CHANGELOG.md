@@ -75,7 +75,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MalformedMessage` for headers and `MalformedClaims` for CWT claims.
   Strict decoding also rejects duplicate encoded map keys and invalid CBOR
   simple-value encodings. Valid noncanonical encodings remain accepted where
-  supported. The signing APIs emit the same wire format.
+  supported. Indefinite-length text is now read like definite-length text as a
+  header label, a `crit` label, a CWT claim key and an `alg`, content-type or
+  `typ` value, and an indefinite-length `kid` like a definite one. 2.1.0
+  refused those labels, keys and `alg` values, and ignored those content-type,
+  `typ` and `kid` values.
+  The signing APIs emit the same wire format.
   Replace or reissue affected external documents with valid CBOR.
   [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
 

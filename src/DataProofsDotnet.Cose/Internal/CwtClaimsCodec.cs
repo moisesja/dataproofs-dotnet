@@ -118,6 +118,7 @@ internal static class CwtClaimsCodec
                         break;
 
                     case CborReaderState.TextString:
+                    case CborReaderState.StartIndefiniteLengthTextString:
                         reader.ReadTextString();
                         reader.SkipValue(); // text claim keys (RFC 8392 §3) are not modeled in v1
                         break;

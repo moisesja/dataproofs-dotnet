@@ -224,6 +224,7 @@ internal static class CoseSign1Codec
                     break;
 
                 case CborReaderState.TextString:
+                case CborReaderState.StartIndefiniteLengthTextString:
                     string textLabel = reader.ReadTextString();
                     if (!bag.TryClaimLabel(textLabel))
                     {
@@ -258,6 +259,7 @@ internal static class CoseSign1Codec
                         bag.AlgorithmId = reader.ReadInt64();
                         break;
                     case CborReaderState.TextString:
+                    case CborReaderState.StartIndefiniteLengthTextString:
                         bag.AlgorithmText = reader.ReadTextString();
                         break;
                     default:
@@ -281,6 +283,7 @@ internal static class CoseSign1Codec
                 switch (reader.PeekState())
                 {
                     case CborReaderState.TextString:
+                    case CborReaderState.StartIndefiniteLengthTextString:
                         bag.ContentType = reader.ReadTextString();
                         bag.ContentTypeIsProtected = isProtected;
                         break;
@@ -296,7 +299,7 @@ internal static class CoseSign1Codec
                 break;
 
             case KidLabel:
-                if (reader.PeekState() == CborReaderState.ByteString)
+                if (reader.PeekState() is CborReaderState.ByteString or CborReaderState.StartIndefiniteLengthByteString)
                 {
                     bag.KeyId = reader.ReadByteString();
                 }
@@ -308,7 +311,7 @@ internal static class CoseSign1Codec
                 break;
 
             case TypLabel:
-                if (reader.PeekState() == CborReaderState.TextString)
+                if (reader.PeekState() is CborReaderState.TextString or CborReaderState.StartIndefiniteLengthTextString)
                 {
                     bag.Type = reader.ReadTextString();
                     bag.TypeIsProtected = isProtected;
@@ -347,6 +350,7 @@ internal static class CoseSign1Codec
                     break;
 
                 case CborReaderState.TextString:
+                case CborReaderState.StartIndefiniteLengthTextString:
                     // This implementation understands no application-defined text labels.
                     string critTextLabel = reader.ReadTextString();
                     bag.CriticalTextLabels.Add(critTextLabel);
