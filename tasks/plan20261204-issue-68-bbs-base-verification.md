@@ -358,3 +358,43 @@ took 0.27 s here and 1.72 s on the loaded Windows runner. The test is replaced b
 - it runs in its own collection with parallelization disabled.
 
 The ratio measured 3.6–3.9 on the fixed code and 13.8–14.8 with the one-hole-at-a-time compaction restored.
+
+## PR #89 review, round 3 (review 6240829776 on 57a0081, 2026-12-08T12:48:03Z)
+
+A thorough review of the full diff from 6c4bf9b found the earlier findings addressed and held the merge on three
+items. The PR has no inline comments; the only other new item was my CI correction comment.
+
+1. **Timing assertion.** The reviewer asked for a deterministic test in place of the wall-clock bound, which had
+   failed on Windows. 5899b59 had replaced the bound with a scaling ratio, which was still a timing test. Now:
+   - the one-pass compaction is a helper, `JsonPointer.CompactInOnePass<T>(IList<T>, IReadOnlySet<int>)`, which
+     `SelectJsonLd` calls for each sparse array;
+   - `SelectJsonLdCompactionTests` is deterministic. It checks exact output and order: holes at the start, middle
+     and end, a null hole, pointers out of order, a partly selected element, and a fully selected array. Its work-count
+     theory on a counting `IList<T>` requires no `RemoveAt`, `Remove`, `Insert` or indexer write, one `Clear`, and one
+     `Add` and one read per kept item, for 0, 1, 500 and 1,000 of 1,000 items;
+   - the timing test is gone. The measurements stay above as evidence for the CHANGELOG line.
+
+   Mutants:
+   - (a) the old remove-one-at-a-time loop inside the helper fails all 4 work-count rows;
+   - (b) items in the kept set's order fails both output tests, and an existing nested-selection regression test.
+
+   A mutant that inlines a quadratic loop in `SelectJsonLd` instead of calling the helper would pass these
+   deterministic tests. The reviewer accepted that trade-off by offering a work-count test of the compactor.
+2. **Issuer trust assumption.** The pipeline checks the method id, that the controller controls it, and the purpose
+   relationship. It never checks that the credential's issuer controls the method. The sample now:
+   - pins the credential's issuer to the method it trusts for that issuer, read after verification, with a `Check`;
+   - states the assumption beside the calls.
+
+   The sample README, the main README and FR-12 say that the issuer-to-method policy is the caller's.
+3. **#66 CHANGELOG sentence.** It now says "derived-proof verification", as the PRD does.
+
+No adversarial pass: the only `src` change is a behaviour-preserving extraction, pinned by the deterministic tests
+above and the full suite.
+
+Verification of round 3:
+- The Release build with `--no-incremental /warnaserror` had 0 warnings and 0 errors.
+- 5,159 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 796, Legacy 617,
+  RDFC 1,527.
+- ac-6, ac-7 and ac-9 exit 0. All 16 samples exit 0, including the BBS sample's new issuer pin, whose `Check` exits 1
+  on failure. Coverage is unchanged.
+- Branch whitespace is clean, and the pinned JavaScript stack verifies the four disclosures.
