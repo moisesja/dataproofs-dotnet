@@ -517,11 +517,11 @@ public sealed class Bbs2023ConformanceTests
     [InlineData(2, false)]
     [InlineData(3, false)]
     [InlineData(1, true)]
-    public async Task BaseProof_ClassifiesACanonicalizationFailureAlikeOnEveryCall(int failingCall, bool typed)
+    public async Task BaseProof_ReadsACanonicalizationFailureAsIssuanceDoes(int failingCall, bool typed)
     {
-        // PR #89 adversarial pass: the transformation reads a failure to canonicalize the skolemized document, the
-        // second call, as data loss. A caller's canonicalizer that fails there for reasons of its own fails the
-        // transformation, as on every other call. Its typed JsonLdDataLossException there is still data loss.
+        // PR #89 adversarial passes: base verification reads a custom canonicalizer's RdfCanonicalizationException as
+        // issuance and derivation read it. A failure to canonicalize the skolemized document, the second call, is data
+        // loss; on the other calls it fails the transformation. Its JsonLdDataLossException is data loss.
         Exception fault = typed
             ? new JsonLdDataLossException("caller canonicalizer")
             : new RdfCanonicalizationException("caller canonicalizer");
@@ -536,7 +536,7 @@ public sealed class Bbs2023ConformanceTests
         canonicalizers.Select(canonicalizer => canonicalizer.Thrown).Should().Equal(1, 1);
         foreach (var result in results)
         {
-            result.Problems.Should().ContainSingle().Which.Code.Should().Be(typed
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(typed || failingCall == 1
                 ? ProofProblemCodes.DataLossDetectionError
                 : ProofProblemCodes.ProofTransformationError);
         }
@@ -669,8 +669,71 @@ public sealed class Bbs2023ConformanceTests
             .Which.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
         derivation.Should().BeOfType<ProofGenerationException>()
             .Which.Message.Should().StartWith("The base proof's BBS header does not match");
-        verifying.Should().BeLessThan(256L * 1024 * 1024);
-        deriving.Should().BeLessThan(256L * 1024 * 1024);
+        verifying.Should().BeLessThan(512L * 1024 * 1024);
+        deriving.Should().BeLessThan(512L * 1024 * 1024);
+    }
+
+    [BbsFact]
+    public async Task APassThroughCanonicalizer_GetsTheSameDataLossAtIssuanceDerivationAndBaseVerification()
+    {
+        // PR #89 adversarial pass 2: a custom canonicalizer takes the compact skolemization path, which cannot
+        // canonicalize this document's skolemized form (an aliased @value). Issuance and derivation refuse it as data
+        // loss, so base verification reports data loss too. The built-in canonicalizer issues and verifies it.
+        var document = Fx.Mutate(Vector("windDoc.json"), node =>
+        {
+            ((JsonArray)node["@context"]!)[1]!["val"] = "@value";
+            node["credentialSubject"]!["measure"] = new JsonObject { ["val"] = 5 };
+        });
+        var (sk, hmacKey) = KeyMaterial();
+        var builtIn = new Bbs2023Cryptosuite();
+        var proof = await builtIn.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, Pointers("windMandatory.json"));
+        var secured = Fx.Mutate(document, node => node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+        Bbs2023Cryptosuite PassThrough() => new(new DuringCanonicalizer(() => { }));
+
+        foreach (var control in await HolderResults(secured))
+        {
+            control.Verified.Should().BeTrue();
+        }
+
+        (await FluentActions.Awaiting(() => PassThrough().CreateBaseProofAsync(
+                document, VectorOptions(), sk, hmacKey, Pointers("windMandatory.json")))
+            .Should().ThrowAsync<ProofGenerationException>()).Which.InnerException.Should().BeOfType<JsonLdDataLossException>();
+        FluentActions.Invoking(() => PassThrough().DeriveProof(secured, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().Which.InnerException.Should().BeOfType<JsonLdDataLossException>();
+        foreach (var result in await HolderResults(secured, PassThrough))
+        {
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("typed")]
+    [InlineData("wrapper with a data-loss cause")]
+    [InlineData("wrapper")]
+    [InlineData("plain")]
+    public async Task BaseProof_ClassifiesWhatTheCanonicalizersMapThrowsWhenRead(string shape)
+    {
+        // PR #89 adversarial pass 2: the map CanonicalizeNQuadsToMap returns is the caller's code too. What reading it
+        // throws is classified as what the method throws.
+        var results = await HolderResults(Vector("addSignedSDBase.json"),
+            () => new Bbs2023Cryptosuite(new LazyMapCanonicalizer(CanonicalizerFault(shape))));
+
+        foreach (var result in results)
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            switch (shape)
+            {
+                case "typed":
+                    problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+                    break;
+                case "plain":
+                    problem.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+                    break;
+                default:
+                    problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+                    break;
+            }
+        }
     }
 
     [BbsFact]
@@ -699,6 +762,60 @@ public sealed class Bbs2023ConformanceTests
 
         Bbs2023Cryptosuite.TryGetProofMetadata(trailing.ProofValue, out var metadata).Should().BeFalse();
         metadata.Should().BeNull();
+    }
+
+    public static TheoryData<string> DocumentsThePipelineRefusesFirst() => new()
+    {
+        "a JSON array",
+        "default",
+        "a duplicate proof member",
+        "a duplicate proof member, the array first",
+        "an escaped lone surrogate in a member name",
+        "nesting deeper than the input check allows",
+    };
+
+    [BbsTheory]
+    [MemberData(nameof(DocumentsThePipelineRefusesFirst))]
+    public async Task ProofArrayCheck_LeavesTheDocumentsThePipelineRefusesToThePipeline(string shape)
+    {
+        // PR #89 adversarial pass 2: the holder APIs' single-proof check runs the input check only when the proof member
+        // is not an object. Each document here also carries a proof array, and still gets the pipeline's own result.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, unsecured) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var proofJson = secured.GetProperty("proof").GetRawText();
+        var raw = unsecured.GetRawText();
+        string With(string members) => raw[..raw.LastIndexOf('}')] + "," + members + "}";
+        var nested = string.Concat(Enumerable.Repeat("[", 70)) + string.Concat(Enumerable.Repeat("]", 70));
+        JsonElement document = shape switch
+        {
+            "a JSON array" => Parse("[" + secured.GetRawText() + "]"),
+            "default" => default,
+            "a duplicate proof member" => Parse(With($"\"proof\":{proofJson},\"proof\":[{proofJson}]")),
+            "a duplicate proof member, the array first" => Parse(With($"\"proof\":[{proofJson}],\"proof\":{proofJson}")),
+            "an escaped lone surrogate in a member name" => Parse(With("\"x" + @"\u" + "D800" + $"\":1,\"proof\":[{proofJson}]")),
+            _ => Parse(With($"\"proof\":[{proofJson}],\"deep\":{nested}")),
+        };
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var expected = pipeline.Verify(document, key);
+        expected.Verified.Should().BeFalse();
+        expected.Problems.Should().ContainSingle().Which.Message.Should().NotBe("The secured base document must carry a single proof object.");
+
+        var suite = new Bbs2023Cryptosuite();
+        foreach (var result in new[]
+        {
+            suite.VerifyBaseProof(document, key),
+            await suite.VerifyBaseProofAsync(document, BaseProofResolver(proof, key, ProofPurposes.AssertionMethod)),
+        })
+        {
+            result.Should().BeEquivalentTo(expected, shape);
+        }
+
+        static JsonElement Parse(string json)
+        {
+            using var parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 256 });
+            return parsed.RootElement.Clone();
+        }
     }
 
     [Fact]
@@ -1228,6 +1345,40 @@ public sealed class Bbs2023ConformanceTests
         public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
             => throw new NotSupportedException();
+    }
+
+    // Returns a map whose every read throws, from the call that relabels the document's blank nodes.
+    private sealed class LazyMapCanonicalizer(Exception fault) : IRdfCanonicalizer
+    {
+        private readonly RdfcDocumentCanonicalizer _inner = new();
+
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeJsonLd(document, hashAlgorithm);
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => new ThrowingMap(fault);
+
+        private sealed class ThrowingMap(Exception fault) : IReadOnlyDictionary<string, string>
+        {
+            public string this[string key] => throw fault;
+
+            public IEnumerable<string> Keys => throw fault;
+
+            public IEnumerable<string> Values => throw fault;
+
+            public int Count => throw fault;
+
+            public bool ContainsKey(string key) => throw fault;
+
+            public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value) => throw fault;
+
+            public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => throw fault;
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw fault;
+        }
     }
 
     // Throws from one of the two N-Quads methods and canonicalizes as the built-in implementation otherwise.

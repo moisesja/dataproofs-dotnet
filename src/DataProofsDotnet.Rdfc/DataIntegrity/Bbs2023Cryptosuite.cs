@@ -569,8 +569,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     // DeriveProof takes one base proof object, so the holder APIs refuse a proof array, which the pipeline would verify
-    // proof by proof (PR #89 review). The check reads a copy and follows the pipeline's own first checks, so a document
-    // the pipeline refuses keeps the pipeline's result, and the pipeline verifies the copy that was checked.
+    // proof by proof (PR #89 review). The pipeline verifies the copy that was checked, and runs its own input check on
+    // it. This check runs the input check only for a proof member that is not an object, so a valid document is not
+    // scanned twice, and a document the pipeline refuses keeps the pipeline's result (PR #89 review 2).
     private static (JsonElement Document, DocumentVerificationResult? Refused) SingleBaseProofDocument(
         JsonElement securedDocument)
     {
@@ -580,14 +581,25 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
 
         var copy = JsonInputCheck.CloneUndisposed(securedDocument);
-        var single = !JsonInputCheck.TryAccept(copy, out var accepted, out _)
-            || !accepted.TryGetProperty("proof", out var proof)
-            || proof.ValueKind == JsonValueKind.Object;
-        return (copy, single ? null : new DocumentVerificationResult
+        var refused = ProofIsNotAnObject(copy) && JsonInputCheck.TryAccept(copy, out _, out _);
+        return (copy, refused ? new DocumentVerificationResult
         {
             Verified = false,
             Problems = [new ProofProblem { Code = ProofProblemCodes.ProofVerificationError, Message = SingleBaseProof }],
-        });
+        } : null);
+    }
+
+    // False when a member name cannot be read; the pipeline's input check reports that document.
+    private static bool ProofIsNotAnObject(JsonElement document)
+    {
+        try
+        {
+            return document.TryGetProperty("proof", out var proof) && proof.ValueKind != JsonValueKind.Object;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -619,12 +631,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return new DataIntegrityProofPipeline(registry);
     }
 
-    // Base verification reuses the issuer's transformation. It refuses a document with ProofGenerationException, and
-    // it reads a failure to canonicalize the skolemized document as data loss. A canonicalizer of the caller's can throw
-    // either for reasons of its own. So both are carried out in a CallerCanonicalizerFault. Verification reports a
-    // ProofGenerationException as an unexpected failure, as it does for a derived proof (PR #86), and an
-    // RdfCanonicalizationException as a transformation failure, whichever call it came from. JsonLdDataLossException,
-    // the canonicalizer's data-loss signal, and every other exception pass through unchanged (PR #89 review).
+    // Base verification reuses the issuer's transformation, which refuses a document with ProofGenerationException. A
+    // canonicalizer of the caller's can throw that type too, with or without a data-loss cause, so it is carried out in a
+    // CallerCanonicalizerFault, which verification reports as an unexpected failure, as for a derived proof (PR #86).
+    // Its RdfCanonicalizationExceptions are read as issuance and derivation read them: JsonLdDataLossException, or a
+    // failure to canonicalize the skolemized document, is data loss, and any other is a transformation failure. The
+    // returned map is copied here, so what its enumeration throws is carried out the same way (PR #89 review).
     private sealed class CallerCanonicalizer(IRdfCanonicalizer canonicalizer) : IRdfCanonicalizer
     {
         public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
@@ -635,7 +647,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(
             string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
-            => Call(() => canonicalizer.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm));
+            => Call<IReadOnlyDictionary<string, string>>(() => new Dictionary<string, string>(
+                canonicalizer.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm), StringComparer.Ordinal));
 
         private static T Call<T>(Func<T> call)
         {
@@ -643,16 +656,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             {
                 return call();
             }
-            catch (Exception ex) when (ex is ProofGenerationException
-                || (ex is RdfCanonicalizationException && ex is not JsonLdDataLossException))
+            catch (ProofGenerationException ex)
             {
                 throw new CallerCanonicalizerFault(ex);
             }
         }
     }
 
-    private sealed class CallerCanonicalizerFault(Exception fault)
-        : Exception("The caller's canonicalizer failed.", fault);
+    private sealed class CallerCanonicalizerFault(ProofGenerationException fault)
+        : Exception("The caller's canonicalizer threw a ProofGenerationException.", fault);
 
     // Only the explicit holder path registers this adapter. The suite's normal VerifyProof
     // dispatch continues to verify derived proofs.
@@ -762,8 +774,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             return (default, ProofVerificationResult.Failure(ProofProblemCodes.DataLossDetectionError,
                 "The base document or proof configuration cannot be RDFC-canonicalized without losing data.", proof));
         }
-        catch (Exception ex) when (ex is ProofGenerationException
-            || ex is CallerCanonicalizerFault { InnerException: RdfCanonicalizationException })
+        catch (ProofGenerationException)
         {
             return (default, ProofVerificationResult.Failure(ProofProblemCodes.ProofTransformationError,
                 "The base document or proof configuration could not be transformed.", proof));
