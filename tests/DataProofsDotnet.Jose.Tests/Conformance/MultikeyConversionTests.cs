@@ -42,6 +42,30 @@ public sealed class MultikeyConversionTests
             .Should().ThrowExactly<MalformedJoseException>().WithMessage("*not a valid publicKeyMultibase*");
     }
 
+    // Issue #93's table: each payload is framed correctly for its codec, and the key is invalid.
+    [Theory]
+    [InlineData(KeyType.P256, "02", 31, "01")]
+    [InlineData(KeyType.P384, "02", 47, "01")]
+    [InlineData(KeyType.P521, "02", 65, "03")]
+    [InlineData(KeyType.Secp256k1, "02", 31, "05")]
+    public void FromMultikey_reports_off_curve_ec_keys_as_malformed(KeyType keyType, string first, int zeros, string last)
+    {
+        var multikey = EncodeMultikey(keyType, Payload(first, zeros, last));
+        Multikey.TryDecode(multikey, out _, out _).Should().BeTrue();
+
+        FluentActions.Invoking(() => JwkConversion.FromMultikey(multikey))
+            .Should().ThrowExactly<MalformedJoseException>().WithMessage("*invalid public key*")
+            .Which.InnerException.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(KeyType.Bls12381G1, "c0", 47, "")] // G1 identity
+    [InlineData(KeyType.Bls12381G2, "c0", 95, "")] // G2 identity
+    [InlineData(KeyType.Bls12381G1, "80", 46, "04")] // on the curve, outside the subgroup
+    [InlineData(KeyType.Bls12381G1, "80", 46, "01")] // off the curve
+    public void FromMultikey_refuses_invalid_bls_keys(KeyType keyType, string first, int zeros, string last) =>
+        AssertBlsIsUnsupported(EncodeMultikey(keyType, Payload(first, zeros, last)));
+
     [Fact]
     public void FromMultikey_preserves_argument_errors_for_missing_values()
     {
@@ -50,6 +74,13 @@ public sealed class MultikeyConversionTests
         FluentActions.Invoking(() => JwkConversion.FromMultikey(string.Empty))
             .Should().ThrowExactly<ArgumentException>().WithParameterName("publicKeyMultibase");
     }
+
+    private static byte[] Payload(string first, int zeros, string last) =>
+        Convert.FromHexString(first + new string('0', zeros * 2) + last);
+
+    private static string EncodeMultikey(KeyType keyType, byte[] publicKey) =>
+        Multibase.Encode(Multicodec.Prefix(keyType.GetMulticodec(), publicKey), MultibaseEncoding.Base58Btc,
+            includePrefix: true);
 
     private static void AssertBlsIsUnsupported(string multikey)
     {
