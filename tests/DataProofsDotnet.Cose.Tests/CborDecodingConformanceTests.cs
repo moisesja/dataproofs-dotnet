@@ -69,6 +69,10 @@ public sealed class CborDecodingConformanceTests
 
         result.Verified.Should().BeFalse(field);
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
+        Cwt.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
+            .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
+        VcCose.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
+            .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
         Action decode = () => CoseSign1.Decode(encoded);
         decode.Should().Throw<CoseException>(field);
     }
@@ -78,12 +82,12 @@ public sealed class CborDecodingConformanceTests
         { "iss", [0xA1, 0x01, .. IncompleteUtf8Text] },
         { "sub", [0xA1, 0x02, .. IncompleteUtf8Text] },
         { "aud", [0xA1, 0x03, .. IncompleteUtf8Text] },
-        // RFC 8949 §3.2.3: each chunk must be valid UTF-8, so a scalar cannot span two chunks.
+        // RFC 8949 §3.2.3: the UTF-8 bytes of one scalar value cannot be spread between chunks.
         { "iss split inside a scalar across indefinite-length chunks", [0xA1, 0x01, 0x7F, 0x61, 0xC3, 0x61, 0xA9, 0xFF] },
         { "ignored unregistered integer claim value", [0xA1, 0x18, 0x2A, .. IncompleteUtf8Text] },
         { "ignored text claim key", [0xA1, .. IncompleteUtf8Text, 0xF6] },
         { "ignored value of a text claim key", [0xA1, 0x61, 0x78, .. IncompleteUtf8Text] },
-        // RFC 8949 §3.3: simple values 0..31 must use the one-byte encoding.
+        // RFC 8949 §3.3: 0xF8 followed by a byte below 0x20 is not well-formed.
         { "simple value 0 in the two-byte encoding", [0xA1, 0x18, 0x2A, 0xF8, 0x00] },
     };
 
@@ -123,18 +127,21 @@ public sealed class CborDecodingConformanceTests
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidSignature);
     }
 
-    [Fact]
-    public void HeaderSimpleValuesMustUseTheirShortestEncoding()
+    [Theory]
+    // RFC 8949 §3.3: 0xF8 followed by a byte below 0x20 is not well-formed.
+    [InlineData("simple value 0 in the two-byte encoding", new byte[] { 0xF8, 0x00 })]
+    // {0: null, 0: null} inside an ignored extension header.
+    [InlineData("duplicate encoded keys in a nested map", new byte[] { 0xA2, 0x00, 0xF6, 0x00, 0xF6 })]
+    public void IgnoredHeaderValuesMustBeStrictCbor(string field, byte[] value)
     {
-        // RFC 8949 §3.3: simple values 0..31 must use the one-byte encoding.
         byte[] encoded = BuildWithHeaderEntry(false, writer =>
         {
             writer.WriteInt64(42);
-            writer.WriteEncodedValue([0xF8, 0x00]);
+            writer.WriteEncodedValue(value);
         });
 
         CoseSign1.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
-            .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage);
+            .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
     }
 
     private static Task<byte[]> SignClaimsAsync(byte[] claims, KeyPair keyPair) =>
