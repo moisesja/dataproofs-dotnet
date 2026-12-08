@@ -1285,6 +1285,8 @@ require the combined release classification stated at the top of this entry.
   variant fails closed, but it is reported as `PROOF_VERIFICATION_ERROR` or `PROOF_TRANSFORMATION_ERROR`.
 - The COSE lossy-UTF-8 limitation listed under 1.4.0 remains open
   ([#31](https://github.com/moisesja/dataproofs-dotnet/issues/31)).
+  **Update (2026-12-08).** The Unreleased fix rejects invalid UTF-8 in COSE
+  headers and CWT claims.
 
 ### Why this is a minor and not a patch
 
@@ -1699,6 +1701,7 @@ strings in `CborConformanceMode.Lax`, which decodes a non-UTF-8 text string loss
 substitution, instead of rejecting it (RFC 8949 §3.1). `VcCose.Verify` still fails closed on its
 fixed `typ` and content-type values, and no exception escapes; a text string that is not compared to
 a constant is accepted. Tracked in [#31](https://github.com/moisesja/dataproofs-dotnet/issues/31).
+**Update (2026-12-08).** The Unreleased fix rejects invalid UTF-8 in COSE headers and CWT claims.
 
 ### Security
 
