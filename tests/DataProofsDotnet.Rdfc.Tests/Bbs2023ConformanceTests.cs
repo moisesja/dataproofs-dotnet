@@ -338,6 +338,8 @@ public sealed class Bbs2023ConformanceTests
     [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuads), "wrapper with a data-loss cause")]
     [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "typed")]
     [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "wrapper with a data-loss cause")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuads), "plain")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "plain")]
     public async Task BaseProof_ClassifiesEachCanonicalizerMethodsFailureAlike(string method, string shape)
     {
         // Base verification calls all three canonicalizer methods; each is the caller's code.
@@ -347,13 +349,17 @@ public sealed class Bbs2023ConformanceTests
         foreach (var result in results)
         {
             var problem = result.Problems.Should().ContainSingle().Subject;
-            if (shape == "typed")
+            switch (shape)
             {
-                problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
-            }
-            else
-            {
-                problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+                case "typed":
+                    problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+                    break;
+                case "plain":
+                    problem.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+                    break;
+                default:
+                    problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+                    break;
             }
         }
     }
@@ -379,6 +385,7 @@ public sealed class Bbs2023ConformanceTests
         "wrapper with a data-loss cause" => new ProofGenerationException(
             "caller canonicalizer", new JsonLdDataLossException("caller canonicalizer")),
         "wrapper" => new ProofGenerationException("caller canonicalizer"),
+        "plain" => new RdfCanonicalizationException("caller canonicalizer"),
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
 
@@ -458,7 +465,9 @@ public sealed class Bbs2023ConformanceTests
 
         foreach (var result in await HolderResults(stored))
         {
-            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The proofValue is not a valid bbs-2023 base proof.");
         }
 
         suite.DeriveProof(withMember, Pointers("windSelective.json"), new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
@@ -502,6 +511,136 @@ public sealed class Bbs2023ConformanceTests
         }
     }
 
+    [BbsTheory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(1, true)]
+    public async Task BaseProof_ClassifiesACanonicalizationFailureAlikeOnEveryCall(int failingCall, bool typed)
+    {
+        // PR #89 adversarial pass: the transformation reads a failure to canonicalize the skolemized document, the
+        // second call, as data loss. A caller's canonicalizer that fails there for reasons of its own fails the
+        // transformation, as on every other call. Its typed JsonLdDataLossException there is still data loss.
+        Exception fault = typed
+            ? new JsonLdDataLossException("caller canonicalizer")
+            : new RdfCanonicalizationException("caller canonicalizer");
+        var canonicalizers = new List<JsonLdFaultingCanonicalizer>();
+        var results = await HolderResults(Vector("addSignedSDBase.json"), () =>
+        {
+            var canonicalizer = new JsonLdFaultingCanonicalizer((_, call) => call == failingCall ? fault : null);
+            canonicalizers.Add(canonicalizer);
+            return new Bbs2023Cryptosuite(canonicalizer);
+        });
+
+        canonicalizers.Select(canonicalizer => canonicalizer.Thrown).Should().Equal(1, 1);
+        foreach (var result in results)
+        {
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(typed
+                ? ProofProblemCodes.DataLossDetectionError
+                : ProofProblemCodes.ProofTransformationError);
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("/credentialSubject/a~2", true)]
+    [InlineData("credentialSubject", true)]
+    [InlineData("/credentialSubject/unknown", false)]
+    public async Task StoredMandatoryPointer_OutsideRfc6901IsAMalformedProofValue(string pointer, bool malformed)
+    {
+        // PR #89 adversarial pass: base verification and the metadata API read the same proof value alike. A pointer
+        // RFC 6901 does not allow makes it malformed; a well-formed pointer the document lacks fails the transformation.
+        var stored = WithStoredMandatoryPointers(Vector("addSignedSDBase.json"), [.. Pointers("windMandatory.json"), pointer]);
+
+        foreach (var result in await HolderResults(stored))
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(malformed ? ProofProblemCodes.ProofVerificationError : ProofProblemCodes.ProofTransformationError);
+            if (malformed)
+            {
+                problem.Message.Should().Be("The proofValue is not a valid bbs-2023 base proof.");
+            }
+        }
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(Split(stored).Proof.ProofValue, out _).Should().Be(!malformed);
+    }
+
+    [BbsTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(0)]
+    public async Task BaseDocumentWithAProofArray_IsRefusedAsDerivationRefusesIt(int proofs)
+    {
+        // PR #89 adversarial pass: DeriveProof takes a single base proof object, so the holder APIs refuse a proof
+        // array, which the pipeline would verify proof by proof. The W3C base vector, as given, verifies elsewhere.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        // Zero stands for a proof member that is neither an object nor an array.
+        var arrayed = Fx.Mutate(secured, node => node["proof"] = proofs == 0
+            ? JsonValue.Create(proof.ProofValue)
+            : new JsonArray([.. Enumerable.Range(0, proofs).Select(_ => node["proof"]!.DeepClone())]));
+        var suite = new Bbs2023Cryptosuite();
+
+        var results = new[]
+        {
+            suite.VerifyBaseProof(arrayed, key),
+            await suite.VerifyBaseProofAsync(arrayed, BaseProofResolver(proof, key, ProofPurposes.AssertionMethod)),
+        };
+
+        foreach (var result in results)
+        {
+            result.Verified.Should().BeFalse();
+            result.ProofResults.Should().BeEmpty();
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The secured base document must carry a single proof object.");
+        }
+
+        FluentActions.Invoking(() => suite.DeriveProof(arrayed, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("The secured base document must carry a single proof object.");
+    }
+
+    [BbsFact]
+    public void DeriveProof_RefusesABaseProofValueWithTrailingCbor()
+    {
+        // PR #89 adversarial pass: base verification refuses bytes after the CBOR array, so derivation does too.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var trailing = Fx.Mutate(secured, node => node["proof"]!["proofValue"] = WithTrailingCborItem(proof.ProofValue!));
+        var suite = new Bbs2023Cryptosuite();
+
+        suite.DeriveProof(secured, Pointers("windSelective.json"), new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
+        FluentActions.Invoking(() => suite.DeriveProof(trailing, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("The base proofValue is not a valid bbs-2023 base proof.");
+    }
+
+    [Fact]
+    public async Task HolderApis_ThrowForANullArgumentAndADisposedDocument()
+    {
+        // The documented exceptions (PR #89 adversarial pass). The async API throws for a null resolver before it
+        // returns a task, as the pipeline does, and faults the task for a disposed document.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var resolver = BaseProofResolver(proof, key, ProofPurposes.AssertionMethod);
+        var suite = new Bbs2023Cryptosuite();
+
+        FluentActions.Invoking(() => suite.VerifyBaseProof(secured, null!))
+            .Should().Throw<ArgumentNullException>().WithParameterName("verificationMethodKey");
+        Action nullResolver = () => _ = suite.VerifyBaseProofAsync(secured, null!);
+        nullResolver.Should().Throw<ArgumentNullException>().WithParameterName("resolver");
+
+        var document = JsonDocument.Parse(secured.GetRawText());
+        var disposed = document.RootElement;
+        document.Dispose();
+        FluentActions.Invoking(() => suite.VerifyBaseProof(disposed, key)).Should().Throw<ObjectDisposedException>();
+        Task<DocumentVerificationResult>? task = null;
+        Action start = () => task = suite.VerifyBaseProofAsync(disposed, resolver);
+        start.Should().NotThrow();
+        await FluentActions.Awaiting(() => task!).Should().ThrowAsync<ObjectDisposedException>();
+    }
+
     [BbsFact]
     public void RepeatedStoredPointer_IsSelectedOnce()
     {
@@ -532,20 +671,6 @@ public sealed class Bbs2023ConformanceTests
             .Which.Message.Should().StartWith("The base proof's BBS header does not match");
         verifying.Should().BeLessThan(256L * 1024 * 1024);
         deriving.Should().BeLessThan(256L * 1024 * 1024);
-    }
-
-    [BbsFact]
-    public void DeriveProof_RefusesABaseProofValueWithTrailingCbor()
-    {
-        // PR #89 adversarial pass: base verification refuses bytes after the CBOR array, so derivation does too.
-        var secured = Vector("addSignedSDBase.json");
-        var (proof, _) = Split(secured);
-        var trailing = Fx.Mutate(secured, node => node["proof"]!["proofValue"] = WithTrailingCborItem(proof.ProofValue!));
-        var suite = new Bbs2023Cryptosuite();
-
-        suite.DeriveProof(secured, Pointers("windSelective.json"), new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
-        FluentActions.Invoking(() => suite.DeriveProof(trailing, Pointers("windSelective.json"), new byte[4]))
-            .Should().Throw<ProofGenerationException>().WithMessage("The base proofValue is not a valid bbs-2023 base proof.");
     }
 
     [BbsTheory]

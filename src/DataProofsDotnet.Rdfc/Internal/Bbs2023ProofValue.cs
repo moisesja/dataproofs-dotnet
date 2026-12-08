@@ -168,7 +168,7 @@ internal static class Bbs2023ProofValue
     internal static bool TryParseBaseProof(
         string proofValue, out BaseProofComponents components, out string? reason)
         => TryParseProof(proofValue, BaseHeader, DerivedHeader[2],
-            static payload => ReadBaseProof(payload), out components, out reason);
+            static payload => ReadHolderBaseProof(payload), out components, out reason);
 
     internal static bool TryParseDerivedProof(
         string proofValue, out DerivedProofComponents components, out string? reason)
@@ -228,12 +228,7 @@ internal static class Bbs2023ProofValue
             var bytes = Decode(proofValue);
             if (bytes.AsSpan().StartsWith(BaseHeader))
             {
-                var components = ReadBaseProof(bytes.AsMemory(BaseHeader.Length));
-                foreach (var pointer in components.MandatoryPointers)
-                {
-                    _ = JsonPointer.Parse(pointer);
-                }
-
+                var components = ReadHolderBaseProof(bytes.AsMemory(BaseHeader.Length));
                 metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Base, components.MandatoryPointers);
             }
             else if (bytes.AsSpan().StartsWith(DerivedHeader))
@@ -248,6 +243,19 @@ internal static class Bbs2023ProofValue
         {
             return false;
         }
+    }
+
+    // A base proof as the holder APIs read it: verification and metadata refuse a proof value whose mandatory pointers
+    // RFC 6901 does not allow, as the same malformed proof value (PR #89 review).
+    private static BaseProofComponents ReadHolderBaseProof(ReadOnlyMemory<byte> payload)
+    {
+        var components = ReadBaseProof(payload);
+        foreach (var pointer in components.MandatoryPointers)
+        {
+            _ = JsonPointer.Parse(pointer);
+        }
+
+        return components;
     }
 
     private static void RequireCompleteValue(CborReader reader, bool required)

@@ -99,6 +99,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
 
+    private const string SingleBaseProof = "The secured base document must carry a single proof object.";
+
     // A BLS12-381 secret scalar.
     internal const int PrivateKeyLength = 32;
 
@@ -519,12 +521,19 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="securedDocument">The original document carrying the base proof.</param>
     /// <param name="verificationMethodKey">The trusted key, obtained independently of the base proof.</param>
     /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
-    /// <returns>The base verification result. A base proof has no presentation header.</returns>
+    /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
+    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="verificationMethodKey"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public DocumentVerificationResult VerifyBaseProof(
         JsonElement securedDocument, PublicKeyMaterial verificationMethodKey, ProofVerificationOptions? options = null)
-        => CreateBaseVerificationPipeline().Verify(securedDocument, verificationMethodKey, options);
+    {
+        ArgumentNullException.ThrowIfNull(verificationMethodKey);
+        var (document, refused) = SingleBaseProofDocument(securedDocument);
+        return refused ?? CreateBaseVerificationPipeline().Verify(document, verificationMethodKey, options);
+    }
 
     /// <summary>
     /// Verifies a secured <c>bbs-2023</c> base document using the pipeline's verification-method
@@ -534,13 +543,52 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="resolver">The trusted verification-method resolver.</param>
     /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
     /// <param name="cancellationToken">Cancels verification-method resolution.</param>
-    /// <returns>The base verification result. A base proof has no presentation header.</returns>
+    /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
+    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resolver"/> is null; thrown before a task is
+    /// returned.</exception>
+    /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed; the
+    /// returned task faults with it.</exception>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public Task<DocumentVerificationResult> VerifyBaseProofAsync(
         JsonElement securedDocument, IVerificationMethodResolver resolver, ProofVerificationOptions? options = null,
         CancellationToken cancellationToken = default)
-        => CreateBaseVerificationPipeline().VerifyAsync(securedDocument, resolver, options, cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, cancellationToken);
+    }
+
+    private async Task<DocumentVerificationResult> VerifyBaseProofCoreAsync(
+        JsonElement securedDocument, IVerificationMethodResolver resolver, ProofVerificationOptions? options,
+        CancellationToken cancellationToken)
+    {
+        var (document, refused) = SingleBaseProofDocument(securedDocument);
+        return refused ?? await CreateBaseVerificationPipeline()
+            .VerifyAsync(document, resolver, options, cancellationToken).ConfigureAwait(false);
+    }
+
+    // DeriveProof takes one base proof object, so the holder APIs refuse a proof array, which the pipeline would verify
+    // proof by proof (PR #89 review). The check reads a copy and follows the pipeline's own first checks, so a document
+    // the pipeline refuses keeps the pipeline's result, and the pipeline verifies the copy that was checked.
+    private static (JsonElement Document, DocumentVerificationResult? Refused) SingleBaseProofDocument(
+        JsonElement securedDocument)
+    {
+        if (JsonInputCheck.KindOf(securedDocument) != JsonValueKind.Object)
+        {
+            return (securedDocument, null);
+        }
+
+        var copy = JsonInputCheck.CloneUndisposed(securedDocument);
+        var single = !JsonInputCheck.TryAccept(copy, out var accepted, out _)
+            || !accepted.TryGetProperty("proof", out var proof)
+            || proof.ValueKind == JsonValueKind.Object;
+        return (copy, single ? null : new DocumentVerificationResult
+        {
+            Verified = false,
+            Problems = [new ProofProblem { Code = ProofProblemCodes.ProofVerificationError, Message = SingleBaseProof }],
+        });
+    }
 
     /// <summary>
     /// Inspects a baseline <c>bbs-2023</c> proof value without verifying it.
@@ -571,11 +619,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return new DataIntegrityProofPipeline(registry);
     }
 
-    // Base verification reuses the issuer's transformation, which refuses a document with ProofGenerationException.
-    // A canonicalizer of the caller's can throw that type too, with or without a data-loss cause. So the type is
-    // carried out in a CallerCanonicalizerFault, which verification reports as an unexpected failure, as it does
-    // for a derived proof (PR #86). Its typed RdfCanonicalizationException, and every other exception, pass through
-    // unchanged (PR #89 review).
+    // Base verification reuses the issuer's transformation. It refuses a document with ProofGenerationException, and
+    // it reads a failure to canonicalize the skolemized document as data loss. A canonicalizer of the caller's can throw
+    // either for reasons of its own. So both are carried out in a CallerCanonicalizerFault. Verification reports a
+    // ProofGenerationException as an unexpected failure, as it does for a derived proof (PR #86), and an
+    // RdfCanonicalizationException as a transformation failure, whichever call it came from. JsonLdDataLossException,
+    // the canonicalizer's data-loss signal, and every other exception pass through unchanged (PR #89 review).
     private sealed class CallerCanonicalizer(IRdfCanonicalizer canonicalizer) : IRdfCanonicalizer
     {
         public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
@@ -594,15 +643,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             {
                 return call();
             }
-            catch (ProofGenerationException ex)
+            catch (Exception ex) when (ex is ProofGenerationException
+                || (ex is RdfCanonicalizationException && ex is not JsonLdDataLossException))
             {
                 throw new CallerCanonicalizerFault(ex);
             }
         }
     }
 
-    private sealed class CallerCanonicalizerFault(ProofGenerationException fault)
-        : Exception("The caller's canonicalizer threw a ProofGenerationException.", fault);
+    private sealed class CallerCanonicalizerFault(Exception fault)
+        : Exception("The caller's canonicalizer failed.", fault);
 
     // Only the explicit holder path registers this adapter. The suite's normal VerifyProof
     // dispatch continues to verify derived proofs.
@@ -666,8 +716,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 return failure;
             }
 
-            // The BBS provider is called outside the transformation's classification, so an exception it throws is
-            // reported as unexpected (PR #89 review).
+            // The BBS provider is called outside the transformation's classification (PR #89 review). SignatureVerifies
+            // reads its ArgumentException and CryptographicException as a signature that does not verify; anything
+            // else it throws is reported as unexpected.
             return input.BbsHeader.AsSpan().SequenceEqual(components.BbsHeader)
                 && SignatureVerifies(verificationKey, components.BbsSignature, input)
                 ? ProofVerificationResult.Success(proof)
@@ -685,13 +736,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The base proof's inputs, recomputed as the issuer computed them, or the failure of the document or proof
     // configuration. The ProofGenerationExceptions caught here are the suite's own: a canonicalizer of the caller's
-    // is seen through CallerCanonicalizer.
+    // is seen through CallerCanonicalizer. The parsed proof's mandatory pointers are already RFC 6901 pointers.
     private (BaseProofInput Input, ProofVerificationResult? Failure) PrepareBaseVerification(
         JsonElement unsecuredDocument, DataIntegrityProof proof, Bbs2023ProofValue.BaseProofComponents components)
     {
         try
         {
-            RequirePointers(components.MandatoryPointers, "The base proof carries an invalid mandatory pointer.");
             var transformed = Transform(unsecuredDocument, components.HmacKey);
             var mandatory = Group(transformed, components.MandatoryPointers);
             var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
@@ -712,7 +762,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             return (default, ProofVerificationResult.Failure(ProofProblemCodes.DataLossDetectionError,
                 "The base document or proof configuration cannot be RDFC-canonicalized without losing data.", proof));
         }
-        catch (ProofGenerationException)
+        catch (Exception ex) when (ex is ProofGenerationException
+            || ex is CallerCanonicalizerFault { InnerException: RdfCanonicalizationException })
         {
             return (default, ProofVerificationResult.Failure(ProofProblemCodes.ProofTransformationError,
                 "The base document or proof configuration could not be transformed.", proof));
@@ -1552,7 +1603,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         if (!securedDocument.TryGetProperty("proof", out var proofElement) || proofElement.ValueKind != JsonValueKind.Object)
         {
-            throw new ProofGenerationException("The secured base document must carry a single proof object.");
+            throw new ProofGenerationException(SingleBaseProof);
         }
 
         DataIntegrityProof? proof;

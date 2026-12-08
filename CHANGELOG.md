@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verification-method resolver, or with `VerifyBaseProof` and an independently trusted key.
   Both apply the pipeline's proof-option checks and require the embedded key to match the trusted
   key. Like derived verification, they refuse a malformed `created` or `expires` and report an
-  unbound proof option as `PROOF_VERIFICATION_ERROR`. They report a `ProofGenerationException` from a
-  custom canonicalizer as an unexpected failure, not as data loss. `TryGetProofMetadata` reports the
+  unbound proof option as `PROOF_VERIFICATION_ERROR`. Like derivation, they refuse a document whose
+  `proof` is not a single object. They report a custom canonicalizer's own failures as an unexpected
+  failure or a transformation failure, not as data loss. `TryGetProofMetadata` reports the
   baseline proof kind and, for a base proof, its mandatory pointers in the order the proof value lists
   them. The signature binds the statements those pointers select, not the pointer strings or their
   order. Ordinary BBS verification continues to require a derived proof.
