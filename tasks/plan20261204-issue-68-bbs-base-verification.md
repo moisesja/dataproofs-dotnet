@@ -398,3 +398,10 @@ Verification of round 3:
 - ac-6, ac-7 and ac-9 exit 0. All 16 samples exit 0, including the BBS sample's new issuer pin, whose `Check` exits 1
   on failure. Coverage is unchanged.
 - Branch whitespace is clean, and the pinned JavaScript stack verifies the four disclosures.
+
+Round 3 commits:
+- 7d5c566: the issuer trust assumption and the #66 wording. It also removed the scaling test by mistake: a failed
+  `git add` skipped the compaction-test commit, and the staged deletion went into the next commit.
+- 79b4554: the compaction helper and the deterministic tests.
+
+Pushed history was not rewritten. The head equals the tree the gate above verified.
