@@ -49,12 +49,32 @@ public sealed class CborDecodingConformanceTests
     [InlineData(3)] // aud
     public void RegisteredCwtTextClaimsMustBeValidUtf8(byte claimKey)
     {
-        byte[] claims = [0xA1, claimKey, .. IncompleteUtf8Text];
+        byte[] claims = ClaimsWithIncompleteText(claimKey);
 
         Action decode = () => Cwt.DecodeClaims(claims);
 
         decode.Should().Throw<CoseException>().WithMessage("Malformed CWT claims set:*");
     }
+
+    [Theory]
+    [InlineData(1)] // iss
+    [InlineData(2)] // sub
+    [InlineData(3)] // aud
+    public async Task SignedCwtWithInvalidUtf8TextClaimIsMalformedClaims(byte claimKey)
+    {
+        // The signature is valid, so verification reaches the claims reader.
+        KeyPair keyPair = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
+        var signer = new KeyPairSigner(keyPair, TestCose.Crypto);
+        byte[] encoded = await CoseSign1.SignAsync(
+            ClaimsWithIncompleteText(claimKey), signer, new CoseSign1SignOptions { Algorithm = CoseAlgorithm.EdDsa });
+
+        CwtVerificationResult result = Cwt.Verify(encoded, KeyType.Ed25519, keyPair.PublicKey);
+
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedClaims);
+    }
+
+    private static byte[] ClaimsWithIncompleteText(byte claimKey) => [0xA1, claimKey, .. IncompleteUtf8Text];
 
     [Fact]
     public void CwtRejectsDuplicateEncodedMapKeys()
