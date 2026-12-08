@@ -35,10 +35,10 @@ internal static class Bbs2023ProofValue
     private static readonly byte[] EncodedBaseHeaderUtf8 = Encoding.ASCII.GetBytes(EncodedBaseHeader);
 
     // Three header bytes form a complete base64url group, so a base proof value starts with these five characters.
-    // Filtering a proof set reads only that prefix. When the prefix is written without an escape, it is compared in
-    // the raw UTF-8 token, so a competing proof value is not copied (PR #90 review 2). A prefix holding an escape is
-    // unescaped through GetString, so every JSON spelling of a value compares the same. A matching candidate still
-    // goes through the bounded decoder and the base parser. The element must be a JSON string.
+    // An unescaped prefix is compared in the raw UTF-8 token without copying the value (PR #90 review 2). A prefix
+    // holding an escape is compared in the decoded string, which copies the whole value, so every JSON spelling of a
+    // value compares the same (PR #90 review 3). A matching candidate still goes through the bounded decoder and the
+    // base parser. The element must be a JSON string.
     internal static bool HasBaseHeader(JsonElement proofValue)
     {
         // The raw token of a string includes its quotes. Before the first escape, the decoded characters are the

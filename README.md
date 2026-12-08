@@ -125,9 +125,10 @@ An issuer can avoid this `id`-based linkage by issuing the base proof without an
 `DeriveProof` still selects when no other BBS base proof is in the set. Other proof options, such as
 `created`, can link presentations too; §6.2.4 lists them.
 
-BBS derivation does not reconstruct a proof chain. A base proof that names a `previousProof` still
-derives, but the reveal carries none of the proofs it references, so the Data Integrity pipeline
-refuses it. `Bbs2023Cryptosuite.VerifyProof` checks the BBS proof alone, not proof chains.
+BBS derivation does not support base proofs whose signed input depends on predecessor proof graphs.
+An independently signed base proof that names a `previousProof` can derive a reveal, which the Data
+Integrity pipeline refuses for the missing predecessor. `Bbs2023Cryptosuite.VerifyProof` checks the
+BBS proof alone, not proof chains.
 
 To verify a base proof that arrived in a proof set, copy the document, set the copy's `proof` to
 that one entry, and pass the copy to `VerifyBaseProofAsync` or `VerifyBaseProof`. Then call

@@ -801,9 +801,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// that share an <c>id</c>, pass a copy of the document whose <c>proof</c> is that entry.</para>
     /// <para>The derived proof keeps every signed option of the selected base proof, its <c>id</c> included, so
     /// verifiers can link the presentations derived from a base proof that has an <c>id</c> (BBS spec §6.2.4). This
-    /// operation does not reconstruct proof chains: a base proof that names a <c>previousProof</c> still derives, but
-    /// the reveal carries none of the proofs it references, so the Data Integrity pipeline refuses it. The suite's own
-    /// <see cref="VerifyProof"/> checks the BBS proof, not proof chains.</para>
+    /// operation does not support base proofs whose signed input depends on predecessor proof graphs. An independently
+    /// signed base proof that names a <c>previousProof</c> can derive a reveal, which the Data Integrity pipeline
+    /// refuses for the missing predecessor; the suite's own <see cref="VerifyProof"/> checks the BBS proof, not proof
+    /// chains.</para>
     /// <para>The base document, the selective pointers and the presentation header are copied before a canonicalizer
     /// of the caller's runs, and each is read once, so code that changes them meanwhile does not change the derived
     /// proof.</para>
@@ -1756,8 +1757,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     // caller's ID of more than about 715 million characters would throw OverflowException or OutOfMemoryException
     // (adversarial pass, PR #90). A JSON string's content takes at least one raw byte and at most six (an escape) per
     // UTF-16 code unit it decodes to, so an ID whose raw content is shorter than proofId, or more than six times longer,
-    // cannot match and is not decoded. Only an ID of comparable size is decoded, so a competing ID is not copied in
-    // full and its size does not reach the transcoder (adversarial pass 2, PR #90).
+    // cannot match and is skipped before decoding (adversarial pass 2, PR #90). An ID within those bounds is decoded in
+    // full and compared, so the copy is at most six times the requested ID's length (PR #90 review 3).
     private static bool IdEquals(JsonElement id, string proofId)
     {
         var content = JsonMarshal.GetRawUtf8Value(id).Length - 2;

@@ -403,8 +403,10 @@ public sealed class Bbs2023ProofSetTests
         first.GetProperty("id").GetString().Should().Be(FirstBaseId).And.Be(second.GetProperty("id").GetString());
     }
 
-    // Adversarial pass, PR #90: a base proof that names a previousProof still derives, but the reveal carries no proof
-    // that previousProof references, so the pipeline refuses it. BBS derivation does not reconstruct proof chains.
+    // Adversarial pass, PR #90: a base proof signed over the plain credential whose options name a previousProof derives
+    // a reveal that carries no proof previousProof references, so the pipeline refuses it. This fixture is not a
+    // genuine chain: a chained proof's signed input includes its predecessors, which derivation does not reconstruct
+    // (PR #90 review 3).
     [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]
