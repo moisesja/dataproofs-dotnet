@@ -24,7 +24,8 @@ internal static class JsonPointer
 {
     /// <summary>
     /// Parses an RFC 6901 JSON Pointer into its reference tokens (with <c>~1</c>→<c>/</c>
-    /// and <c>~0</c>→<c>~</c> unescaping). The empty pointer yields no tokens.
+    /// and <c>~0</c>→<c>~</c> unescaping). The empty pointer yields no tokens. A <c>~</c> that does not begin
+    /// one of those two escapes is refused, as RFC 6901 §3 allows no other (PR #89 review).
     /// </summary>
     public static IReadOnlyList<string> Parse(string pointer)
     {
@@ -37,6 +38,14 @@ internal static class JsonPointer
         if (pointer[0] != '/')
         {
             throw new ArgumentException($"JSON Pointer '{pointer}' must start with '/'.", nameof(pointer));
+        }
+
+        for (var i = pointer.IndexOf('~', StringComparison.Ordinal); i >= 0; i = pointer.IndexOf('~', i + 1))
+        {
+            if (i + 1 == pointer.Length || pointer[i + 1] is not ('0' or '1'))
+            {
+                throw new ArgumentException($"JSON Pointer '{pointer}' has a '~' that is not '~0' or '~1'.", nameof(pointer));
+            }
         }
 
         var rawTokens = pointer.Split('/');

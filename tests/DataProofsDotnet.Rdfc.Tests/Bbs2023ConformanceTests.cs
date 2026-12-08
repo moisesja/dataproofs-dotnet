@@ -247,6 +247,17 @@ public sealed class Bbs2023ConformanceTests
         return [.. new[] { direct, resolved }.Select(result => result.ProofResults.Should().ContainSingle().Subject)];
     }
 
+    private static string WithMandatoryPointers(string proofValue, IReadOnlyList<string> pointers)
+    {
+        var components = Bbs2023ProofValue.ParseBaseProof(proofValue);
+        return Bbs2023ProofValue.SerializeBaseProof(
+            components.BbsSignature, components.BbsHeader, components.PublicKey, components.HmacKey, pointers);
+    }
+
+    private static JsonElement WithStoredMandatoryPointers(JsonElement secured, IReadOnlyList<string> pointers)
+        => Fx.Mutate(secured, node => node["proof"]!["proofValue"] =
+            WithMandatoryPointers(node["proof"]!["proofValue"]!.GetValue<string>(), pointers));
+
     [BbsTheory]
     [InlineData("created")]
     [InlineData("expires")]
@@ -370,6 +381,90 @@ public sealed class Bbs2023ConformanceTests
         "wrapper" => new ProofGenerationException("caller canonicalizer"),
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
+
+    [Theory]
+    [InlineData("/a~01", "a~1")]
+    [InlineData("/a~02b", "a~2b")]
+    [InlineData("/~1~0", "/~")]
+    public void JsonPointer_DecodesTheTwoEscapes(string pointer, string token)
+        => JsonPointer.Parse(pointer).Should().Equal(token);
+
+    [Theory]
+    [InlineData("/a~")]
+    [InlineData("/a~2")]
+    [InlineData("/~")]
+    [InlineData("/a~x/b")]
+    [InlineData("/b/a~")]
+    [InlineData("/a~~0")]
+    public void JsonPointer_RefusesAnyOtherTilde(string pointer)
+        => FluentActions.Invoking(() => JsonPointer.Parse(pointer)).Should().ThrowExactly<ArgumentException>()
+            .WithMessage($"JSON Pointer '{pointer}' has a '~' that is not '~0' or '~1'.*");
+
+    [Theory]
+    [InlineData("/a~", false)]
+    [InlineData("/a~2", false)]
+    [InlineData("/a~02b", true)]
+    public void BaseProofMetadata_RequiresRfc6901Escapes(string pointer, bool parses)
+    {
+        // PR #89 review: a successful metadata result holds pointers an RFC 6901 consumer accepts.
+        var (proof, _) = Split(Vector("addSignedSDBase.json"));
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(WithMandatoryPointers(proof.ProofValue!, [pointer]), out var metadata)
+            .Should().Be(parses);
+        if (parses)
+        {
+            metadata!.MandatoryPointers.Should().Equal(pointer);
+        }
+        else
+        {
+            metadata.Should().BeNull();
+        }
+    }
+
+    [BbsFact]
+    public async Task PointerWithAnInvalidEscape_IsRefusedAtEveryBbsBoundary()
+    {
+        // '/credentialSubject/a~2' used to select a member literally named "a~2". RFC 6901 allows only ~0 and ~1, so
+        // that member's pointer is '/credentialSubject/a~02'. Each refusal has that valid pointer as its control.
+        var (sk, hmacKey) = KeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(Vector("windDoc.json"), node => node["credentialSubject"]!["a~2"] = "tilde");
+        string[] mandatory = [.. Pointers("windMandatory.json"), "/credentialSubject/a~02"];
+        Task<DataIntegrityProof> Issue(params string[] pointers)
+            => suite.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, pointers);
+        JsonElement Secured(DataIntegrityProof proof)
+            => Fx.Mutate(document, node => node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        // Issuance.
+        var withMember = Secured(await Issue(mandatory));
+        (await FluentActions.Awaiting(() => Issue([.. Pointers("windMandatory.json"), "/credentialSubject/a~2"]))
+            .Should().ThrowAsync<ProofGenerationException>()).WithMessage("A mandatory pointer is invalid.");
+
+        // Derivation, selective pointer.
+        var optional = Secured(await Issue(Pointers("windMandatory.json")));
+        suite.DeriveProof(optional, ["/credentialSubject/a~02"], new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
+        FluentActions.Invoking(() => suite.DeriveProof(optional, ["/credentialSubject/a~2"], new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("A selective pointer is invalid.");
+
+        // A stored mandatory pointer. The signature binds the statements, not the pointer, so this re-encoded base
+        // carries a genuine signature.
+        string[] invalid = [.. Pointers("windMandatory.json"), "/credentialSubject/a~2"];
+        var stored = WithStoredMandatoryPointers(withMember, invalid);
+        foreach (var control in await HolderResults(withMember))
+        {
+            control.Verified.Should().BeTrue();
+        }
+
+        foreach (var result in await HolderResults(stored))
+        {
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+        }
+
+        suite.DeriveProof(withMember, Pointers("windSelective.json"), new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
+        FluentActions.Invoking(() => suite.DeriveProof(stored, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("The base proof carries an invalid mandatory pointer.");
+        Bbs2023Cryptosuite.TryGetProofMetadata(Split(stored).Proof.ProofValue, out _).Should().BeFalse();
+    }
 
     [BbsFact]
     public void DerivedRevealVector_Verifies_DirectlyAndThroughThePipeline()
