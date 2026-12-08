@@ -27,7 +27,8 @@ entry and derives from that copy.
 Every derived proof keeps the base proof's `id`, so the sample's two presentations carry the same
 `id` and a verifier can link them, although they reveal different claims. An issuer can avoid this
 `id`-based linkage by issuing the base proof without an `id`. Other proof options, such as
-`created`, can link presentations too (BBS §6.2.4).
+`created`, and mandatory statements can link presentations too (BBS §6.2.4). In this sample both
+presentations also share `created` and reveal the mandatory `credentialSubject.id`.
 
 Pass the verifier's expected bytes to `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 or set `ProofVerificationOptions.ExpectedPresentationHeader` when using the pipeline.

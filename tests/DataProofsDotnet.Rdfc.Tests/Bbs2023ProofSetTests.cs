@@ -170,8 +170,11 @@ public sealed class Bbs2023ProofSetTests
         var nullId = () => suite.DeriveProofById(Vector("addSignedSDBase.json"), Pointers("windSelective.json"), Header, null!);
         var nullPointers = () => suite.DeriveProofById(Vector("addSignedSDBase.json"), null!, Header, FirstBaseId);
 
+        var nullPointersUnique = () => suite.DeriveProof(Vector("addSignedSDBase.json"), null!, Header);
+
         nullId.Should().Throw<ArgumentNullException>().WithParameterName("proofId");
         nullPointers.Should().Throw<ArgumentNullException>().WithParameterName("selectivePointers");
+        nullPointersUnique.Should().Throw<ArgumentNullException>().WithParameterName("selectivePointers");
     }
 
     [BbsFact]
@@ -218,8 +221,10 @@ public sealed class Bbs2023ProofSetTests
     }
 
     // Adversarial pass, PR #90: the suite and ID checks apply to a single proof object too, not only to a set.
+    // A cryptosuite of "-" stands for a proof without a cryptosuite member.
     [Theory]
     [InlineData(null, "eddsa-rdfc-2022", null)]
+    [InlineData(null, "-", null)]
     [InlineData(null, null, FirstBaseId)]
     [InlineData(SecondBaseId, null, FirstBaseId)]
     public void Derive_RefusesASingleProofObjectThatDoesNotMatch(string? id, string? cryptosuite, string? requestedId)
@@ -231,7 +236,11 @@ public sealed class Bbs2023ProofSetTests
                 node["proof"]!["id"] = id;
             }
 
-            if (cryptosuite is not null)
+            if (cryptosuite == "-")
+            {
+                node["proof"]!.AsObject().Remove("cryptosuite");
+            }
+            else if (cryptosuite is not null)
             {
                 node["proof"]!["cryptosuite"] = cryptosuite;
             }
@@ -487,12 +496,18 @@ public sealed class Bbs2023ProofSetTests
         AssertDerived(derived, pipeline);
     }
 
+    // "missing" stands for a document without a proof member.
     [Theory]
     [InlineData("[]", "The secured base document must carry a proof object or a nonempty proof array.")]
     [InlineData("[null]", "Each entry in the secured base document's proof array must be an object.")]
+    [InlineData("null", "The secured base document must carry a proof object or a nonempty proof array.")]
+    [InlineData("missing", "The secured base document must carry a proof object or a nonempty proof array.")]
     public void DeriveProof_RefusesAnInvalidProofSetShape(string proof, string message)
     {
-        var secured = Fx.Mutate(Vector("windDoc.json"), node => node["proof"] = JsonNode.Parse(proof));
+        var secured = proof == "missing"
+            ? Vector("windDoc.json")
+            : Fx.Mutate(Vector("windDoc.json"), node => node["proof"] = JsonNode.Parse(proof));
+        secured.TryGetProperty("proof", out _).Should().Be(proof != "missing");
 
         var derive = () => new Bbs2023Cryptosuite().DeriveProof(secured, Pointers("windSelective.json"), Header);
 

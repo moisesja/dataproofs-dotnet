@@ -171,7 +171,7 @@ nonempty array of independent proof objects. `DeriveProof` selects the unique `b
 proof. `DeriveProofById` selects by exact ordinal ID as well as cryptosuite, and refuses a null
 ID with `ArgumentNullException`. When several entries match, both keep only those whose
 `proofValue` starts with the base-proof header; a single match is parsed as a base proof and
-refused if it is not one. It has its own name, not a `DeriveProof`
+refused if it is not one. `DeriveProofById` has its own name, not a `DeriveProof`
 overload, so a `DeriveProof` method-group conversion or name lookup still binds (PR #90 review).
 A missing or ambiguous match is a `ProofGenerationException`. The reveal carries only the
 selected proof's derived form, which keeps every signed option of the base proof, its `id` included, so

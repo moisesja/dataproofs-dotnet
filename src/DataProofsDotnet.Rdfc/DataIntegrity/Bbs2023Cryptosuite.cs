@@ -795,8 +795,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <remarks>
     /// <para>The <c>proof</c> member may be a proof object or a set of independent proofs. When several
     /// <c>bbs-2023</c> entries are present, one counts as a base proof when its <c>proofValue</c> starts with the
-    /// base-proof header, before its payload is validated, so a malformed entry with that header makes the set
-    /// ambiguous. A base proof without an <c>id</c> is selected only when no other base proof is in the set, and
+    /// base-proof header, before its payload is validated, so a malformed entry with that header, beside a base
+    /// proof, makes the set ambiguous. A base proof without an <c>id</c> is selected only when no other base proof is in the set, and
     /// <see cref="DeriveProofById"/> cannot select it. To derive from such a proof, or from one of several base proofs
     /// that share an <c>id</c>, pass a copy of the document whose <c>proof</c> is that entry.</para>
     /// <para>The derived proof keeps every signed option of the selected base proof, its <c>id</c> included, so
@@ -814,6 +814,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// Pass an empty list to reveal only the mandatory statements when the base proof covers any.</param>
     /// <param name="presentationHeader">The holder's presentation header (binds the derived proof).</param>
     /// <returns>The reveal document carrying the <c>u2V0D…</c> derived proof.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selectivePointers"/> is null.</exception>
     /// <exception cref="ProofGenerationException">The base document or pointers are invalid, no unique base proof
     /// can be selected, or the disclosure would reveal no RDF statements.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>

@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   select a base proof by its exact ID when more than one is present. It has its own name, so
   `DeriveProof` still binds as a method group and by name lookup. The reveal carries only the derived
   proof. Derivation does not reconstruct proof chains that depend on preceding proof graphs.
+  A single proof object derives as before. Some refusal messages change, and the exception type
+  stays `ProofGenerationException`. A `proof` that is missing or is not an object or array now
+  reports that it must be a proof object or a nonempty proof array. A proof whose `cryptosuite`
+  is missing or is not `bbs-2023` now reports that no matching base proof is present.
   [Issue #69](https://github.com/moisesja/dataproofs-dotnet/issues/69)
 
 - BBS holders can verify a base credential with `VerifyBaseProofAsync` and an authorized
