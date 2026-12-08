@@ -67,3 +67,162 @@ Git reported no textual conflicts.
   - The key-store filters pass (RDFC 147 and Core 4, 0 skipped). The pinned JavaScript stack verifies four
     disclosures. Branch whitespace is clean.
   - The AOT legs and the package install are left to CI.
+
+## PR #89 review, round 1 (review 6230942070 on a919319, 2026-12-07T22:44:34Z)
+
+One thorough review, no inline or PR comments (all three endpoints listed). The owner asked to address it
+thoroughly. Every finding is confirmed by reading the code on `a919319`; the failing tests come first after approval.
+
+### Findings, as confirmed
+
+1. **`created` is not validated.** `VerifyBaseProofCore` never checks it, and the pipeline checks `expires` only.
+   `DeriveProof` and the derived verifier refuse a malformed `created`, so `base-invalid-created.json` (signed,
+   `created = "yesterday"`) can pass both holder APIs and then fail derivation. CHANGELOG #72 already states
+   "Derivation and verification also validate the format of both timestamps".
+2. **Binding mismatch → wrong code.** `HashProofConfig` throws `ProofGenerationException(mismatch)` and
+   `VerifyBaseProofCore` maps it to `PROOF_TRANSFORMATION_ERROR` with a fixed message. FR-3 requires
+   `PROOF_VERIFICATION_ERROR`, and the derived verifier returns the member-specific message.
+3. **Caller faults read as data loss.** `ProofGenerationException` is sealed and public. The suite's own
+   transformation wraps data loss as `ProofGenerationException(…, JsonLdDataLossException)`, and a custom
+   canonicalizer can throw the same shape. The catch filter cannot tell them apart. Same class, also found:
+   - a custom canonicalizer's `ProofGenerationException` without that cause becomes `PROOF_TRANSFORMATION_ERROR`, where
+     the derived verifier says "Verification failed unexpectedly (ProofGenerationException)";
+   - the BBS provider's `Verify` runs inside the same catch scope.
+   The built-in canonicalizer is not affected: it reports a loader's own failure as `RdfCanonicalizationException`
+   (`DocumentLoaderTests.ALoadersOwnFailure_IsACanonicalizationFailure_WhateverItsCauses`).
+4. **Malformed pointer escapes accepted.** `JsonPointer.Parse` replaces `~1` and `~0` and keeps a lone `~` or `~2`.
+   Only the BBS suite uses `JsonPointer`. The same parser gates issuance, derivation, base verification and
+   metadata.
+5. **Docs.** README says to treat the metadata as unverified "before checking the credential". The signature binds
+   the hash of the mandatory statements. It does not bind the pointer strings or their order.
+
+### Plan (for approval)
+
+- **F1.** One shared timestamp check (`created`, `expires`) used by both verifiers. Base verification refuses a
+  malformed `created` with the derived verifier's message and `PROOF_VERIFICATION_ERROR`. The pipeline already
+  refuses a malformed `expires` first, with the same code and message.
+  Test: `base-invalid-created.json` and `base-invalid-expires.json` through `VerifyBaseProof` and
+  `VerifyBaseProofAsync`, with the W3C base vector as the positive control. Sweep: `base-legacy-array-index.json`
+  is refused by both holder APIs, as derivation refuses it.
+- **F2.** Base verification canonicalizes the proof configuration as the derived verifier does: in verifying mode,
+  then `ProofOptionsBinding.Mismatch`, and a mismatch returns `PROOF_VERIFICATION_ERROR` with the member message.
+  Creation and derivation keep `HashProofConfig`'s exception. Test: `CanonicalizerOmittingDomain` on a signed base
+  with a `domain` asserts the code and "The proof's domain does not match its canonical form.".
+- **F3 (design decision D3, owner chose the wrapper 2026-12-07).** When the suite has a custom canonicalizer, base verification runs on a
+  sibling suite whose canonicalizer is a private wrapper. The wrapper passes through `RdfCanonicalizationException`
+  (the typed contract, data loss included) and `OperationCanceledException`, and wraps anything else in a private
+  caller-fault exception. The verifier reports that exception as "Verification failed unexpectedly (<type>)", the
+  derived verifier's result. The BBS signature check moves out of the classification scope, so a provider's
+  exception is unexpected too. Creation, derivation and the built-in canonicalizer path are unchanged.
+  Tests: the derived test's four rows (base document or proof configuration, typed or wrapper) on the base vector,
+  plus a provider row.
+- **F4 (scope decision D4, owner chose the shared parser 2026-12-07).** Enforce RFC 6901 escapes in the shared `JsonPointer.Parse`, so issuance,
+  derivation (selective and stored mandatory pointers), base verification and metadata all refuse `~` not followed
+  by `0` or `1`. This follows the 2026-12-05 strict RFC 6901 policy for BBS. It also changes released issuance and
+  derivation: a pointer such as `/a~2` was accepted and matched a member literally named `a~2`. That needs a CHANGELOG
+  line. Tests: public metadata cases for `/a~`, `/a~2` and the valid `/a~02b`; issuance and derivation refusals; a
+  base verification refusal; a parser decode check (`~01` gives `~1`).
+- **F5.** README, FR-12 and the `TryGetProofMetadata`/`MandatoryPointers` XML docs say what success establishes.
+  Tests pin it: a reordered pointer list in a re-encoded base verifies, and a list that selects other statements
+  fails.
+- Then: test-proof (each test fails on `a919319`, mutants), dataproofs-verify, adversarial-review of the repair,
+  claim-audit, separable commits, push, reply naming review 6230942070, PR body, record of this round, watcher.
+
+### Not folded in (owner's call)
+
+- `DeriveProof` parses the stored base without the complete-value check, so derivation accepts trailing CBOR
+  that both holder APIs refuse. In that case holder verification is the stricter check, the opposite of the
+  review's concern.
+- A document carrying two `bbs-2023` base proofs: the pipeline verifies each one, and `DeriveProof` refuses a proof
+  set.
+
+### As implemented (commits 8b7e366, 1e5a522, 43b5a57, d7f6d36)
+
+Two choices differ from the plan text above. Both give the same results:
+- **F2** canonicalizes the proof configuration as issuance does, not in verifying mode. Mutant M15 showed the
+  modes give the same results here: a typed `JsonLdDataLossException` becomes the suite's data-loss wrapper either
+  way. Dropping the mode also dropped the extra catch arm.
+- **F3**'s wrapper carries out only `ProofGenerationException`. That is the one type the transformation also uses for
+  its own refusals. Every other exception a custom canonicalizer throws already reached the verifier's generic catch
+  as "Verification failed unexpectedly (<type>)". `OperationCanceledException` and `BbsUnavailableException`
+  propagate, as in derived verification.
+
+### Reproduction on a919319
+
+The new tests ran on `a919319` before any source change. Of the 29 new rows, 17 failed and 12 passed. Each of the
+17 failed for the reason the finding gives:
+- `created` was accepted;
+- the binding mismatch was reported as `PROOF_TRANSFORMATION_ERROR`;
+- a caller's wrapper was reported as data loss or transformation;
+- the provider's wrapper was reported as data loss;
+- the escapes were accepted at the parser, the metadata API and issuance.
+
+The 12 that passed are the guards and sweeps:
+- the typed data-loss rows (2 for `CanonicalizeJsonLd`, 2 for the N-Quads methods, 1 for the provider);
+- the three decode rows and the `/a~02b` metadata row;
+- the `expires` row (the pipeline already refused it);
+- the array-index sweep;
+- the pointer-order test, which pins existing behaviour for the F5 docs.
+
+Later rows added by the claim audit (d7f6d36): duplicate and superset lists, metadata for a list that does not
+verify, the relative pointer `a`, and the suite's own data-loss finding through both canonicalizer paths. They are
+guards or pins of existing behaviour, except the `a` metadata row, which also passes on `a919319` because the parser
+already required a leading `/`.
+
+### Mutants (full RDFC suite each)
+
+| # | Mutant | Failing tests |
+|---|---|---|
+| M1 | base verifier skips the timestamp check | 1 (`created` row) |
+| M2 | shared check covers `created` only | 1 (derived `expires` row; base `expires` is refused by the pipeline first) |
+| M3 | over-reject: any `created` | 177 |
+| M4 | base verifier skips the binding check | 1 |
+| M5 | binding mismatch as transformation error | 1 |
+| M6 | wrapper does not carry the caller's exception out | 6 |
+| M7 | no wrapper for a custom canonicalizer (rerun in a compiling form) | 6 |
+| M8 / M9 | wrapper skips `CanonicalizeNQuads` / `CanonicalizeNQuadsToMap` | 1 / 1 |
+| M10 | over-wrap typed canonicalizer exceptions | 4 |
+| M11 | over-wrap cancellation | 1 |
+| M12 | unexpected message names the private wrapper | 6 |
+| M13 | (verifying-mode arm, removed with M15's simplification) | n/a |
+| M14 | provider called inside the classification scope | 2 |
+| M15 | proof configuration canonicalized as issuance does | 0, an equivalent mutant; the code was simplified to it |
+| M16 | parser accepts any `~` | 4 at first; 9 after the test fix below |
+| M17 | over-reject: every `~` | 15 |
+| M18 | over-reject: only `~0` | 11 |
+| M19 | lone trailing `~` accepted | 0 at first; 4 after the test fix below |
+
+M16 and M19 first survived on the trailing-`~` rows. The loop's next `IndexOf('~', i + 2)` ran past the end and threw
+`ArgumentOutOfRangeException`, which `Throw<ArgumentException>` accepted. The loop now steps by `i + 1`, and the
+parser tests assert `ThrowExactly<ArgumentException>` and the message. With that change both mutants fail.
+
+### Claim audit
+
+| Claim | File | Kind | Evidence | Verdict |
+|---|---|---|---|---|
+| Both holder APIs refuse a malformed `created` or `expires`, as derivation does | README, FR-12, CHANGELOG | behaviour, 2 APIs × 2 members | `StoredBaseWithInvalidTimestamp_IsRefusedByBothHolderVerifiers`, `StoredBaseWithInvalidTimestamp_IsRefusedAtDerivation` | holds |
+| Unbound option → `PROOF_VERIFICATION_ERROR` naming the member | FR-12, CHANGELOG | behaviour, 2 APIs | `Bbs_BaseVerificationReportsAnUnboundOptionAsAVerificationError` | holds |
+| Data loss = typed exception or own finding; caller `ProofGenerationException` → unexpected | FR-12, CHANGELOG | behaviour | `BaseProof_ReportsDataLossOnly…`, `…ClassifiesEach…`, `…OwnDataLossFinding` | test added (own finding) |
+| Metadata lists pointers in wire order and verifies nothing | README, FR-12, XML, CHANGELOG | behaviour | `BaseProof_BindsTheMandatoryStatementsNotThePointerList` (metadata for passing and failing lists) | test added |
+| Metadata returns false for a pointer RFC 6901 does not allow | FR-12, XML | absolute | metadata rows `/a~`, `/a~2`, `a`; RFC 6901 §3 ABNF (read through a fetch sub-agent: `escaped = "~" ( "0" / "1" )`, `~` excluded from `unescaped`) | holds |
+| Pointers select exactly the signed mandatory statements; reordered or other lists selecting the same statements verify | README, FR-12, XML, CHANGELOG | behaviour, absolute | reordered and duplicate lists verify; missing-one and superset lists fail with `CRYPTOGRAPHIC_VERIFICATION_FAILED` | test added |
+| Issuance and derivation refuse a bad `~` "as RFC 6901 requires" | CHANGELOG | citation | §3 grammar disallows it; §7 leaves handling to the application | narrowed to "which the RFC 6901 §3 grammar does not allow" |
+| Earlier versions read a bad `~` literally | CHANGELOG | behaviour | `JsonPointer.Parse` identical in v2.0.0 and v2.1.0; on `a919319` issuance with `/credentialSubject/a~2` signed member `a~2` | holds |
+| "so a base that passes here can be derived from" | code comment | absolute | only timestamps are shown | narrowed |
+| "The provider is the caller's code" | code comment | behaviour | the default provider is the library's; tests substitute one | narrowed |
+| A custom canonicalizer's exceptions are "not read as the suite's own refusals" | code comment | behaviour | only `ProofGenerationException` is carried out | narrowed |
+
+### Verification at d7f6d36
+
+- The Release build with `--no-incremental /warnaserror` had 0 warnings and 0 errors.
+- 5,125 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 796, Legacy 617,
+  RDFC 1,493.
+  - An earlier run at 43b5a57 printed Legacy 599/599 and exited 1. The adversarial agent was building at the same
+    time, but the cause was not established.
+  - The run at 43b5a57 was repeated with full logs, and Legacy passed 617 with exit 0. At d7f6d36 Legacy ran three
+    times, 617 each time.
+- ac-6, ac-7 and ac-9 exit 0. All 16 samples run, and coverage is unchanged (652 members, 649 covered, 3
+  allowlisted).
+- Branch whitespace is clean. The pinned JavaScript stack verifies the four .NET disclosures and rejects tampering.
+- The key-store filters ran inside the full suites with 0 skipped.
+- The AOT legs and the package install are left to CI.
