@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.IdentityModel.Tokens;
 using NetCid;
 using NetCrypto;
 using Xunit;
@@ -40,6 +41,27 @@ public sealed class MultikeyConversionTests
 
         FluentActions.Invoking(() => JwkConversion.FromMultikey(multikey))
             .Should().ThrowExactly<MalformedJoseException>().WithMessage("*not a valid publicKeyMultibase*");
+    }
+
+    [Fact]
+    public void Bls_multikeys_convert_to_a_jwk_through_core_as_documented()
+    {
+        using var fixture = Fixtures.LoadJson("w3c", "vc-di-bbs", "spec-examples", "bls12-381-g2-public-key-multikey.json");
+        var g2 = fixture.RootElement.GetProperty("publicKeyMultibase").GetString()!;
+        var g1 = Multikey.Encode(Multicodec.Bls12381G1Pub, Convert.FromHexString(
+            "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb"));
+
+        foreach (var (multikey, curve) in new[] { (g1, "BLS12381G1"), (g2, "BLS12381G2") })
+        {
+            // The workaround the FromMultikey remarks, FR-15 and the changelog give.
+            var key = PublicKeyMaterial.FromMultikey(multikey);
+            var jwk = key.ToJsonWebKey();
+
+            jwk.Kty.Should().Be("OKP");
+            jwk.Crv.Should().Be(curve);
+            Base64UrlEncoder.DecodeBytes(jwk.X).Should().Equal(key.KeyBytes.ToArray());
+            PublicKeyMaterial.FromJsonWebKey(jwk).ToMultikey().Should().Be(multikey);
+        }
     }
 
     // Issue #93's table: each payload is framed correctly for its codec, and the key is invalid.
