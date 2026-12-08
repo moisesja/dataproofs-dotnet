@@ -1,14 +1,15 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **652**
+- Public members across 6 packages: **653**
 - Covered by at least one sample: **650**
-- Allowlisted (excused, with justification): **2**
+- Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
 Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt`
 
 ## Allowlisted members
 
+- `DataProofsDotnet.BlsPublicKeyValidationUnavailableException (type)`
 - `DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter (type)`
 - `DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter..ctor()`
 
@@ -617,7 +618,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyBaseProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
-- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofKind (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata.Kind`

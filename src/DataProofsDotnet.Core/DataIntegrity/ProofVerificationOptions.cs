@@ -1,3 +1,5 @@
+using DataProofsDotnet.Internal;
+
 namespace DataProofsDotnet.DataIntegrity;
 
 /// <summary>
@@ -24,12 +26,19 @@ public sealed record ProofVerificationOptions
 
     /// <summary>
     /// When set, every proof must verify and carry this authenticated presentation header.
-    /// <see langword="null"/> leaves the header unchecked. An empty value requires an empty header.
-    /// A proof that verifies without a matching header fails with
+    /// <see langword="null"/>, including a null array, leaves the header unchecked. An empty array requires an empty
+    /// header. A proof that verifies without a matching header fails with
     /// <see cref="ProofProblemCodes.PresentationHeaderMismatch"/>.
-    /// The pipeline copies the expected bytes before invoking caller-supplied verification code.
+    /// The options copy the bytes when this property is set and return a new copy each time it is read, so a later
+    /// change to the caller's array does not change the expectation. Record equality compares the bytes.
     /// </summary>
-    public ReadOnlyMemory<byte>? ExpectedPresentationHeader { get; init; }
+    public byte[]? ExpectedPresentationHeader
+    {
+        get => _expectedPresentationHeader.Copy();
+        init => _expectedPresentationHeader = new(value);
+    }
+
+    private readonly ByteContent _expectedPresentationHeader;
 
     /// <summary>
     /// The instant against which <c>expires</c> is evaluated. Defaults to the current

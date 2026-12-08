@@ -24,7 +24,8 @@ internal static class JsonPointer
 {
     /// <summary>
     /// Parses an RFC 6901 JSON Pointer into its reference tokens (with <c>~1</c>→<c>/</c>
-    /// and <c>~0</c>→<c>~</c> unescaping). The empty pointer yields no tokens.
+    /// and <c>~0</c>→<c>~</c> unescaping). The empty pointer yields no tokens. A <c>~</c> that does not begin
+    /// one of those two escapes is refused, as RFC 6901 §3 allows no other (PR #89 review).
     /// </summary>
     public static IReadOnlyList<string> Parse(string pointer)
     {
@@ -37,6 +38,14 @@ internal static class JsonPointer
         if (pointer[0] != '/')
         {
             throw new ArgumentException($"JSON Pointer '{pointer}' must start with '/'.", nameof(pointer));
+        }
+
+        for (var i = pointer.IndexOf('~', StringComparison.Ordinal); i >= 0; i = pointer.IndexOf('~', i + 1))
+        {
+            if (i + 1 == pointer.Length || pointer[i + 1] is not ('0' or '1'))
+            {
+                throw new ArgumentException($"JSON Pointer '{pointer}' has a '~' that is not '~0' or '~1'.", nameof(pointer));
+            }
         }
 
         var rawTokens = pointer.Split('/');
@@ -83,7 +92,7 @@ internal static class JsonPointer
     /// <c>selectJsonLd</c> algorithm). Returns <c>null</c> when no pointer selects anything.
     /// </summary>
     public static JsonNode? SelectJsonLd(JsonElement document, IReadOnlyList<string> pointers,
-        JsonNode? sourceLayout = null, IReadOnlySet<JsonNode>? ordinaryMembers = null)
+        ExpandedSkolemization? layout = null)
     {
         ArgumentNullException.ThrowIfNull(pointers);
         if (document.ValueKind != JsonValueKind.Object)
@@ -102,7 +111,9 @@ internal static class JsonPointer
         // (notably inside @json literals) contain actual data, including meaningful nulls.
         var sparseArrays = new Dictionary<JsonArray, HashSet<int>>(ReferenceEqualityComparer.Instance);
 
-        foreach (var pointer in pointers)
+        // A pointer listed again selects nothing new, and each selection copies what it addresses, so each distinct
+        // pointer is selected once: a stored base can repeat one as often as its proofValue allows (PR #89 review).
+        foreach (var pointer in pointers.Distinct(StringComparer.Ordinal))
         {
             var tokens = Parse(pointer);
             if (tokens.Count == 0)
@@ -111,7 +122,7 @@ internal static class JsonPointer
                 return JsonNode.Parse(document.GetRawText());
             }
 
-            selection = SelectPath(source, tokens, selection, sparseArrays, sourceLayout, ordinaryMembers);
+            selection = SelectPath(source, tokens, selection, sparseArrays, layout);
         }
 
         if (selection is JsonObject selectionObject)
@@ -123,16 +134,36 @@ internal static class JsonPointer
             }
         }
 
-        // Densify only the tracked sparse arrays (selectJsonLd step 6), preserving every
-        // explicitly populated slot. Process backwards so removing a hole cannot shift later indexes.
+        // Densify only the tracked sparse arrays (selectJsonLd step 6), preserving every explicitly populated slot in
+        // order.
         foreach (var (array, populated) in sparseArrays)
         {
-            for (var i = array.Count - 1; i >= 0; i--)
-            {
-                if (!populated.Contains(i)) array.RemoveAt(i);
-            }
+            CompactInOnePass(array, populated);
         }
         return selection;
+    }
+
+    /// <summary>
+    /// Keeps the items at <paramref name="kept"/>, in order, and drops the rest. The list is read once and rebuilt
+    /// once: removing one item at a time shifts every later item, which made selecting many elements of a large array
+    /// quadratic in its length (PR #89 review).
+    /// </summary>
+    internal static void CompactInOnePass<T>(IList<T> list, IReadOnlySet<int> kept)
+    {
+        var items = new List<T>(kept.Count);
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (kept.Contains(i))
+            {
+                items.Add(list[i]);
+            }
+        }
+
+        list.Clear();
+        foreach (var item in items)
+        {
+            list.Add(item);
+        }
     }
 
     /// <summary>
@@ -167,7 +198,7 @@ internal static class JsonPointer
     // Walks one pointer path against the source, materializing the addressed value into the
     // accumulating selection (creating intermediate containers and copying type members).
     private static JsonNode? SelectPath(JsonNode source, IReadOnlyList<string> tokens, JsonNode? selection,
-        Dictionary<JsonArray, HashSet<int>> sparseArrays, JsonNode? sourceLayout, IReadOnlySet<JsonNode>? ordinaryMembers)
+        Dictionary<JsonArray, HashSet<int>> sparseArrays, ExpandedSkolemization? layout)
     {
         var sourceCursor = source;
 
@@ -187,12 +218,12 @@ internal static class JsonPointer
         selection ??= NewContainerLike(source, sparseArrays);
         var selCursor = selection;
         var srcCursor = source;
-        var layoutCursor = sourceLayout;
+        JsonNode? layoutCursor = layout?.Document;
 
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
-            CopyTypeMembers(srcCursor as JsonObject, selCursor, layoutCursor as JsonObject, ordinaryMembers);
+            CopyNodeKeywords(srcCursor as JsonObject, selCursor, layoutCursor as JsonObject, layout);
             srcCursor = Step(srcCursor, token)!;
             layoutCursor = Step(layoutCursor, token);
 
@@ -211,33 +242,34 @@ internal static class JsonPointer
         return selection;
     }
 
-    private static void CopyTypeMembers(JsonObject? sourceObject, JsonNode selectionCursor,
-        JsonObject? sourceLayout, IReadOnlySet<JsonNode>? ordinaryMembers)
+    private static void CopyNodeKeywords(JsonObject? sourceObject, JsonNode selectionCursor,
+        JsonObject? sourceLayout, ExpandedSkolemization? layout)
     {
-        if (sourceObject is null || selectionCursor is not JsonObject selObject)
+        if (sourceObject is null || selectionCursor is not JsonObject selected)
         {
             return;
         }
 
-        // Carry the node's identity (@id / id — including skolem urn:bnid ids) and type
-        // members onto every intermediate selection node, so the selection canonicalizes to
-        // the same RDF nodes as the corresponding part of the whole document.
-        foreach (var key in new[] { "@id", "id", "@type", "type" })
+        IEnumerable<string> keys = layout is null
+            ? new[] { "@id", "id", "@type", "type" }
+            : sourceLayout is null ? [] : layout.KeywordsAt(sourceLayout);
+        foreach (var key in keys)
         {
-            if (sourceObject.TryGetPropertyValue(key, out var value) && value is not null
-                && (sourceLayout is null || IsKeywordValue(key, value))
-                && !selObject.ContainsKey(key)
-                && !(sourceLayout?[key] is { } original && ordinaryMembers?.Contains(original) == true))
+            if (sourceObject[key] is { } value && !selected.ContainsKey(key))
             {
-                selObject[key] = DeepClone(value);
+                selected[key] = DeepClone(value);
             }
         }
-    }
 
-    private static bool IsKeywordValue(string key, JsonNode? value)
-        => value is JsonValue scalar && scalar.TryGetValue<string>(out _)
-            || key is "@type" or "type" && value is JsonArray { Count: > 0 } types
-                && types.All(element => element is JsonValue scalarType && scalarType.TryGetValue<string>(out _));
+        // The checked projection or its fallback may add an identifier
+        // which the source did not contain. Keep it on intermediate nodes.
+        if (layout is not null && sourceObject["@id"] is JsonValue skolem
+            && skolem.TryGetValue<string>(out var id)
+            && id.StartsWith(JsonLdSkolemizer.UrnPrefix, StringComparison.Ordinal))
+        {
+            selected["@id"] ??= DeepClone(skolem);
+        }
+    }
 
     private static JsonNode? Step(JsonNode? node, string token) => node switch
     {

@@ -7,6 +7,9 @@ The issuer's BLS12-381 G2 key stays in a NetCrypto `ICapableKeyStore`: the `Bbs2
 Before deriving a disclosure, call `VerifyBaseProofAsync` with a trusted verification-method
 resolver, or `VerifyBaseProof` with an already trusted issuer key. The sample checks the
 issuer's proof using both paths and reads its mandatory pointers with `TryGetProofMetadata`.
+Neither call checks that the credential's `issuer` controls the verification method: the resolver,
+or the trusted key, decides which methods are trusted. So the sample pins the credential's issuer
+to the method it trusts for that issuer, which a holder whose resolver serves several issuers needs to do.
 Ordinary presentation verification requires a derived proof.
 
 When a base proof covers mandatory statements, a holder can pass an empty selective pointer list
@@ -19,11 +22,11 @@ base proof by its `proofId` in a singleton proof array. Supply an exact ID when 
 base proofs are present. The reveal carries a single derived proof. BBS derivation does not
 reconstruct a proof chain that depends on preceding proof graphs.
 
-Pass the verifier's expected bytes to the direct `Bbs2023Cryptosuite.VerifyProof` overload
+Pass the verifier's expected bytes to `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 or set `ProofVerificationOptions.ExpectedPresentationHeader` when using the pipeline.
 A successful BBS derived result exposes its authenticated `PresentationHeader`.
-Leave the expectation null to read without matching it, or pass an explicitly empty
-sequence to require a zero-length header. A configured pipeline expectation applies
+Leave the expectation null, or a null array, to read without matching it, or pass an
+empty array to require a zero-length header. A configured pipeline expectation applies
 to every proof in the document, including a proof without a presentation header.
 The application owns header freshness and one-time use.
 
@@ -49,4 +52,4 @@ Native BBS verification is synchronous and cannot be cancelled by timing out an 
 
 `KnownContexts` checks URI values, not retrieved content. The default offline loader provides the pinned content in this example. If replacing it, use approved immutable context copies or verify approved content hashes, including imported/scoped contexts. A mutable URL allowlist or first-fetch cache is insufficient.
 
-BBS issuance and derivation require document contexts only at the root. Nested `@context` members, even inside literal data, are conservatively refused. With the built-in canonicalizer, pointers address the issuer's original layout. Select an entire JSON literal to disclose it, including any null values inside it. The skolemizer's other documented limitations still apply. Derived proofs preserve the base proof context. Upgrading from older BBS/RDFC wire behavior can require reissuance by the original issuer; a verifier cannot repair a third party's signature.
+BBS issuance and derivation require document contexts only at the root. Nested `@context` members, even inside literal data, are conservatively refused. With the built-in canonicalizer, pointers address the issuer's original layout. Select an entire JSON literal or qualified value object to disclose it, including its metadata and any null values inside a JSON literal. Use the enclosing literal in place of a selective pointer into its contents. A base proof that already carries a mandatory pointer into a literal must be reissued with the enclosing pointer. For a language map, a pointer to an entry discloses that translation. If all translations must be mandatory and the issuer needs interoperability with older or pinned JavaScript holders, use a mandatory pointer to the whole map. An issuer must reissue older bases whose mandatory child pointer also bound an unselected translation. Some mixed layouts still fail the dataset checks. A holder needs this release to derive from a credential that uses newly supported layouts. Derived proofs preserve the base proof context. Upgrading from older BBS/RDFC wire behavior can require reissuance by the original issuer; a verifier cannot repair a third party's signature.

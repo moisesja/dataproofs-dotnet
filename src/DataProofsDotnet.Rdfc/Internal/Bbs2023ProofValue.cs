@@ -49,7 +49,10 @@ internal static class Bbs2023ProofValue
         IReadOnlyDictionary<string, string> LabelMap,
         IReadOnlyList<int> MandatoryIndexes,
         IReadOnlyList<int> SelectiveIndexes,
-        byte[] PresentationHeader);
+        byte[] PresentationHeader)
+    {
+        internal int UndisclosedMessageCount => (BbsProof.Length - BbsProofBaseLength) / BbsProofScalarLength;
+    }
 
     /// <summary>Serializes a base proof to its <c>u2V0C…</c> multibase <c>proofValue</c> (§3.2.1).</summary>
     public static string SerializeBaseProof(
@@ -87,9 +90,8 @@ internal static class Bbs2023ProofValue
 
     public const int HmacKeyLength = 32;
 
-    // NetCid's default decode limit is 4,096 characters, which a derived proof passes at about 87
-    // undisclosed statements. BBS verification grows with the proof, so a limit stays: this one
-    // holds about 22,000.
+    // This is the wire-size limit for base and derived proofs. The default NetCrypto BBS provider
+    // separately limits the combined count of revealed and undisclosed messages during verification.
     public const int MaxProofValueLength = 1024 * 1024;
 
     // A BBS proof for BLS12-381-SHA-256 is three G1 points and four scalars (272 bytes) plus one
@@ -102,7 +104,8 @@ internal static class Bbs2023ProofValue
     public static BaseProofComponents ParseBaseProof(string proofValue)
         => ReadBaseProof(DecodeHeadered(proofValue, BaseHeader, "base"));
 
-    private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload, bool requireCompleteValue = false)
+    // The whole value must be the one CBOR array, at derivation as at verification (PR #89 review).
+    private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload)
     {
         var reader = new CborReader(payload);
 
@@ -118,7 +121,7 @@ internal static class Bbs2023ProofValue
         var hmacKey = reader.ReadByteString();
         var mandatoryPointers = ReadStringArray(reader);
         reader.ReadEndArray();
-        RequireCompleteValue(reader, requireCompleteValue);
+        RequireCompleteValue(reader);
 
         // BLS12-381-SHA-256 fixes both sizes: a signature is a G1 point and a scalar (80 bytes), a
         // public key a compressed G2 point (96 bytes). Checked here so a wrong size from the
@@ -171,7 +174,7 @@ internal static class Bbs2023ProofValue
     internal static bool TryParseBaseProof(
         string proofValue, out BaseProofComponents components, out string? reason)
         => TryParseProof(proofValue, BaseHeader, DerivedHeader[2],
-            static payload => ReadBaseProof(payload, requireCompleteValue: true), out components, out reason);
+            static payload => ReadHolderBaseProof(payload), out components, out reason);
 
     internal static bool TryParseDerivedProof(
         string proofValue, out DerivedProofComponents components, out string? reason)
@@ -231,17 +234,12 @@ internal static class Bbs2023ProofValue
             var bytes = Decode(proofValue);
             if (bytes.AsSpan().StartsWith(BaseHeader))
             {
-                var components = ReadBaseProof(bytes.AsMemory(BaseHeader.Length), requireCompleteValue: true);
-                foreach (var pointer in components.MandatoryPointers)
-                {
-                    _ = JsonPointer.Parse(pointer);
-                }
-
+                var components = ReadHolderBaseProof(bytes.AsMemory(BaseHeader.Length));
                 metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Base, components.MandatoryPointers);
             }
             else if (bytes.AsSpan().StartsWith(DerivedHeader))
             {
-                _ = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length), requireCompleteValue: true);
+                _ = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length));
                 metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Derived, []);
             }
 
@@ -253,9 +251,24 @@ internal static class Bbs2023ProofValue
         }
     }
 
-    private static void RequireCompleteValue(CborReader reader, bool required)
+    // A base proof as the holder APIs read it: verification and metadata refuse a proof value whose mandatory pointers
+    // RFC 6901 does not allow, as the same malformed proof value (PR #89 review).
+    private static BaseProofComponents ReadHolderBaseProof(ReadOnlyMemory<byte> payload)
     {
-        if (required && reader.BytesRemaining != 0)
+        var components = ReadBaseProof(payload);
+        foreach (var pointer in components.MandatoryPointers)
+        {
+            _ = JsonPointer.Parse(pointer);
+        }
+
+        return components;
+    }
+
+    // Every proofValue read, base or derived, is one CBOR array with nothing after it, so verification and the
+    // metadata API agree on what a proof value is (PR #89 review).
+    private static void RequireCompleteValue(CborReader reader)
+    {
+        if (reader.BytesRemaining != 0)
         {
             throw new FormatException("A bbs-2023 proofValue must contain exactly one CBOR array.");
         }
@@ -265,7 +278,7 @@ internal static class Bbs2023ProofValue
         => exception is FormatException or ArgumentException or InvalidOperationException
             or OverflowException or CborContentException;
 
-    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload, bool requireCompleteValue = false)
+    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload)
     {
         var reader = new CborReader(payload);
 
@@ -281,7 +294,7 @@ internal static class Bbs2023ProofValue
         var selectiveIndexes = ReadIntArray(reader);
         var presentationHeader = reader.ReadByteString();
         reader.ReadEndArray();
-        RequireCompleteValue(reader, requireCompleteValue);
+        RequireCompleteValue(reader);
 
         // A proof of another length cannot be a BBS proof; checked here so it fails as a malformed
         // proofValue rather than inside the native library.

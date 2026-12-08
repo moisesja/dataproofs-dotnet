@@ -22,6 +22,9 @@ public sealed class Bbs2023ProofMetadata
     /// <summary>Whether the proof value represents a base or derived proof.</summary>
     public Bbs2023ProofKind Kind { get; }
 
-    /// <summary>The base proof's mandatory JSON Pointers. Empty for a derived proof.</summary>
+    /// <summary>
+    /// The base proof's mandatory JSON Pointers, in the order the proof value lists them. Empty for a derived proof.
+    /// The signature does not cover their spelling or order (see <see cref="Bbs2023Cryptosuite.TryGetProofMetadata"/>).
+    /// </summary>
     public IReadOnlyList<string> MandatoryPointers { get; }
 }

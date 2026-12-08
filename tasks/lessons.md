@@ -5,6 +5,62 @@ Rules that recur in this log are promoted to project skills in `.claude/skills/`
 `dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
 the skill in the same change.
 
+## 2026-12-08 — Check an option's premise in the code before the owner chooses it (PR #89)
+
+**Mistake:** I offered the owner "an internal pipeline flag" and said Core already exposes internals to Rdfc. The
+owner chose it. When I went to implement it, I found that Rdfc compiles its own `JsonInputCheck` copy and that
+Core's internals reach only `Core.Tests`. The flag would have coupled two separately versioned packages through
+internals, so I had to take the choice back to the owner.
+
+**The rule for myself:** every fact an option's description rests on (visibility, a dependency, an existing hook,
+a cost) is checked with a grep or a build before the question is asked, not after. This extends the 2026-10-30 rule
+that a decision handed to the owner needs a verified scope and cost.
+
+## 2026-12-06 — A check that rejects earlier can mask the tests behind it (PR #85)
+
+**Mistake:** Issue #65 added a context check ahead of the legacy RDFC binding comparison. Five binding
+attacks edited only the document's context, so the new check refused them first. They stayed green with
+the binding comparison disabled. I noticed that they now "reject earlier", recorded it as acceptable, and
+the owner's review caught it. A mutant sweep later found a fifth masked test the review had not listed.
+The same check also hid the data-loss result code, which only the adversarial pass caught.
+
+**The rule for myself:**
+- After adding any check that can refuse input sooner, disable each mechanism behind it twice: once with
+  the new check on and once with it off. A test that fails only with the check off is masked; fix its
+  fixture, and give it a positive control that fails if anything refuses earlier.
+- Put a new refusal after the steps whose results already have documented codes, unless refusing first
+  is the point, so their codes survive.
+- "Rejects earlier" in my own notes is a finding, not a disposition.
+
+## 2026-12-05 — Apply the prerelease BBS input policy to #81
+
+The owner said there were no legacy credentials and requested strict timestamp checks and
+RFC 6901 array indexes for this BBS prerelease work, including derivation from previously
+issued bases. Record the difference between library compatibility and deployed credentials.
+Use an actual earlier issuer fixture to show the holder-side accept-set change and name the
+issuer's reissue path. Revisit any backward-compatibility policy when the project goes to
+production. Keep this decision scoped to these BBS boundaries.
+
+## 2026-12-04 — Verify claims from the actual stacked PR head
+
+PR #80 described alignment with a prerequisite repair that was absent from its branch and
+overstated the invalid-key exception contract across factories. Before publishing or updating
+a stacked PR, compare its current head to the prerequisite’s required commit and verify
+each named public boundary on that head. Bring prerequisite fixes into the stack before
+claiming their behavior. Keep distinct controls for invalid input and host failures.
+Follow that distinction through the consumer pipeline when it reduces exception
+details to a type name. Test each key type and encoding named by a validation change.
+When classification depends on runtime exception metadata, verify that metadata in
+the native binary. A sample coverage count can reflect text rather than execution.
+
+## 2026-12-04 — Make security dependency upgrades fail on downgrade
+
+PR #78's existing BBS tests passed with both dependency versions. For an upgrade that carries a
+security fix, add a test for the changed contract or the minimum loaded dependency version. Run it
+against the old and new versions and record both verdicts separately from compatibility results.
+Check public import contracts when an upgrade introduces a native requirement. Test both a valid
+key on the normal host and the same key with the native library unavailable in an isolated loader.
+
 ## 2026-11-20 — Finish and publish a bounded PR review promptly
 
 The user twice requested faster completion, then explicitly demanded publication. Once concrete findings are independently reproduced, prioritize posting them over broadening exploratory probes. If the connector lacks write access, promptly use the authenticated CLI; sandboxed keychain failures can appear as invalid credentials, so verify outside the sandbox before declaring authentication blocked.

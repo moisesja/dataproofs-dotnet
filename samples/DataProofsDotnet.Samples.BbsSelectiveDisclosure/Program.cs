@@ -96,6 +96,13 @@ try
 
     // A holder obtains the key through a trusted resolver or supplies an already trusted key.
     // The sample resolver holds the issuer's method and controller authorization out of band.
+    // Trust assumption: the resolver decides which methods are trusted and for which purpose. Neither call checks that
+    // the credential's issuer controls the method, so a holder whose resolver serves several issuers pins each issuer
+    // to the methods it trusts for that issuer, as below.
+    var trustedIssuerMethods = new Dictionary<string, string>
+    {
+        ["https://vc.example/issuers/5678"] = baseOptions.VerificationMethod!,
+    };
     var resolver = new StaticVerificationMethodResolver([new ResolvedVerificationMethod
     {
         Id = baseOptions.VerificationMethod!,
@@ -105,7 +112,11 @@ try
     }]);
     var holderPolicy = new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.AssertionMethod };
     Check((await suite.VerifyBaseProofAsync(securedBase, resolver, holderPolicy)).Verified,
-        "the holder verifies the original credential with its authorized issuer method");
+        "the holder verifies the original credential with a method its resolver authorizes");
+    // Read after verification, when the issuer and the proof's method are both signed.
+    Check(trustedIssuerMethods.TryGetValue(securedBase.GetProperty("issuer").GetString()!, out var pinnedMethod)
+        && pinnedMethod == securedBase.GetProperty("proof").GetProperty("verificationMethod").GetString(),
+        "the holder pins the credential's issuer to the method it trusts for that issuer");
     Check(suite.VerifyBaseProof(securedBase, issuerPublicKey, holderPolicy).Verified,
         "the holder can also use an independently trusted issuer key");
     Check(Bbs2023Cryptosuite.TryGetProofMetadata(baseProofValue, out Bbs2023ProofMetadata? original)
@@ -114,6 +125,10 @@ try
 
     // --- 2. HOLDER: derive a proof revealing gpa but withholding favoriteColor ---
     string[] selectivePointers = ["/credentialSubject/gpa"];
+    // Interoperability fixture: a fixed value, the presentation header of the W3C bbs-2023 derived-proof vector,
+    // which the holder binds here and the verifier below expects. A live verifier generates a
+    // fresh, unpredictable header for each presentation request, sends it to the holder, and accepts it only once.
+    // The library compares the bytes; freshness and one-time use are the application's (README.md).
     byte[] presentationHeader = [0x11, 0x33, 0x77, 0xaa];
 
     JsonElement reveal = suite.DeriveProof(securedBase, selectivePointers, presentationHeader);
@@ -133,9 +148,9 @@ try
     ProofVerificationResult verified = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, presentationHeader);
     Console.WriteLine($"  VERIFIER derived proof verified: {verified.Verified}");
     Check(verified.Verified, "the derived proof verifies against the issuer's BBS public key");
-    Check(verified.PresentationHeader is { } verifiedHeader && verifiedHeader.Span.SequenceEqual(presentationHeader),
+    Check(verified.PresentationHeader is { } verifiedHeader && verifiedHeader.AsSpan().SequenceEqual(presentationHeader),
         "the successful verification result exposes the authenticated presentation header");
-    var wrongHeader = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, ReadOnlyMemory<byte>.Empty);
+    var wrongHeader = VerifyReveal(suite, reveal, derivedProof, issuerPublicKey, Array.Empty<byte>());
     Check(!wrongHeader.Verified && wrongHeader.Problems.Single().Reason == ProofProblemCodes.PresentationHeaderMismatch,
         "the verifier refuses a different expected presentation header");
     // A service admits a bounded small-document profile before JSON-LD expansion or native BBS.
@@ -268,13 +283,13 @@ static JsonElement Embed(JsonElement unsecured, DataIntegrityProof proof)
 }
 
 static ProofVerificationResult VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, DataIntegrityProof proof,
-    PublicKeyMaterial pk, ReadOnlyMemory<byte>? expectedPresentationHeader = null)
+    PublicKeyMaterial pk, byte[]? expectedPresentationHeader = null)
 {
     var unsecured = JsonObject.Create(reveal)!;
     unsecured.Remove("proof");
     var document = JsonSerializer.SerializeToElement(unsecured, DataProofsJsonOptions.Default);
     return expectedPresentationHeader is { } expected
-        ? suite.VerifyProof(document, proof, pk, expected.Span)
+        ? suite.VerifyProofWithPresentationHeader(document, proof, pk, expected)
         : suite.VerifyProof(document, proof, pk);
 }
 
