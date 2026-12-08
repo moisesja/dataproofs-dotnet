@@ -24,6 +24,10 @@ reconstruct a proof chain that depends on preceding proof graphs. The holder ver
 take one proof object, so a holder that receives a set verifies a copy whose `proof` is the chosen
 entry and derives from that copy.
 
+Every derived proof keeps the base proof's `id`, so the sample's two presentations carry the same
+`id` and a verifier can link them, although they reveal different claims. An issuer that needs to
+avoid this linkage can issue the base proof without an `id`.
+
 Pass the verifier's expected bytes to `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 or set `ProofVerificationOptions.ExpectedPresentationHeader` when using the pipeline.
 A successful BBS derived result exposes its authenticated `PresentationHeader`.

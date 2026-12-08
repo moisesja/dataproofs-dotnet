@@ -22,7 +22,9 @@ graphs when constructing a chain.
 
 0. Target the 2.2.0 milestone (strike if wrong). Versioning and publication
    follow the separate release procedure.
-1. Keep the three-parameter public method and add a four-parameter overload
+1. *(Superseded in review round 1: the ID selector is `DeriveProofById` with a
+   non-null `proofId`, so `DeriveProof` keeps one overload.)* Keep the three-parameter
+   public method and add a four-parameter overload
    accepting a nullable proof ID with an ordinal comparison. Changing the
    existing signature would break compiled callers. Choosing the first
    match would make an unordered set depend on its serialization order.

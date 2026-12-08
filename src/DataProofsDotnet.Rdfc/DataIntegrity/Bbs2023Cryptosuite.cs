@@ -789,13 +789,22 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Derives a <c>bbs-2023</c> reveal document (holder side, spec §3.3.3): from a document
     /// carrying a unique <c>bbs-2023</c> base proof, discloses the mandatory group plus the values
-    /// addressed by <paramref name="selectivePointers"/> and returns only the derived proof.
+    /// addressed by <paramref name="selectivePointers"/>. The reveal document carries only the selected
+    /// proof's derived form.
     /// </summary>
     /// <remarks>
-    /// The <c>proof</c> member may be a proof object or a set of independent proofs. This operation
-    /// does not reconstruct proof chains that depend on preceding proof graphs.
-    /// The base document, selective pointers and presentation header are copied before caller code
-    /// can change what is derived.
+    /// <para>The <c>proof</c> member may be a proof object or a set of independent proofs. When several
+    /// <c>bbs-2023</c> entries are present, one counts as a base proof when its <c>proofValue</c> starts with the
+    /// base-proof header, before its payload is validated, so a malformed entry with that header makes the set
+    /// ambiguous. Several base proofs that have no <c>id</c>, or that share one, cannot be told apart here: derive
+    /// from a copy of the document whose <c>proof</c> is the chosen entry.</para>
+    /// <para>The derived proof keeps every option of the selected base proof, its <c>id</c> included, so verifiers
+    /// can link the presentations derived from a base proof that has an <c>id</c> (BBS spec §6.2.4). This operation
+    /// does not reconstruct proof chains: a base proof that names a <c>previousProof</c> still derives, but the reveal
+    /// carries none of the proofs it references, so the Data Integrity pipeline refuses it.</para>
+    /// <para>The base document, the selective pointers and the presentation header are copied before a canonicalizer
+    /// of the caller's runs, and each is read once, so code that changes them meanwhile does not change the derived
+    /// proof.</para>
     /// </remarks>
     /// <param name="securedBaseDocument">The document secured with a <c>bbs-2023</c> base proof.</param>
     /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.
@@ -822,8 +831,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="proofId">The exact <c>id</c> of the <c>bbs-2023</c> base proof, compared ordinally.</param>
     /// <returns>The reveal document carrying only the selected proof's derived form.</returns>
     /// <remarks>
-    /// When several entries match the cryptosuite and ID, a base-proof header counts toward ambiguity
-    /// before its payload is validated. Proof chains that depend on preceding proof graphs are unsupported.
+    /// Selection among several matching entries, proof chains and input copying are as for <see cref="DeriveProof"/>.
+    /// The selected proof's <c>id</c> is copied into every proof derived from it, so verifiers can link those
+    /// presentations even when they reveal different claims (BBS spec §6.2.4). An issuer that needs to avoid this
+    /// linkage can issue the base proof without an <c>id</c>; <see cref="DeriveProof"/> selects it when no other
+    /// <c>bbs-2023</c> base proof is in the set.
     /// This method has its own name, not a <see cref="DeriveProof"/> overload, so that code taking
     /// <see cref="DeriveProof"/> as a method group or looking it up by name still binds (PR #90 review).
     /// </remarks>

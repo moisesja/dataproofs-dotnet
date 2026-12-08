@@ -178,6 +178,10 @@ try
         "metadata distinguishes a derived proof");
     Check(VerifyReveal(suite, reveal2, derived2, issuerPublicKey).Verified, "a second selective disclosure from the same base verifies");
     Check(reveal2.GetProperty("credentialSubject").TryGetProperty("favoriteColor", out _), "second reveal discloses favoriteColor");
+    // Every derived proof keeps the base proof's options, its id included, so a verifier can link these two
+    // presentations even though they reveal different claims. Issue the base proof without an id to avoid that.
+    Check(derivedProof.Id == baseProofId && derived2.Id == baseProofId && derivedProof.ProofValue != derived2.ProofValue,
+        "both presentations carry the base proof's id, which links them");
     Console.WriteLine("  a second, different disclosure derived from the SAME base proof also verifies");
 
     // Development-only cross-stack check: export public artifacts, never private signing material.
