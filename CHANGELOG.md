@@ -153,6 +153,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TryGetProofMetadata` does. Earlier versions verified such a proof value.
   [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
 
+- BBS selection compacts each partly selected array in one pass. Selecting many elements of a
+  large array took time quadratic in the array's length.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
 - `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` and `expires` timestamps at
   issuance and validate `created` during verification. Earlier versions of this library could issue
   proofs with malformed timestamps and verify proofs with malformed creation times. Holders of
