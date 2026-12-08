@@ -23,6 +23,9 @@ Reject invalid UTF-8 in CBOR text while preserving verification failure codes an
 
 ## Review
 
+This section records the pre-rebase head `c11274a`, based on #90 at `9cb490b`, when the
+conformance class held 10 tests. Review round 1 below records the current coverage and counts.
+
 The defensive fixtures use ordinary decoder inputs and assertions on failure categories.
 COSE header rows use empty signatures, so the predecessor's fallback to
 `InvalidSignature` distinguishes decoding from later verification. CWT rows exercise
@@ -54,3 +57,115 @@ U+FFFD inside valid multilingual text and byte-exact opaque COSE payload.
   exception mappings, test verdicts and documentation. The PRD now names
   malformed header or claims CBOR so the reader contract stays distinct from
   application policy and time checks.
+
+### PR #91 review, round 1 (reviews 6247386514 and 6247551961 on `e06aa49`, 2026-12-08)
+
+Findings:
+
+1. Reviews 6247386514 and 6247551961 found that the invalid-UTF-8 rows for `iss`, `sub` and `aud`
+   called only `Cwt.DecodeClaims`. Issue #31 asks for a structured verification failure for each
+   claim. The existing signed test, `NonMapClaimsPayloadIsMalformedClaims`, fails before the reader
+   reaches a claim value.
+2. Review 6247551961 found that the PR body still cited the pre-rebase 4,940-test run without
+   saying so. The hosted Ubuntu run on `e06aa49` reports 5,224 tests (job 147721291126).
+
+Reproduction: on `e06aa49` no test covered the signed path, so the gap was in coverage. The new
+test shows why it matters. With the claims reader back on `Lax`, which is the base behaviour, a
+validly signed CWT with invalid UTF-8 in `iss`, `sub` or `aud` verifies.
+
+Fix, first commit: `e1f5a76` added a signed theory over the same three claim keys. Each row signs
+the claims bytes with `CoseSign1.SignAsync` (Ed25519) and calls `Cwt.Verify` with the matching
+public key. It asserts `Verified == false` and `Failure.Code == MalformedClaims`. The decode-only
+theory stays.
+
+Controls for `e1f5a76`, with the signed theory run alone:
+
+| Production code | Failed | Passed | Failing assertion |
+| --- | ---: | ---: | --- |
+| `e1f5a76` (Strict) | 0 | 3 | none |
+| Claims reader alone back to `Lax` | 3 | 0 | `Verified` was `True` |
+| Exact base codec files (`origin/main`) | 3 | 0 | `Verified` was `True` |
+| `Cwt.Verify` maps the claims failure to `MalformedMessage` | 3 | 0 | `Failure.Code` was `MalformedMessage` |
+
+With the claims reader on `Lax`, the decode-only theory also fails all three rows.
+
+#### Adversarial pass 1 (over `e1f5a76`)
+
+I reproduced every finding below myself. Finding 1 was measured on the head and on the base codec
+files. For findings 2 and 3, I ran the mutants against the `e1f5a76` tests over the whole COSE project:
+all 142 tests passed under each of 11 single-call-site mutants and under the ordering mutant.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | Strict mode's duplicate-key tracking runs before the signature check. A 16 MB COSE_Sign1 whose unprotected header nests maps as keys took 368 ms to reject (base: 0 ms). A 12 MB header map with 2M entries allocated 111.8 MB (base: 0.0 MB). The cost grows linearly with input size at a fixed depth, and the reader rejects total nesting above 64 (probe: 64 accepted, 65 refused, on head and base). | P3 | Yes | Not folded in (owner's call, below) |
+| 2 | The "including text in skipped values" claim had no test for CWT claims or for several header positions. An unchecked skip at any one of those call sites left every test green. | P3 | Yes (claim added here) | Fixed in `fdca378` |
+| 3 | The FR-19 sentence "After signature verification, malformed CBOR in the CWT claims set yields `MalformedClaims`" was not pinned. Decoding claims before the signature check left every test green. | P3 | Yes (sentence added here) | Fixed in `fdca378` |
+| 4 | This plan's Review section still gave the pre-rebase counts and test descriptions without saying so. | P3 | Yes | Fixed in this record |
+| 5 | The released 1.4.0 and 1.5.0 CHANGELOG entries that list the #31 limitation were not annotated, as the #38 entry is. | P3 | Yes | Fixed in `530079b` |
+
+Fix, second commit: `fdca378` gives every header and claims call site that reads or skips a value
+a row with invalid UTF-8 in that position. Header rows run through `CoseSign1.Verify`
+(`MalformedMessage`) and `CoseSign1.Decode` (`CoseException`). Claims rows run through
+`Cwt.DecodeClaims` and through a validly signed `Cwt.Verify` (`MalformedClaims`). New rows cover
+text split inside a scalar across indefinite-length chunks (RFC 8949 §3.2.3) and simple value 0 in
+the two-byte encoding, in a header and in the claims. `CwtChecksTheSignatureBeforeDecodingClaims`
+signs malformed claims with one key and verifies with another, which must give `InvalidSignature`.
+
+Mutants for `fdca378`. Each makes one call site non-validating: an unchecked `SkipValue`, or a text
+read through a `Lax` reader.
+
+| Mutant | Rows that fail |
+| --- | --- |
+| Header text label read | protected and unprotected text label |
+| Skip of a text label's value | ignored value of a text label |
+| `alg` text read; `alg` other-shape skip | alg text; alg with an array value |
+| Content-type text read; other-shape skip | protected content type; content type with an array value |
+| `kid` other-shape skip | kid with an array value |
+| `typ` text read; other-shape skip | typ text; typ with an array value |
+| Skip of an unknown integer label's value | extension array; header simple value |
+| `crit` text label read | text label inside crit |
+| `iss`, `sub` or `aud` read | that claim, decode-only and signed (`iss` also fails the chunk-split row) |
+| Skip of an unregistered integer claim | that row and the claims simple-value row, decode-only and signed |
+| Text claim key read; its value's skip | the matching row, decode-only and signed |
+| `Cwt.Verify` decodes claims before the signature check | `CwtChecksTheSignatureBeforeDecodingClaims` |
+| Exact base codec files (`origin/main`) | 30 of 33; the ordering test and the two interoperability controls pass |
+
+Fix, fourth commit: `25d848f` came out of the claim audit. Header rows also assert
+`MalformedMessage` from `Cwt.Verify` and `VcCose.Verify`. Each of those assertions, run alone,
+fails all 12 header rows on the base outer reader. A new theory requires an ignored header value
+with duplicate encoded map keys, or a two-byte simple value below 32, to fail. Both rows fail when
+that skip is unchecked or the outer reader is on `Lax`. The RFC 8949 comments now quote §3.2.3
+and §3.3.
+
+Local gate (macOS arm64):
+
+- On `25d848f`: Release build with warnings as errors, 0 warnings and 0 errors. Solution tests:
+  5,248 passed, 0 failed, 0 skipped. API Surface 8, Core 796, COSE 163, Dependency Injection 11,
+  JOSE 2,071, Legacy 617 and RDFC 1,582. `git diff origin/main...HEAD --check` was clean.
+- On the tree of `530079b`: AC-6, AC-7 and AC-9 exited 0, and so did all 16 samples. `25d848f`
+  changes only the COSE tests.
+- Not run locally: AC-1, AC-8, AC-10 and AC-12. Round 1 changes only the COSE tests, the CHANGELOG
+  and this plan. Hosted CI runs those jobs.
+
+Adversarial pass 2, over `fdca378` and `530079b`, was still running when the owner asked for the
+push. Its findings go in the next round.
+
+#### Claim audit
+
+| Claim | File | Kind | Evidence | Verdict |
+| --- | --- | --- | --- | --- |
+| The Unreleased fix rejects invalid UTF-8 in COSE headers and CWT claims (two dated notes) | `CHANGELOG.md`, 1.5.0 and 1.4.0 | Behaviour | 12 header rows through four entry points; 8 claims rows through `DecodeClaims` and a signed `Cwt.Verify` | holds |
+| Invalid UTF-8 is rejected "including text in skipped values" | `CHANGELOG.md` Unreleased, FR-19 | Behaviour | A row per skip site; 11 single-site mutants each fail their row | test added |
+| "Verification reports `MalformedMessage` for headers" | `CHANGELOG.md` Unreleased, FR-19 | Behaviour, three verify APIs | `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` assertions | test added |
+| "After signature verification, malformed CBOR in the CWT claims set yields `MalformedClaims`" | FR-19 | Behaviour and order | Signed rows; `CwtChecksTheSignatureBeforeDecodingClaims` | test added |
+| Strict decoding rejects duplicate encoded map keys and invalid simple-value encodings | `CHANGELOG.md` Unreleased | Behaviour | Claims: duplicate-key test and simple-value row. Headers: `IgnoredHeaderValuesMustBeStrictCbor` | test added |
+| UTF-8 bytes of one scalar cannot span chunks (§3.2.3); `0xF8` followed by a byte below `0x20` is not well-formed (§3.3) | test comments | Citation | RFC 8949 text read at both sections | holds, after the §3.3 wording was corrected |
+| The hosted Ubuntu run on `e06aa49` reports 5,224 tests | this record | Count | Job 147721291126 log, summed per project | holds |
+| JOSE headers parse with `AllowDuplicateProperties = false` | this record | Code fact | `JwsProtectedHeader.cs:107` uses `JoseJson.StrictDocument` | holds |
+
+#### Not folded in (owner's call)
+
+- Finding 1, the Strict pre-signature cost. On 2026-12-08 the owner chose to keep the Strict
+  readers and record the cost as P3. For comparison, a 13.9 MB JSON object with 1M members parsed
+  with `AllowDuplicateProperties = false`, as the JOSE headers are, allocated 32.6 MB in 136 ms.
+  The library has no COSE size cap, so callers bound input size.
