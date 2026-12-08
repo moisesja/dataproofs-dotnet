@@ -7,6 +7,9 @@ The issuer's BLS12-381 G2 key stays in a NetCrypto `ICapableKeyStore`: the `Bbs2
 Before deriving a disclosure, call `VerifyBaseProofAsync` with a trusted verification-method
 resolver, or `VerifyBaseProof` with an already trusted issuer key. The sample checks the
 issuer's proof using both paths and reads its mandatory pointers with `TryGetProofMetadata`.
+Neither call checks that the credential's `issuer` controls the verification method: the resolver,
+or the trusted key, decides which methods are trusted. So the sample pins the credential's issuer
+to the method it trusts for that issuer, which a holder whose resolver serves several issuers needs to do.
 Ordinary presentation verification requires a derived proof.
 
 When a base proof covers mandatory statements, a holder can pass an empty selective pointer list

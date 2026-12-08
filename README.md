@@ -99,7 +99,10 @@ A holder can call `Bbs2023Cryptosuite.VerifyBaseProofAsync` with a trusted verif
 resolver before deriving a disclosure. This checks the issuer's signature, controller authorization,
 and proof options such as expiry and purpose. Use `VerifyBaseProof` when the holder already trusts
 the verification-method key. Both refuse a malformed `created` or `expires`, and a document whose
-`proof` is not a single object, as derivation does.
+`proof` is not a single object, as derivation does. Neither checks that the credential's
+`issuer` controls the verification method: the resolver, or the trusted key, decides which
+methods are trusted. A holder whose resolver serves several issuers should pin each issuer to its
+methods, as the BBS sample does.
 
 `TryGetProofMetadata` returns the proof kind and the base proof's mandatory JSON Pointers, in the
 order the proof value lists them. It verifies nothing. After base verification succeeds, those

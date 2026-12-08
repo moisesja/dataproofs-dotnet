@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verification propagates it. Legacy RDFC issuance and `bbs-2023` base proof creation and
   derivation propagate exceptions from a caller's canonicalizer outside its typed RDF
   validation contract. Callers can handle these exceptions at their original type, including
-  `OperationCanceledException` during verification. `bbs-2023` verification reports
+  `OperationCanceledException` during verification. `bbs-2023` derived-proof verification reports
   `DATA_LOSS_DETECTION_ERROR` only for the canonicalizer's `JsonLdDataLossException`, as the
   RDFC suites do. A `ProofGenerationException` that a caller's canonicalizer throws with a
   `JsonLdDataLossException` cause is now reported as `PROOF_VERIFICATION_ERROR`.

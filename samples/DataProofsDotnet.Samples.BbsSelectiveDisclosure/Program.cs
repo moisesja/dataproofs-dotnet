@@ -94,6 +94,13 @@ try
 
     // A holder obtains the key through a trusted resolver or supplies an already trusted key.
     // The sample resolver holds the issuer's method and controller authorization out of band.
+    // Trust assumption: the resolver decides which methods are trusted and for which purpose. Neither call checks that
+    // the credential's issuer controls the method, so a holder whose resolver serves several issuers pins each issuer
+    // to the methods it trusts for that issuer, as below.
+    var trustedIssuerMethods = new Dictionary<string, string>
+    {
+        ["https://vc.example/issuers/5678"] = baseOptions.VerificationMethod!,
+    };
     var resolver = new StaticVerificationMethodResolver([new ResolvedVerificationMethod
     {
         Id = baseOptions.VerificationMethod!,
@@ -103,7 +110,11 @@ try
     }]);
     var holderPolicy = new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.AssertionMethod };
     Check((await suite.VerifyBaseProofAsync(securedBase, resolver, holderPolicy)).Verified,
-        "the holder verifies the original credential with its authorized issuer method");
+        "the holder verifies the original credential with a method its resolver authorizes");
+    // Read after verification, when the issuer and the proof's method are both signed.
+    Check(trustedIssuerMethods.TryGetValue(securedBase.GetProperty("issuer").GetString()!, out var pinnedMethod)
+        && pinnedMethod == securedBase.GetProperty("proof").GetProperty("verificationMethod").GetString(),
+        "the holder pins the credential's issuer to the method it trusts for that issuer");
     Check(suite.VerifyBaseProof(securedBase, issuerPublicKey, holderPolicy).Verified,
         "the holder can also use an independently trusted issuer key");
     Check(Bbs2023Cryptosuite.TryGetProofMetadata(baseProofValue, out Bbs2023ProofMetadata? original)
