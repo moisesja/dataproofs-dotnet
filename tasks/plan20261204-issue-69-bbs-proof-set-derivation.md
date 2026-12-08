@@ -192,8 +192,28 @@ Verify on `f474369`:
 - ac-12 osx-arm64: four emits (56 checks each), compare (29 values identical), four cross-verifies, and the IL
   scan with self-test.
 
-Adversarial pass 2 over the fixes: started on `f474369`, still running at push time (the owner said "push now and
-comment"). Its findings will be recorded here.
+Adversarial pass 2 over the fixes (`f474369`) finished after the push. It found no P1 or P2. I reproduced F1, F3
+and F5 on `4f06f94`; F2 is caught by the new test.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| F1 | `IdEquals` decoded every competing bbs-2023 `id`: a 20 MiB one cost 83,868,176 B against 41,925,104 B for an EdDSA sibling. The pass also reports that a 1 GiB `id` moved the `OverflowException` into `GetString`; that is not re-run here | P3 | Yes, `be86f90` | Fixed in `44fc374`: an `id` whose raw content is more than six times `proofId` is not decoded; both cases now 41,925,104 B |
+| F2 | No test selected an escaped document `id` (a raw-byte comparison survived) | P3 | Yes | `DeriveProofById_MatchesAnIdWrittenWithEscapes` |
+| F3 | An ID-less base proof beside another base proof is reachable only through a copy; docs left this case out | P3 | No (behaviour on `654393f`; sentences new) | Docs and a test in `44fc374` |
+| F4 | "Avoid this linkage by omitting the `id`" overstated: other options such as `created` link too (§6.2.4) | P3 | Yes | Narrowed to `id`-based linkage |
+| F5 | The pipeline refuses a dangling `previousProof`, but the suite's `VerifyProof` returns verified | P3 | No | Documented; asserted in the `previousProof` test |
+| F6 | "Every option": null-valued members are dropped | P3 | Yes | "Every signed option" |
+
+Mutants for `44fc374`, each killed: no upper bound on the `id` decode (allocation test fails), and raw-byte `id`
+comparison (escaped-`id` test fails). No third pass: both fixes are small and each is backed by a mutant that fails
+without it.
+
+Verify on `44fc374`:
+- Release build (`--no-incremental`): 0 warnings, 0 errors.
+- Tests: Rdfc 1,579; the other projects as above; 0 failed, 0 skipped.
+- ac-6, ac-7 and ac-9 pass, as do all 16 samples and the whitespace check.
+- Interop: 4 disclosures verify.
+- ac-12 osx-arm64: all legs pass, and compare finds 29 values identical.
 
 Not folded in (owner's call):
 - Refusing a selected base proof that names `previousProof` (F6). That would change `DeriveProof` for a single
