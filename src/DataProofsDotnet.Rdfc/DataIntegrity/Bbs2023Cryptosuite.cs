@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Formats.Cbor;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -1718,7 +1719,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         if (matches.Count > 1)
         {
             matches.RemoveAll(static entry => !entry.TryGetProperty("proofValue", out var value)
-                || value.ValueKind != JsonValueKind.String || !Bbs2023ProofValue.HasBaseHeader(value.GetString()!));
+                || value.ValueKind != JsonValueKind.String || !Bbs2023ProofValue.HasBaseHeader(value));
         }
 
         return matches.Count switch
@@ -1734,7 +1735,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         => proof.TryGetProperty("cryptosuite", out var suite) && suite.ValueKind == JsonValueKind.String
             && suite.ValueEquals(CryptosuiteName)
             && (proofId is null || (proof.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
-                && id.ValueEquals(proofId)));
+                && IdEquals(id, proofId)));
+
+    // JsonElement.ValueEquals(string) sizes its buffer at three bytes per character with checked arithmetic, so a
+    // caller's ID of more than about 715 million characters would throw OverflowException or OutOfMemoryException
+    // (adversarial pass, PR #90). A JSON string decodes to at most one UTF-16 code unit per raw byte, so an ID longer
+    // than the raw token cannot match and is not compared. Otherwise the decoded ID, bounded by the document, is
+    // compared ordinally.
+    private static bool IdEquals(JsonElement id, string proofId)
+        => proofId.Length <= JsonMarshal.GetRawUtf8Value(id).Length
+            && string.Equals(id.GetString(), proofId, StringComparison.Ordinal);
 
     private static void RequirePointers(IReadOnlyList<string> pointers, string message)
     {

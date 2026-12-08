@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DataProofsDotnet.DataIntegrity;
 using DataProofsDotnet.Rdfc.DataIntegrity;
+using DataProofsDotnet.Rdfc.Internal;
 using DataProofsDotnet.Rdfc.Tests.TestSupport;
 using FluentAssertions;
 using NetCrypto;
@@ -204,6 +205,169 @@ public sealed class Bbs2023ProofSetTests
         derive.Should().Throw<ProofGenerationException>().WithMessage("The base proofValue is not a valid bbs-2023 base proof.");
     }
 
+    [BbsFact]
+    public void DeriveProof_RefusesASetWhoseOnlyBbsEntryIsADerivedProof()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var reveal = suite.DeriveProof(Vector("addSignedSDBase.json"), [""], Header);
+        var document = WithSet(Vector("addSignedSDBase.json"), EdSibling(), reveal.GetProperty("proof"));
+
+        var derive = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage("The base proofValue is not a valid bbs-2023 base proof.");
+    }
+
+    // Adversarial pass, PR #90: the suite and ID checks apply to a single proof object too, not only to a set.
+    [Theory]
+    [InlineData(null, "eddsa-rdfc-2022", null)]
+    [InlineData(null, null, FirstBaseId)]
+    [InlineData(SecondBaseId, null, FirstBaseId)]
+    public void Derive_RefusesASingleProofObjectThatDoesNotMatch(string? id, string? cryptosuite, string? requestedId)
+    {
+        var document = Fx.Mutate(Vector("addSignedSDBase.json"), node =>
+        {
+            if (id is not null)
+            {
+                node["proof"]!["id"] = id;
+            }
+
+            if (cryptosuite is not null)
+            {
+                node["proof"]!["cryptosuite"] = cryptosuite;
+            }
+        });
+        var suite = new Bbs2023Cryptosuite();
+
+        var derive = () => requestedId is null
+            ? suite.DeriveProof(document, Pointers("windSelective.json"), Header)
+            : suite.DeriveProofById(document, Pointers("windSelective.json"), Header, requestedId);
+
+        derive.Should().Throw<ProofGenerationException>()
+            .WithMessage("The secured base document carries no matching bbs-2023 base proof.");
+    }
+
+    // PR #90 review 2: when several entries match, one counts as a base proof when its proofValue starts with the
+    // base-proof header, before its payload is validated. A sibling holding only the header makes the set ambiguous.
+    // The JSON spelling of the header does not matter: an escaped first character counts the same (review 2's
+    // performance note keeps escaped spellings equivalent).
+    [BbsTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Derive_CountsAHeaderOnlySiblingTowardAmbiguity(bool byId, bool escaped)
+    {
+        var secured = Vector("addSignedSDBase.json");
+        var baseEntry = byId ? Fx.Mutate(secured.GetProperty("proof"), node => node["id"] = FirstBaseId) : secured.GetProperty("proof");
+        var headerOnly = ProofWithRawValue(escaped ? "\\u00752V0C" : "u2V0C", byId ? FirstBaseId : null);
+        var document = WithRawSet(secured, headerOnly, baseEntry);
+        var suite = new Bbs2023Cryptosuite();
+
+        var derive = () => byId
+            ? suite.DeriveProofById(document, Pointers("windSelective.json"), Header, FirstBaseId)
+            : suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        derive.Should().Throw<ProofGenerationException>().WithMessage(
+            "The secured base document carries multiple matching bbs-2023 base proofs. Specify a unique proof id.");
+    }
+
+    // The boundary pair: a derived proof value whose first character is escaped still does not count as a base proof.
+    [BbsFact]
+    public void DeriveProof_PassesOverADerivedSiblingWhoseHeaderIsEscaped()
+    {
+        var secured = Vector("addSignedSDBase.json");
+        var suite = new Bbs2023Cryptosuite();
+        var reveal = suite.DeriveProof(secured, [""], Header);
+        var derivedValue = reveal.GetProperty("proof").GetProperty("proofValue").GetString()!;
+        derivedValue.Should().StartWith("u2V0D");
+        var document = WithRawSet(secured, ProofWithRawValue("\\u0075" + derivedValue[1..], null), secured.GetProperty("proof"));
+
+        var derived = suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        AssertDerived(derived, new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023()));
+    }
+
+    // PR #90 review 2 (performance): an unescaped proof value is classified from its raw UTF-8 prefix, so a competing
+    // value is not copied to a string.
+    [Fact]
+    public void HasBaseHeader_ReadsAnUnescapedValueWithoutCopyingIt()
+    {
+        using var document = JsonDocument.Parse($"[\"u2V0C{new string('A', 1 << 20)}\", \"u2V0D{new string('A', 1 << 20)}\"]");
+        var (based, derived) = (document.RootElement[0], document.RootElement[1]);
+        Bbs2023ProofValue.HasBaseHeader(based).Should().BeTrue();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var results = (Bbs2023ProofValue.HasBaseHeader(based), Bbs2023ProofValue.HasBaseHeader(derived));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        results.Should().Be((true, false));
+        allocated.Should().BeLessThan(1024);
+    }
+
+    [Theory]
+    [InlineData("\"u2V0C\"", true)]
+    [InlineData("\"u2V0\"", false)]
+    [InlineData("\"\"", false)]
+    [InlineData("\"u2V0D\"", false)]
+    [InlineData("\"\\u0075\\u0032\\u0056\\u0030\\u0043\"", true)]
+    [InlineData("\"u2V0\\u0043AAAA\"", true)]
+    [InlineData("\"u2V0\\u0044AAAA\"", false)]
+    [InlineData("\"\\nu2V0C\"", false)]
+    public void HasBaseHeader_TreatsEveryJsonSpellingAlike(string json, bool expected)
+    {
+        using var document = JsonDocument.Parse(json);
+
+        Bbs2023ProofValue.HasBaseHeader(document.RootElement).Should().Be(expected);
+    }
+
+    // PR #90 review 2: every option of the selected proof, its id included, is copied into each derived proof (BBS
+    // §3.3.3 step 3), so presentations derived from one base proof carry the same id.
+    [BbsFact]
+    public async Task DerivedProofs_FromOneBaseProofCarryItsId()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var document = await WithTwoBaseProofsAsync(suite, SecondBaseId);
+
+        var first = suite.DeriveProofById(document, Pointers("windSelective.json"), Header, FirstBaseId).GetProperty("proof");
+        var second = suite.DeriveProofById(document, [], Header, FirstBaseId).GetProperty("proof");
+
+        first.GetProperty("proofValue").GetString().Should().NotBe(second.GetProperty("proofValue").GetString());
+        first.GetProperty("id").GetString().Should().Be(FirstBaseId).And.Be(second.GetProperty("id").GetString());
+    }
+
+    // Adversarial pass, PR #90: a base proof that names a previousProof still derives, but the reveal carries no proof
+    // that previousProof references, so the pipeline refuses it. BBS derivation does not reconstruct proof chains.
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeriveProof_FromABaseProofWithPreviousProof_GivesARevealThePipelineRefuses(bool inASet)
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var keys = Vector("BBSKeyMaterial.json");
+        var options = Vector("addProofConfig.json").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)! with
+        {
+            Id = FirstBaseId,
+            PreviousProof = PreviousProofReference.FromSingle(EdProofId),
+        };
+        var baseProof = await suite.CreateBaseProofAsync(Vector("windDoc.json"), options,
+            Convert.FromHexString(keys.GetProperty("privateKeyHex").GetString()!),
+            Convert.FromHexString(keys.GetProperty("hmacKeyString").GetString()!), Pointers("windMandatory.json"));
+        var baseEntry = JsonSerializer.SerializeToElement(baseProof, DataProofsJsonOptions.Default);
+        var document = inASet
+            ? WithSet(Vector("windDoc.json"), EdSibling(), baseEntry)
+            : Fx.Mutate(Vector("windDoc.json"), node => node["proof"] = JsonNode.Parse(baseEntry.GetRawText()));
+
+        var reveal = suite.DeriveProof(document, Pointers("windSelective.json"), Header);
+
+        reveal.GetProperty("proof").GetProperty("previousProof").GetString().Should().Be(EdProofId);
+        var key = PublicKeyMaterial.FromMultikey(Fx.MultikeyOf(baseProof.VerificationMethod!));
+        var result = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023()).Verify(reveal, key);
+        result.Verified.Should().BeFalse();
+        var problem = result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle().Subject;
+        problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+        problem.Message.Should().Be($"previousProof references '{EdProofId}', which matches no proof id in the document.");
+    }
+
     // PR #90 review: the created and expires checks that derivation runs on the base proof (issue #72, PR #89) run on
     // the proof that was selected from the set, after selection, whichever entry point selects it.
     [BbsTheory]
@@ -313,6 +477,24 @@ public sealed class Bbs2023ProofSetTests
         ProofPurpose = ProofPurposes.AssertionMethod,
         ProofValue = "z3FXQjecWufY46yg5abdVZsXqLhxhueuSoZgNSARiKBk9czhSePTFehP8c3PGfb6a22gkfUKKHFi2rHT4aK8mhjKN",
     }, DataProofsJsonOptions.Default);
+
+    // A bbs-2023 proof whose proofValue is written exactly as rawValue between the quotes, so a JSON escape survives.
+    private static JsonElement ProofWithRawValue(string rawValue, string? id)
+    {
+        var idMember = id is null ? "" : $"\"id\":\"{id}\",";
+        using var proof = JsonDocument.Parse(
+            $"{{\"type\":\"DataIntegrityProof\",{idMember}\"cryptosuite\":\"bbs-2023\",\"proofValue\":\"{rawValue}\"}}");
+        return proof.RootElement.Clone();
+    }
+
+    // Like WithSet, but the entries keep their raw JSON text, so an escape in a proof value reaches the selector.
+    private static JsonElement WithRawSet(JsonElement document, params JsonElement[] proofs)
+    {
+        var placeholder = Fx.Mutate(document, node => node["proof"] = "PROOF-SET-PLACEHOLDER").GetRawText();
+        var raw = placeholder.Replace("\"PROOF-SET-PLACEHOLDER\"", $"[{string.Join(',', proofs.Select(proof => proof.GetRawText()))}]");
+        using var parsed = JsonDocument.Parse(raw);
+        return parsed.RootElement.Clone();
+    }
 
     private static JsonElement WithMember(JsonElement document, int index, string member, string value)
         => Fx.Mutate(document, node => node["proof"]![index]![member] = value);
