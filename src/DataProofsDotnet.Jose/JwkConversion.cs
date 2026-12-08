@@ -106,7 +106,9 @@ public static class JwkConversion
     /// via NetCid (PRD FR-15).
     /// </summary>
     /// <param name="jwk">A JWK whose public material to encode. Private members are ignored.</param>
-    /// <exception cref="MalformedJoseException">When the JWK is malformed or its key type has no multicodec mapping.</exception>
+    /// <exception cref="ArgumentNullException">When <paramref name="jwk"/> is null.</exception>
+    /// <exception cref="MalformedJoseException">When the JWK is malformed, has an invalid EC point,
+    /// or its key type has no multicodec mapping.</exception>
     public static string ToMultikey(Jwk jwk)
     {
         ArgumentNullException.ThrowIfNull(jwk);
@@ -116,7 +118,7 @@ public static class JwkConversion
         {
             (keyType, raw) = ExtractPublicKey(jwk);
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
             throw new MalformedJoseException("JWK cannot be converted to Multikey: unsupported or malformed key.", ex);
         }

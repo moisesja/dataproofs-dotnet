@@ -80,6 +80,35 @@ public sealed class MultikeyConversionTests
             .Which.InnerException.Should().NotBeNull();
     }
 
+    // ToMultikey, the reverse conversion: the point (1, 1) at full coordinate width is on none of these curves.
+    [Theory]
+    [InlineData("P-256", 32)]
+    [InlineData("P-384", 48)]
+    [InlineData("P-521", 66)]
+    [InlineData("secp256k1", 32)]
+    public void ToMultikey_reports_off_curve_ec_keys_as_malformed(string curve, int width)
+    {
+        var one = Base64UrlEncoder.Encode(Payload("", width - 1, "01"));
+        var jwk = new Jwk { Kty = "EC", Crv = curve, X = one, Y = one };
+
+        FluentActions.Invoking(() => JwkConversion.ToMultikey(jwk))
+            .Should().ThrowExactly<MalformedJoseException>()
+            .Which.InnerException.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("OKP", "Ed448")]
+    [InlineData("EC", "P-999")]
+    public void ToMultikey_reports_unsupported_jwks_as_malformed(string kty, string crv)
+    {
+        var coordinate = Base64UrlEncoder.Encode(new byte[32]);
+        var jwk = new Jwk { Kty = kty, Crv = crv, X = coordinate, Y = kty == "EC" ? coordinate : null };
+
+        FluentActions.Invoking(() => JwkConversion.ToMultikey(jwk))
+            .Should().ThrowExactly<MalformedJoseException>()
+            .Which.InnerException.Should().BeAssignableTo<ArgumentException>();
+    }
+
     [Theory]
     [InlineData(KeyType.Bls12381G1, "c0", 47, "")] // G1 identity
     [InlineData(KeyType.Bls12381G2, "c0", 95, "")] // G2 identity
