@@ -391,6 +391,36 @@ public class ProofOptionsBindingTests
         }
     }
 
+    [BbsFact]
+    public async Task Bbs_BaseVerificationReportsAnUnboundOptionAsAVerificationError()
+    {
+        // PR #89 review: FR-3 reports an option its canonical form does not bind as PROOF_VERIFICATION_ERROR naming
+        // the member, on the holder's base check as on derived verification.
+        var (privateKey, hmacKey, publicKey) = BbsKeys();
+        var document = Credential();
+        var proof = await Bbs.CreateBaseProofAsync(document, BbsOptions(domain: "a.example"), privateKey, hmacKey, ["/issuer"]);
+        var secured = Fx.Mutate(document, node => node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+        var resolver = new StaticVerificationMethodResolver([new ResolvedVerificationMethod
+        {
+            Id = proof.VerificationMethod!,
+            Controller = "did:example:issuer",
+            PublicKey = publicKey,
+            Relationships = new HashSet<string> { ProofPurposes.AssertionMethod },
+        }]);
+
+        Bbs.VerifyBaseProof(secured, publicKey).Verified.Should().BeTrue();
+        (await Bbs.VerifyBaseProofAsync(secured, resolver)).Verified.Should().BeTrue();
+
+        var omitting = new Bbs2023Cryptosuite(new CanonicalizerOmittingDomain());
+        foreach (var result in new[] { omitting.VerifyBaseProof(secured, publicKey), await omitting.VerifyBaseProofAsync(secured, resolver) })
+        {
+            result.Verified.Should().BeFalse();
+            var problem = result.ProofResults.Should().ContainSingle().Subject.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The proof's domain does not match its canonical form.");
+        }
+    }
+
     private sealed class CanonicalizerOmittingDomain : IRdfCanonicalizer
     {
         private readonly RdfcDocumentCanonicalizer _inner = new();

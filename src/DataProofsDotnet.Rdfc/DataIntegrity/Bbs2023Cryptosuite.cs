@@ -473,10 +473,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private BaseProofInput ComputeBaseProofInput(
         DataIntegrityProof proofConfig, GroupResult mandatory, JsonLdContextCache? contexts)
+        => BaseProofInputOf(proofConfig, HashProofConfig(proofConfig, contexts), mandatory);
+
+    private static BaseProofInput BaseProofInputOf(DataIntegrityProof proofConfig, byte[] proofHash, GroupResult mandatory)
     {
         // The BBS messages are the ordered non-mandatory N-Quads (§3.3.2).
         // The BBS header binds the proof configuration and mandatory N-Quads.
-        var bbsHeader = Concat(HashProofConfig(proofConfig, contexts), HashMandatory(mandatory.Matching));
+        var bbsHeader = Concat(proofHash, HashMandatory(mandatory.Matching));
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
         return new BaseProofInput(proofConfig, messages, bbsHeader);
     }
@@ -549,12 +552,49 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
         => Bbs2023ProofValue.TryReadMetadata(proofValue, out metadata);
 
+    // A canonicalizer of the caller's is seen through CallerCanonicalizer, so that what it throws is not read as one
+    // of the suite's own refusals. The built-in canonicalizer reports its loader's failures as its own typed exception.
     private DataIntegrityProofPipeline CreateBaseVerificationPipeline()
     {
         var registry = new CryptosuiteRegistry();
-        registry.Register(new BaseProofVerifier(this));
+        registry.Register(new BaseProofVerifier(_canonicalizer is RdfcDocumentCanonicalizer
+            ? this
+            : new Bbs2023Cryptosuite(new CallerCanonicalizer(_canonicalizer), _bbs, ProofMessageLimit)));
         return new DataIntegrityProofPipeline(registry);
     }
+
+    // Base verification reuses the issuer's transformation, which refuses a document with ProofGenerationException.
+    // A canonicalizer of the caller's can throw that type too, with or without a data-loss cause. So the type is
+    // carried out in a CallerCanonicalizerFault, which verification reports as an unexpected failure, as it does
+    // for a derived proof (PR #86). Its typed RdfCanonicalizationException, and every other exception, pass through
+    // unchanged (PR #89 review).
+    private sealed class CallerCanonicalizer(IRdfCanonicalizer canonicalizer) : IRdfCanonicalizer
+    {
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => Call(() => canonicalizer.CanonicalizeJsonLd(document, hashAlgorithm));
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => Call(() => canonicalizer.CanonicalizeNQuads(nQuads, hashAlgorithm));
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(
+            string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => Call(() => canonicalizer.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm));
+
+        private static T Call<T>(Func<T> call)
+        {
+            try
+            {
+                return call();
+            }
+            catch (ProofGenerationException ex)
+            {
+                throw new CallerCanonicalizerFault(ex);
+            }
+        }
+    }
+
+    private sealed class CallerCanonicalizerFault(ProofGenerationException fault)
+        : Exception("The caller's canonicalizer threw a ProofGenerationException.", fault);
 
     // Only the explicit holder path registers this adapter. The suite's normal VerifyProof
     // dispatch continues to verify derived proofs.
@@ -577,6 +617,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     private ProofVerificationResult VerifyBaseProofCore(
         JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
     {
+        // Derivation refuses these too, so a base that passes here can be derived from (PR #89 review).
+        if (InvalidTimestamp(proof) is { } invalidTimestamp)
+        {
+            return invalidTimestamp;
+        }
+
         if (publicKey.KeyType != KeyType.Bls12381G2)
         {
             return ProofVerificationResult.Failure(ProofProblemCodes.InvalidVerificationMethod,
@@ -606,12 +652,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         try
         {
-            RequirePointers(components.MandatoryPointers, "The base proof carries an invalid mandatory pointer.");
-            var transformed = Transform(unsecuredDocument, components.HmacKey);
-            var mandatory = Group(transformed, components.MandatoryPointers);
-            var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
-            var input = ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+            var (input, failure) = PrepareBaseVerification(unsecuredDocument, proof, components);
+            if (failure is not null)
+            {
+                return failure;
+            }
 
+            // The provider is the caller's code, so its exceptions are not the transformation's (PR #89 review).
             return input.BbsHeader.AsSpan().SequenceEqual(components.BbsHeader)
                 && SignatureVerifies(verificationKey, components.BbsSignature, input)
                 ? ProofVerificationResult.Success(proof)
@@ -619,20 +666,47 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     ProofProblemCodes.ProofVerificationError, "The BBS base proof did not verify.", proof,
                     ProofProblemCodes.CryptographicVerificationFailed);
         }
+        catch (Exception ex) when (ex is not (OperationCanceledException or BbsUnavailableException))
+        {
+            var fault = ex is CallerCanonicalizerFault caller ? caller.InnerException! : ex;
+            return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError,
+                $"Verification failed unexpectedly ({fault.GetType().Name}).", proof);
+        }
+    }
+
+    // The base proof's inputs, recomputed as the issuer computed them, or the failure of the document or proof
+    // configuration. The ProofGenerationExceptions caught here are the suite's own: a canonicalizer of the caller's
+    // is seen through CallerCanonicalizer.
+    private (BaseProofInput Input, ProofVerificationResult? Failure) PrepareBaseVerification(
+        JsonElement unsecuredDocument, DataIntegrityProof proof, Bbs2023ProofValue.BaseProofComponents components)
+    {
+        try
+        {
+            RequirePointers(components.MandatoryPointers, "The base proof carries an invalid mandatory pointer.");
+            var transformed = Transform(unsecuredDocument, components.HmacKey);
+            var mandatory = Group(transformed, components.MandatoryPointers);
+            var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
+            var canonicalProofConfig = CanonicalizeProofConfig(proofConfig, transformed.Contexts);
+
+            // FR-3: the pipeline decided on the proof's JSON, and the header covers these bytes. Checked as the
+            // derived verifier checks it, where issuance throws (PR #89 review).
+            if (ProofOptionsBinding.Mismatch(canonicalProofConfig, proofConfig) is { } mismatch)
+            {
+                return (default, ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, mismatch, proof));
+            }
+
+            return (BaseProofInputOf(proofConfig, Hash.Sha256(canonicalProofConfig), mandatory), null);
+        }
         catch (ProofGenerationException ex) when (ex.InnerException is JsonLdDataLossException)
         {
-            return ProofVerificationResult.Failure(ProofProblemCodes.DataLossDetectionError,
-                "The base document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
+            // The canonicalizer's typed JsonLdDataLossException, or the transformation's own finding.
+            return (default, ProofVerificationResult.Failure(ProofProblemCodes.DataLossDetectionError,
+                "The base document or proof configuration cannot be RDFC-canonicalized without losing data.", proof));
         }
         catch (ProofGenerationException)
         {
-            return ProofVerificationResult.Failure(ProofProblemCodes.ProofTransformationError,
-                "The base document or proof configuration could not be transformed.", proof);
-        }
-        catch (Exception ex) when (ex is not (OperationCanceledException or BbsUnavailableException))
-        {
-            return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError,
-                $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
+            return (default, ProofVerificationResult.Failure(ProofProblemCodes.ProofTransformationError,
+                "The base document or proof configuration could not be transformed.", proof));
         }
     }
 
@@ -799,16 +873,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     $"The proof type/cryptosuite is not supported by the {Name} cryptosuite.", proof);
             }
 
-            if (proof.Created is not null && !XmlDateTimeStamp.TryParse(proof.Created, out _))
+            if (InvalidTimestamp(proof) is { } invalidTimestamp)
             {
-                return ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
-            }
-
-            if (proof.Expires is not null && !XmlDateTimeStamp.TryParse(proof.Expires, out _))
-            {
-                return ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The proof 'expires' is not a valid dateTimeStamp.", proof);
+                return invalidTimestamp;
             }
 
             if (publicKey.KeyType != KeyType.Bls12381G2)
@@ -911,6 +978,21 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 ProofProblemCodes.ProofVerificationError,
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
+    }
+
+    // Both verifiers refuse a malformed timestamp, as derivation does (issue #72, PR #89 review).
+    private static ProofVerificationResult? InvalidTimestamp(DataIntegrityProof proof)
+    {
+        foreach (var (member, value) in new[] { ("created", proof.Created), ("expires", proof.Expires) })
+        {
+            if (value is not null && !XmlDateTimeStamp.TryParse(value, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, $"The proof '{member}' is not a valid dateTimeStamp.", proof);
+            }
+        }
+
+        return null;
     }
 
     // Content the canonical form would drop is unsigned, so it may have been altered (issue #36). Reported for the

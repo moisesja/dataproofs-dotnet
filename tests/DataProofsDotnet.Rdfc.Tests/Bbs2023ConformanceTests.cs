@@ -233,6 +233,144 @@ public sealed class Bbs2023ConformanceTests
             Relationships = new HashSet<string> { relationship },
         }]);
 
+    // The proof result of each holder API, VerifyBaseProof with the trusted key and VerifyBaseProofAsync with an
+    // authorizing resolver, each from a suite of its own.
+    private static async Task<ProofVerificationResult[]> HolderResults(
+        JsonElement secured, Func<Bbs2023Cryptosuite>? suite = null)
+    {
+        suite ??= () => new Bbs2023Cryptosuite();
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var direct = suite().VerifyBaseProof(secured, key);
+        var resolved = await suite().VerifyBaseProofAsync(
+            secured, BaseProofResolver(proof, key, ProofPurposes.AssertionMethod));
+        return [.. new[] { direct, resolved }.Select(result => result.ProofResults.Should().ContainSingle().Subject)];
+    }
+
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public async Task StoredBaseWithInvalidTimestamp_IsRefusedByBothHolderVerifiers(string member)
+    {
+        // PR #89 review: a base that holder verification accepts must not then fail derivation on a timestamp.
+        // The fixtures are genuine signatures by an earlier issuer; the W3C base vector is the control.
+        foreach (var control in await HolderResults(Vector("addSignedSDBase.json")))
+        {
+            control.Verified.Should().BeTrue();
+        }
+
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", $"base-invalid-{member}.json");
+        foreach (var result in await HolderResults(signedBase))
+        {
+            result.Verified.Should().BeFalse();
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be($"The proof '{member}' is not a valid dateTimeStamp.");
+        }
+    }
+
+    [BbsFact]
+    public async Task StoredBaseWithNonCanonicalMandatoryIndex_IsRefusedByBothHolderVerifiers()
+    {
+        // Derivation refuses this stored base (issue #72), so holder verification refuses it too.
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", "base-legacy-array-index.json");
+        foreach (var result in await HolderResults(signedBase))
+        {
+            result.Verified.Should().BeFalse();
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("base document", "typed")]
+    [InlineData("base document", "wrapper with a data-loss cause")]
+    [InlineData("base document", "wrapper")]
+    [InlineData("proof configuration", "typed")]
+    [InlineData("proof configuration", "wrapper with a data-loss cause")]
+    [InlineData("proof configuration", "wrapper")]
+    public async Task BaseProof_ReportsDataLossOnlyForTheCanonicalizersTypedFailure(string input, string shape)
+    {
+        // PR #89 review, as for a derived proof (PR #86): a JsonLdDataLossException is the canonicalizer's data-loss
+        // signal. A ProofGenerationException the caller's canonicalizer throws, whatever its cause, is an unexpected
+        // failure and says nothing about the credential.
+        var canonicalizers = new List<JsonLdFaultingCanonicalizer>();
+        var results = await HolderResults(Vector("addSignedSDBase.json"), () =>
+        {
+            var canonicalizer = new JsonLdFaultingCanonicalizer((document, call) =>
+                document.TryGetProperty("cryptosuite", out _) == (input == "proof configuration")
+                    ? CanonicalizerFault(shape)
+                    : null);
+            canonicalizers.Add(canonicalizer);
+            return new Bbs2023Cryptosuite(canonicalizer);
+        });
+
+        canonicalizers.Select(canonicalizer => canonicalizer.Thrown).Should().Equal(1, 1);
+        foreach (var result in results)
+        {
+            result.Verified.Should().BeFalse();
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Reason.Should().BeNull();
+            if (shape == "typed")
+            {
+                problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+            }
+            else
+            {
+                problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+                problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+            }
+        }
+    }
+
+    [BbsTheory]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuads), "typed")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuads), "wrapper with a data-loss cause")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "typed")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "wrapper with a data-loss cause")]
+    public async Task BaseProof_ClassifiesEachCanonicalizerMethodsFailureAlike(string method, string shape)
+    {
+        // Base verification calls all three canonicalizer methods; each is the caller's code.
+        var results = await HolderResults(Vector("addSignedSDBase.json"),
+            () => new Bbs2023Cryptosuite(new NQuadsFaultingCanonicalizer(method, CanonicalizerFault(shape))));
+
+        foreach (var result in results)
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            if (shape == "typed")
+            {
+                problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+            }
+            else
+            {
+                problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+            }
+        }
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BaseProof_ReportsAProvidersFailureAsUnexpected(bool typed)
+    {
+        // The BBS provider is caller code too, and is called after both canonicalizations.
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var fault = CanonicalizerFault(typed ? "typed" : "wrapper with a data-loss cause");
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, new ThrowingVerifyBbs(fault));
+
+        suite.VerifyBaseProof(document, VectorPublicKey(proof.VerificationMethod!)).ProofResults.Single().Problems
+            .Should().ContainSingle().Which.Message.Should().Be($"Verification failed unexpectedly ({fault.GetType().Name}).");
+    }
+
+    private static Exception CanonicalizerFault(string shape) => shape switch
+    {
+        "typed" => new JsonLdDataLossException("caller canonicalizer"),
+        "wrapper with a data-loss cause" => new ProofGenerationException(
+            "caller canonicalizer", new JsonLdDataLossException("caller canonicalizer")),
+        "wrapper" => new ProofGenerationException("caller canonicalizer"),
+        _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+    };
+
     [BbsFact]
     public void DerivedRevealVector_Verifies_DirectlyAndThroughThePipeline()
     {
@@ -694,6 +832,43 @@ public sealed class Bbs2023ConformanceTests
         public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
             => throw toThrow;
+    }
+
+    // Throws from Verify, the base signature check.
+    private sealed class ThrowingVerifyBbs(Exception toThrow) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => true;
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw toThrow;
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+    }
+
+    // Throws from one of the two N-Quads methods and canonicalizes as the built-in implementation otherwise.
+    private sealed class NQuadsFaultingCanonicalizer(string method, Exception fault) : IRdfCanonicalizer
+    {
+        private readonly RdfcDocumentCanonicalizer _inner = new();
+
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeJsonLd(document, hashAlgorithm);
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => method == nameof(CanonicalizeNQuads) ? throw fault : _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => method == nameof(CanonicalizeNQuadsToMap) ? throw fault : _inner.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm);
     }
 
     public static TheoryData<string, bool> LoaderFailuresThroughBothVerifyPaths()
