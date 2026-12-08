@@ -148,7 +148,10 @@ Local gate (macOS arm64):
   and this plan. Hosted CI runs those jobs.
 
 Adversarial pass 2, over `fdca378` and `530079b`, was still running when the owner asked for the
-push. Its findings go in the next round.
+push of `9427a5f`. Its results are below.
+
+Hosted CI on `9427a5f`: all 12 checks passed (run 48185626007). The Ubuntu job passed 5,248 tests
+with zero skips, including 163 COSE tests.
 
 #### Claim audit
 
@@ -163,9 +166,43 @@ push. Its findings go in the next round.
 | The hosted Ubuntu run on `e06aa49` reports 5,224 tests | this record | Count | Job 147721291126 log, summed per project | holds |
 | JOSE headers parse with `AllowDuplicateProperties = false` | this record | Code fact | `JwsProtectedHeader.cs:107` uses `JoseJson.StrictDocument` | holds |
 
+#### Adversarial pass 2 (over `fdca378` and `530079b`, reported after the `9427a5f` push)
+
+It found no P1 or P2. For findings 1 to 3 I ran the surviving mutants on `9427a5f`: all 163 COSE tests
+passed under each. For finding 6 I probed head and base: both gave the same results.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | The generic header skips (an extension value, a text label's value) had rows in the unprotected bucket only. Making them unchecked in the protected bucket alone passed every test. | P3 | Yes (test gap) | Fixed in `7fc919d` |
+| 2 | No header control accepted valid rich UTF-8. Refusing non-ASCII text or U+FFFD in the content type passed every test. | P3 | Yes (test gap) | Fixed in `7fc919d` |
+| 3 | The chunk-split row had no valid chunked control. Refusing every indefinite-length `iss` passed every test. | P3 | Yes (test gap) | Fixed in `7fc919d` |
+| 4 | The §3.3 test comments misstated the rule for simple values 24 to 31. | P3 | Yes | Already fixed in `25d848f` |
+| 5 | Header invalid UTF-8 was untested through `Cwt.Verify` and `VcCose.Verify`. Duplicate keys inside a skipped header value were untested. The header simple-value test checked `Verify` only. | P3 | Yes (test gap) | The first two already fixed in `25d848f`; the `Decode` assertion added in `7fc919d` |
+| 6 | "Valid noncanonical encodings remain accepted where supported" leaves an exception unstated. Indefinite-length text is refused as a header label or claim key and ignored as a `typ` value. A chunked `iss` decodes. | P3 | No (same on base) | Owner's call |
+| 7 | In `HeaderTextMustBeValidUtf8`, `Verified.Should().BeFalse` cannot fail, because every header row has an empty signature. The failure code and `Decode` assertions are the ones that discriminate. | P3 nit | Yes | Kept; the test name claims no more |
+
+Fix: `7fc919d` adds the two protected-bucket rows. It runs the ignored-header-value theory in both
+buckets and through `Decode`. The header acceptance control now decodes rich UTF-8, including a
+literal U+FFFD, in the content type and `typ`. The claims control decodes an issuer split into
+valid chunks. With those tests, each of the six mutants fails its target:
+
+| Mutant | Rows that fail |
+| --- | --- |
+| Extension skip unchecked in the protected bucket | the protected extension row; both protected ignored-value rows |
+| Text label value skip unchecked in the protected bucket | the protected text-label-value row |
+| Content type refuses non-ASCII text; refuses U+FFFD | the header acceptance control |
+| `typ` refuses non-ASCII text | the header acceptance control |
+| `iss` refuses every indefinite-length text | the claims acceptance control |
+
+Local gate on `7fc919d`: Release build with warnings as errors, 0 warnings. 5,252 tests passed,
+0 failed, 0 skipped (COSE 167). `git diff origin/main...HEAD --check` was clean.
+
 #### Not folded in (owner's call)
 
 - Finding 1, the Strict pre-signature cost. On 2026-12-08 the owner chose to keep the Strict
   readers and record the cost as P3. For comparison, a 13.9 MB JSON object with 1M members parsed
   with `AllowDuplicateProperties = false`, as the JOSE headers are, allocated 32.6 MB in 136 ms.
   The library has no COSE size cap, so callers bound input size.
+- Pass 2 finding 6, indefinite-length text as a header label, claim key or `typ` value. It is
+  pre-existing, and the docs say "where supported". The owner chooses between naming the exception
+  in FR-19 and the CHANGELOG, and a follow-up issue.
