@@ -1,7 +1,7 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **652**
-- Covered by at least one sample: **649**
+- Public members across 6 packages: **653**
+- Covered by at least one sample: **650**
 - Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
@@ -611,6 +611,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateWithProofMessageLimit`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CryptosuiteName`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProofById`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.TryGetProofMetadata`

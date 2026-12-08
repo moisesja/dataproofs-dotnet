@@ -9,12 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- BBS holders can derive from an independent proof set, including a singleton array or a
+  set with a conventional signature alongside the BBS base proof. Call `DeriveProofById` to
+  select a base proof by its exact ID when more than one is present. It has its own name, so
+  `DeriveProof` still binds as a method group and by name lookup. The reveal carries only the derived
+  proof. Derivation does not reconstruct proof chains that depend on preceding proof graphs.
+  A single proof object derives as before. Some refusal messages change, and the exception type
+  stays `ProofGenerationException`. A `proof` that is missing or is not an object or array now
+  reports that it must be a proof object or a nonempty proof array. A proof whose `cryptosuite`
+  is missing or is not `bbs-2023` now reports that no matching base proof is present.
+  [Issue #69](https://github.com/moisesja/dataproofs-dotnet/issues/69)
+
 - BBS holders can verify a base credential with `VerifyBaseProofAsync` and an authorized
   verification-method resolver, or with `VerifyBaseProof` and an independently trusted key.
   Both apply the pipeline's proof-option checks and require the embedded key to match the trusted
   key. Like derived verification, they refuse a malformed `created` or `expires` and report an
-  unbound proof option as `PROOF_VERIFICATION_ERROR`. Like derivation, they refuse a document whose
-  `proof` is not a single object. They report a `ProofGenerationException` from a custom
+  unbound proof option as `PROOF_VERIFICATION_ERROR`. They refuse a document whose `proof` is not a
+  single object; to verify one entry of a proof set, verify a copy whose `proof` is that entry.
+  They report a `ProofGenerationException` from a custom
   canonicalizer as an unexpected failure, not as data loss; its `JsonLdDataLossException` is data loss. `TryGetProofMetadata` reports the
   baseline proof kind and, for a base proof, its mandatory pointers in the order the proof value lists
   them. The signature binds the statements those pointers select, not the pointer strings or their

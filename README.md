@@ -98,8 +98,8 @@ cover JSON-LD expansion or native BBS verification.
 A holder can call `Bbs2023Cryptosuite.VerifyBaseProofAsync` with a trusted verification-method
 resolver before deriving a disclosure. This checks the issuer's signature, controller authorization,
 and proof options such as expiry and purpose. Use `VerifyBaseProof` when the holder already trusts
-the verification-method key. Both refuse a malformed `created` or `expires`, and a document whose
-`proof` is not a single object, as derivation does. Neither checks that the credential's
+the verification-method key. Both refuse a malformed `created` or `expires`, as derivation does.
+Both also refuse a document whose `proof` is not a single object. Neither checks that the credential's
 `issuer` controls the verification method: the resolver, or the trusted key, decides which
 methods are trusted. A holder whose resolver serves several issuers should pin each issuer to its
 methods, as the BBS sample does.
@@ -110,6 +110,29 @@ pointers select, in the verified document, exactly the mandatory statements the 
 signature covers those statements, not the pointer list, so a different list that selects the same
 statements, such as the same pointers in another order, also verifies. Rely on what the pointers
 select, not on their spelling or order.
+
+For an independent proof set, `DeriveProof` selects the unique BBS base proof and returns a
+reveal document that carries only its derived proof. Call `DeriveProofById` with the exact proof
+`id` when the set contains several BBS base proofs. `DeriveProof` selects a base proof without an
+`id` only when no other base proof is in the set, and `DeriveProofById` cannot select it. To derive
+from such a proof, or from one of several that share an `id`, use a copy whose `proof` is the chosen
+entry, as described below.
+
+The derived proof keeps every signed option of the base proof, including its `id`. Verifiers can
+therefore link the presentations derived from a base proof that has an `id`, even when they reveal
+different claims ([BBS §6.2.4](https://www.w3.org/TR/vc-di-bbs/#linkage-via-proof-options-and-mandatory-reveal)).
+An issuer can avoid this `id`-based linkage by issuing the base proof without an `id`, which
+`DeriveProof` still selects when no other BBS base proof is in the set. Other proof options, such as
+`created`, can link presentations too; §6.2.4 lists them.
+
+BBS derivation does not support base proofs whose signed input depends on predecessor proof graphs.
+An independently signed base proof that names a `previousProof` can derive a reveal, which the Data
+Integrity pipeline refuses for the missing predecessor. `Bbs2023Cryptosuite.VerifyProof` checks the
+BBS proof alone, not proof chains.
+
+To verify a base proof that arrived in a proof set, copy the document, set the copy's `proof` to
+that one entry, and pass the copy to `VerifyBaseProofAsync` or `VerifyBaseProof`. Then call
+`DeriveProof` on the same copy, so the disclosure comes from exactly what was verified.
 
 ### Set the BBS proof-message limit
 

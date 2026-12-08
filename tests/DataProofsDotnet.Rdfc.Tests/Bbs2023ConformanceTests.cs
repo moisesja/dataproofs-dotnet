@@ -569,17 +569,12 @@ public sealed class Bbs2023ConformanceTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(0)]
-    public async Task BaseDocumentWithAProofArray_IsRefusedAsDerivationRefusesIt(int proofs)
+    public async Task BaseDocumentWithAProofArray_IsRefusedByHolderVerification(int proofs)
     {
-        // PR #89 adversarial pass: DeriveProof takes a single base proof object, so the holder APIs refuse a proof
-        // array, which the pipeline would verify proof by proof. The W3C base vector, as given, verifies elsewhere.
-        var secured = Vector("addSignedSDBase.json");
-        var (proof, _) = Split(secured);
-        var key = VectorPublicKey(proof.VerificationMethod!);
-        // Zero stands for a proof member that is neither an object nor an array.
-        var arrayed = Fx.Mutate(secured, node => node["proof"] = proofs == 0
-            ? JsonValue.Create(proof.ProofValue)
-            : new JsonArray([.. Enumerable.Range(0, proofs).Select(_ => node["proof"]!.DeepClone())]));
+        // PR #89 adversarial pass: the holder APIs verify one base proof object and refuse a proof array, which the
+        // pipeline would verify proof by proof. The W3C base vector, as given, verifies elsewhere. Derivation selects
+        // a base proof from a set (issue #69), so its expectations are in the next test (PR #90 review).
+        var (arrayed, proof, key) = ArrayedBase(proofs);
         var suite = new Bbs2023Cryptosuite();
 
         var results = new[]
@@ -596,9 +591,42 @@ public sealed class Bbs2023ConformanceTests
             problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
             problem.Message.Should().Be("The secured base document must carry a single proof object.");
         }
+    }
 
-        FluentActions.Invoking(() => suite.DeriveProof(arrayed, Pointers("windSelective.json"), new byte[4]))
-            .Should().Throw<ProofGenerationException>().WithMessage("The secured base document must carry a single proof object.");
+    [BbsTheory]
+    [InlineData(1, null)]
+    [InlineData(2, "The secured base document carries multiple matching bbs-2023 base proofs. Specify a unique proof id.")]
+    [InlineData(0, "The secured base document must carry a proof object or a nonempty proof array.")]
+    public void BaseDocumentWithAProofArray_DerivesFromAUniqueBaseProof(int proofs, string? refusal)
+    {
+        // The documents of the previous test, given to DeriveProof: a singleton set derives, two copies of the base
+        // proof are ambiguous, and a scalar proof member is not a proof object or a set (PR #90 review).
+        var (arrayed, _, _) = ArrayedBase(proofs);
+        var derive = () => new Bbs2023Cryptosuite().DeriveProof(arrayed, Pointers("windSelective.json"), new byte[4]);
+
+        if (refusal is null)
+        {
+            var proof = derive.Should().NotThrow().Subject.GetProperty("proof");
+            Bbs2023Cryptosuite.TryGetProofMetadata(proof.GetProperty("proofValue").GetString(), out var metadata)
+                .Should().BeTrue();
+            metadata!.Kind.Should().Be(Bbs2023ProofKind.Derived);
+        }
+        else
+        {
+            derive.Should().Throw<ProofGenerationException>().WithMessage(refusal);
+        }
+    }
+
+    // The W3C base vector with its proof member replaced: by a set of that many copies of its base proof, or, for
+    // zero, by a value that is neither an object nor an array.
+    private static (JsonElement Arrayed, DataIntegrityProof Proof, PublicKeyMaterial Key) ArrayedBase(int proofs)
+    {
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var arrayed = Fx.Mutate(secured, node => node["proof"] = proofs == 0
+            ? JsonValue.Create(proof.ProofValue)
+            : new JsonArray([.. Enumerable.Range(0, proofs).Select(_ => node["proof"]!.DeepClone())]));
+        return (arrayed, proof, VectorPublicKey(proof.VerificationMethod!));
     }
 
     [BbsFact]

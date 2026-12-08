@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using DataProofsDotnet;
 using DataProofsDotnet.DataIntegrity;
@@ -182,8 +183,10 @@ internal sealed class Bbs2023Path : ISmokePath
         }
 
         var key = Bbs();
+        const string baseProofId = "urn:uuid:05e9c89f-b275-488d-8db6-e1edf937947c";
+        var options = Proof(Bbs2023Cryptosuite.CryptosuiteName, key) with { Id = baseProofId };
         var baseProof = await suite.CreateBaseProofAsync(
-            BbsCredential(), Proof(Bbs2023Cryptosuite.CryptosuiteName, key), key.PrivateKey, HmacKey, Mandatory);
+            BbsCredential(), options, key.PrivateKey, HmacKey, Mandatory);
         var securedBase = Embed(BbsCredential(), baseProof);
         var publicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, key.PublicKey);
         Gate.Expect(suite.VerifyBaseProof(securedBase, publicKey).Verified, "bbs-2023 base proof verifies");
@@ -197,13 +200,15 @@ internal sealed class Bbs2023Path : ISmokePath
         {
             var stored = await store.ImportAsync("bbs-issuer", Bbs());
             var fromStore = await suite.CreateBaseProofAsync(
-                BbsCredential(), Proof(Bbs2023Cryptosuite.CryptosuiteName, key), store, "bbs-issuer",
+                BbsCredential(), options, store, "bbs-issuer",
                 stored.InstanceId!.Value, HmacKey, Mandatory);
             Gate.Expect(fromStore.ProofValue == baseProof.ProofValue,
                 "bbs-2023 base proof from a key-store key equals the raw-key base proof");
         }
 
-        var reveal = suite.DeriveProof(securedBase, Selective, PresentationHeader);
+        var proofSet = Wrap(securedBase);
+        proofSet["proof"] = new JsonArray(proofSet["proof"]!.DeepClone());
+        var reveal = suite.DeriveProofById(ToElement(proofSet), Selective, PresentationHeader, baseProofId);
         var subject = reveal.GetProperty("credentialSubject");
         Gate.Expect(subject.TryGetProperty("gpa", out _) && !subject.TryGetProperty("favoriteColor", out _),
             "derived proof reveals the selected claim and withholds the other");

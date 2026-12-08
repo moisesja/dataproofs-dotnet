@@ -73,8 +73,10 @@ try
     // Draw a fresh one per credential.
     byte[] hmacKey = RandomNumberGenerator.GetBytes(32);
 
+    const string baseProofId = "urn:uuid:a9fd5351-5025-4248-9941-23e13233c4df";
     var baseOptions = new DataIntegrityProof
     {
+        Id = baseProofId,
         Cryptosuite = Bbs2023Cryptosuite.CryptosuiteName,
         Created = "2026-01-02T00:00:00Z",
         VerificationMethod = $"did:key:{issuerKey.MultibasePublicKey}#{issuerKey.MultibasePublicKey}",
@@ -166,14 +168,21 @@ try
         "long arrays are refused before JSON-LD expansion");
     Check(!reveal.GetRawText().Contains("urn:bnid", StringComparison.Ordinal), "the reveal carries blank nodes, not skolem ids: a reference verifier can read it");
 
-    // Derive a SECOND presentation revealing favoriteColor instead — different disclosure, same base.
-    JsonElement reveal2 = suite.DeriveProof(securedBase, ["/credentialSubject/favoriteColor"], presentationHeader);
+    // Derive a second presentation from the same base, this time received in a proof set.
+    JsonElement baseProofSet = Mutate(securedBase, node => node["proof"] = new JsonArray(node["proof"]!.DeepClone()));
+    JsonElement reveal2 = suite.DeriveProofById(
+        baseProofSet, ["/credentialSubject/favoriteColor"], presentationHeader, baseProofId);
     DataIntegrityProof derived2 = reveal2.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
     Check(Bbs2023Cryptosuite.TryGetProofMetadata(derived2.ProofValue, out var presentation)
         && presentation.Kind == Bbs2023ProofKind.Derived && presentation.MandatoryPointers.Count == 0,
         "metadata distinguishes a derived proof");
     Check(VerifyReveal(suite, reveal2, derived2, issuerPublicKey).Verified, "a second selective disclosure from the same base verifies");
     Check(reveal2.GetProperty("credentialSubject").TryGetProperty("favoriteColor", out _), "second reveal discloses favoriteColor");
+    // Every derived proof keeps the base proof's options, its id included, so a verifier can link these two
+    // presentations by that id even though they reveal different claims. Here they are linkable regardless: both
+    // carry the same created, and the mandatory pointers reveal credentialSubject.id in both (BBS spec §6.2.4).
+    Check(derivedProof.Id == baseProofId && derived2.Id == baseProofId && derivedProof.ProofValue != derived2.ProofValue,
+        "both presentations carry the base proof's id, which links them");
     Console.WriteLine("  a second, different disclosure derived from the SAME base proof also verifies");
 
     // Development-only cross-stack check: export public artifacts, never private signing material.

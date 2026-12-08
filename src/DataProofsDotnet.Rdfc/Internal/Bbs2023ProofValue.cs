@@ -1,6 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Formats.Cbor;
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 using DataProofsDotnet.DataIntegrity;
 using DataProofsDotnet.Rdfc.DataIntegrity;
 using NetCid;
@@ -28,6 +31,24 @@ internal static class Bbs2023ProofValue
     // happen to read as a CBOR tag (0xd95d02 / 0xd95d03) but are written/parsed as raw bytes.
     private static readonly byte[] BaseHeader = [0xd9, 0x5d, 0x02];
     private static readonly byte[] DerivedHeader = [0xd9, 0x5d, 0x03];
+    private static readonly string EncodedBaseHeader = Multibase.Encode(BaseHeader, MultibaseEncoding.Base64Url);
+    private static readonly byte[] EncodedBaseHeaderUtf8 = Encoding.ASCII.GetBytes(EncodedBaseHeader);
+
+    // Three header bytes form a complete base64url group, so a base proof value starts with these five characters.
+    // An unescaped prefix is compared in the raw UTF-8 token without copying the value (PR #90 review 2). A prefix
+    // holding an escape is compared in the decoded string, which copies the whole value, so every JSON spelling of a
+    // value compares the same (PR #90 review 3). A matching candidate still goes through the bounded decoder and the
+    // base parser. The element must be a JSON string.
+    internal static bool HasBaseHeader(JsonElement proofValue)
+    {
+        // The raw token of a string includes its quotes. Before the first escape, the decoded characters are the
+        // raw bytes, so an escape-free prefix that differs from the header's ASCII bytes cannot decode to it.
+        var token = JsonMarshal.GetRawUtf8Value(proofValue);
+        var prefix = token[1..Math.Min(token.Length, EncodedBaseHeaderUtf8.Length + 1)];
+        return prefix.IndexOf((byte)'\\') < 0
+            ? prefix.SequenceEqual(EncodedBaseHeaderUtf8)
+            : proofValue.GetString()!.StartsWith(EncodedBaseHeader, StringComparison.Ordinal);
+    }
 
     /// <summary>The decoded components of a <c>bbs-2023</c> base proof.</summary>
     internal readonly record struct BaseProofComponents(
