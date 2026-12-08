@@ -115,7 +115,7 @@ internal static class Bbs2023ProofValue
         var hmacKey = reader.ReadByteString();
         var mandatoryPointers = ReadStringArray(reader);
         reader.ReadEndArray();
-        RequireCompleteValue(reader, required: true);
+        RequireCompleteValue(reader);
 
         // BLS12-381-SHA-256 fixes both sizes: a signature is a G1 point and a scalar (80 bytes), a
         // public key a compressed G2 point (96 bytes). Checked here so a wrong size from the
@@ -233,7 +233,7 @@ internal static class Bbs2023ProofValue
             }
             else if (bytes.AsSpan().StartsWith(DerivedHeader))
             {
-                _ = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length), requireCompleteValue: true);
+                _ = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length));
                 metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Derived, []);
             }
 
@@ -258,9 +258,11 @@ internal static class Bbs2023ProofValue
         return components;
     }
 
-    private static void RequireCompleteValue(CborReader reader, bool required)
+    // Every proofValue read, base or derived, is one CBOR array with nothing after it, so verification and the
+    // metadata API agree on what a proof value is (PR #89 review).
+    private static void RequireCompleteValue(CborReader reader)
     {
-        if (required && reader.BytesRemaining != 0)
+        if (reader.BytesRemaining != 0)
         {
             throw new FormatException("A bbs-2023 proofValue must contain exactly one CBOR array.");
         }
@@ -270,7 +272,7 @@ internal static class Bbs2023ProofValue
         => exception is FormatException or ArgumentException or InvalidOperationException
             or OverflowException or CborContentException;
 
-    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload, bool requireCompleteValue = false)
+    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload)
     {
         var reader = new CborReader(payload);
 
@@ -286,7 +288,7 @@ internal static class Bbs2023ProofValue
         var selectiveIndexes = ReadIntArray(reader);
         var presentationHeader = reader.ReadByteString();
         reader.ReadEndArray();
-        RequireCompleteValue(reader, requireCompleteValue);
+        RequireCompleteValue(reader);
 
         // A proof of another length cannot be a BBS proof; checked here so it fails as a malformed
         // proofValue rather than inside the native library.

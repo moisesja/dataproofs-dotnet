@@ -149,6 +149,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does. Earlier versions derived from such a base.
   [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
 
+- BBS derived-proof verification refuses a `proofValue` with bytes after its CBOR array, as
+  `TryGetProofMetadata` does. Earlier versions verified such a proof value.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
 - `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` and `expires` timestamps at
   issuance and validate `created` during verification. Earlier versions of this library could issue
   proofs with malformed timestamps and verify proofs with malformed creation times. Holders of

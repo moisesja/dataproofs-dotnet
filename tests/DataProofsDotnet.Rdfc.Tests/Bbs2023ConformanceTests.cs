@@ -673,6 +673,34 @@ public sealed class Bbs2023ConformanceTests
         deriving.Should().BeLessThan(256L * 1024 * 1024);
     }
 
+    [BbsFact]
+    public void DerivedProofValue_WithTrailingCbor_IsRefusedByVerificationAndMetadataAlike()
+    {
+        // PR #89 review 2: ordinary verification and the metadata API agree on what a derived proof value is: one CBOR
+        // array with nothing after it. The vector, as published, verifies and parses.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var suite = new Bbs2023Cryptosuite();
+        var trailing = proof with { ProofValue = WithTrailingCborItem(proof.ProofValue!) };
+        var trailingReveal = Fx.Mutate(reveal, node => node["proof"]!["proofValue"] = trailing.ProofValue);
+
+        suite.VerifyProof(unsecured, proof, key).Verified.Should().BeTrue();
+        pipeline.Verify(reveal, key).Verified.Should().BeTrue();
+        Bbs2023Cryptosuite.TryGetProofMetadata(proof.ProofValue, out _).Should().BeTrue();
+
+        foreach (var result in new[] { suite.VerifyProof(unsecured, trailing, key), pipeline.Verify(trailingReveal, key).ProofResults.Single() })
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The proofValue is not a valid bbs-2023 derived proof.");
+        }
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(trailing.ProofValue, out var metadata).Should().BeFalse();
+        metadata.Should().BeNull();
+    }
+
     [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]
