@@ -76,3 +76,63 @@ graphs when constructing a chain.
   exited successfully. The four macOS arm64 JIT/AOT legs, deterministic
   comparison, artifact cross-verification and the IL warning scan passed.
 - Hosted CI and external review follow stacked PR creation.
+
+### PR #90 review, round 1 (review 6241526753 on 9cb490b, 2026-12-08T13:28:59Z)
+
+Findings, each confirmed on `9cb490b` or on the merge with `main` (`f7909a5`):
+
+1. A second public `DeriveProof` overload broke `var derive = suite.DeriveProof;` (CS8917) and
+   `GetMethod("DeriveProof")` (`AmbiguousMatchException`) for 2.1.0 callers.
+2. The merge conflict at `SplitProof` could drop main's `created`/`expires` checks on the base proof.
+3. Main's holder docs, README, PRD, CHANGELOG and one conformance test said derivation refuses a proof
+   array. On the merged tree, `dotnet test` on Rdfc gave 1,536 passed, 3 failed, 0 skipped: the three rows of
+   `BaseDocumentWithAProofArray_IsRefusedAsDerivationRefusesIt`.
+
+Owner decisions (2026-12-08): merge `main` by merge; name the ID selector `DeriveProofById` with a non-null
+`proofId`; keep the holder APIs refusing arrays and document "verify a single-proof copy, derive that copy".
+
+Commits:
+- `73f43ec`: merge of `main`. It keeps the selector and runs main's timestamp checks on the selected proof.
+  It is red on finding 3 by design.
+- `727321c` (finding 1): adds `DeriveProofById` and a `DeriveProof` method-group and name-lookup test. Before
+  the rename that test failed to compile (CS8917). With the method-group line removed, it failed with
+  `AmbiguousMatchException`.
+- `7744d15` (finding 2): proof-set timestamp tests through both entry points, with unselected-sibling
+  controls.
+- `bf260d9` (finding 3): splits the conformance test (the holder assertions are unchanged), corrects the
+  docs, and adds a recipe test over a real EdDSA sibling.
+- `1b3df70` (claim audit): narrows the PRD selection claim, and adds tests for null pointers, a derived proof
+  that shares the ID, and a lone derived match.
+
+Mutants, all killed (proof-set and array tests):
+
+| Mutant | Tests failing |
+| --- | ---: |
+| Drop the `created` check | 2 |
+| Drop the `expires` check | 2 |
+| Drop both (the PR side of the conflict) | 4 |
+| Check `proof[0]` instead of the selected proof | 10 |
+| Check every entry in the set | 5 |
+| Holder APIs accept arrays | 4 |
+| Derivation refuses arrays again | 20 |
+| No header filter between several matches | 2 |
+
+Verify on `bf260d9`:
+- Release build: 0 warnings, 0 errors (`--no-incremental`).
+- Tests: ApiSurface 8, DI 11, Cose 129, Jose 2,071, Core 796, Legacy 617, Rdfc 1,553; 0 failed, 0 skipped.
+- ac-6 and ac-7 clean. ac-9: 653 members, 650 covered, 3 allowlisted.
+- All 16 samples exit 0. `git diff --check` clean on the branch.
+- Interop: 4 disclosures verify in the pinned JavaScript stack.
+- ac-12 osx-arm64: four emits, `bls-resolver-conflict` on JIT and native, compare (29 values identical), four
+  cross-verifies, and the IL scan with self-test.
+
+`1b3df70` changes tests, the PRD and one comment. Its 24 proof-set tests passed locally, and hosted CI covers
+the rest.
+
+Adversarial pass over the repair: started on `bf260d9` before the push, still running at push time (owner:
+"push now"). Its findings will be recorded here.
+
+Not folded in (owner's call):
+- Proof-set selection in `VerifyBaseProof`/`VerifyBaseProofAsync`. The review asked to keep the refusal, and
+  the README recipe covers the need.
+- Syncing #91, #95 and #96 onto this head. They stay on hold.
