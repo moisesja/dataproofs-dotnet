@@ -13,7 +13,8 @@ namespace DataProofsDotnet;
 /// Byte conventions match NetCrypto/NetCid: raw 32 bytes for Ed25519/X25519, SEC1
 /// compressed points for the NIST and secp256k1 curves (33/49/67 bytes), and compressed
 /// G1/G2 points for BLS12-381. Raw and Multikey imports require canonical key
-/// lengths. NetCrypto validates NIST and secp256k1 points on their curves and
+/// lengths, and JWK import requires an Ed25519 or X25519 <c>x</c> of exactly 32 bytes.
+/// NetCrypto validates NIST and secp256k1 points on their curves and
 /// validates compressed BLS12-381 points through all three import factories.
 /// Instances are immutable and thread-safe.
 /// </remarks>

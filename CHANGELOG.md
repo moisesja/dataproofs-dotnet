@@ -80,9 +80,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
 
 - Core JWK import throws `ArgumentException` when an Ed25519 or X25519 public key's
-  `x` field does not decode to exactly 32 bytes. Replace wrong-width JWKs with a
-  valid public key, including ones that earlier Core versions imported and exported
-  at the wrong width. JWKs exported from valid keys remain compatible.
+  `x` field does not decode to exactly 32 bytes. This is an accept-set narrowing to
+  the widths the specifications require: RFC 8037 §2 carries the public key in `x`, and
+  RFC 8032 §5.1.5 and RFC 7748 §5 define those keys as 32 bytes. Core's own JWK output
+  is among the refused input only when an earlier Core version imported a wrong-width
+  JWK and exported it again. Replace such JWKs with a valid public key. JWKs exported
+  from valid keys carry a 32-byte `x` and remain accepted.
   [Issue #94](https://github.com/moisesja/dataproofs-dotnet/issues/94)
 
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity

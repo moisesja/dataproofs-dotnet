@@ -65,8 +65,11 @@ public class PublicKeyMaterialTests
     [InlineData(KeyType.P256, 32)]
     [InlineData(KeyType.Bls12381G2, 95)]
     public void FromRaw_RejectsInvalidLengths(KeyType keyType, int length)
+        // The length check runs before NetCrypto copies the buffer, so no NetCrypto error is wrapped.
         => FluentActions.Invoking(() => PublicKeyMaterial.FromRaw(keyType, new byte[length]))
-            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes");
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("keyBytes")
+            .WithMessage($"Invalid public key length {length} for key type {keyType}.*")
+            .Which.InnerException.Should().BeNull();
 
     // Each compressed x gives a quadratic nonresidue in the corresponding curve equation.
     public static TheoryData<KeyType, int, byte> OffCurveEcInputs => new()
