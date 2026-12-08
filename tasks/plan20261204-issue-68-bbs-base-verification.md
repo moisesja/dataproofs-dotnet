@@ -272,3 +272,77 @@ Verification at 67c5e32:
 - ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. Coverage is unchanged.
 - Branch whitespace is clean, and the pinned JavaScript stack verifies the four disclosures.
 - The AOT legs and the package install are left to CI.
+
+## PR #89 review, round 2 (review 6233762437 on 3c3b411, 2026-12-08T03:18:32Z)
+
+A thorough review found all five round 1 findings addressed and raised three follow-ups. No inline or PR comments
+from others (all three endpoints listed). The owner asked to address them.
+
+1. **Derived-proof framing.** Ordinary derived verification accepted trailing bytes after the CBOR value, and
+   `TryGetProofMetadata` refused them. Owner's choice: one rule. Every proofValue read, base or derived, requires the
+   complete value. This changes released verification, so it has a CHANGELOG line (Fixed).
+   Test: `DerivedProofValue_WithTrailingCbor_IsRefusedByVerificationAndMetadataAlike` covers the direct API, the
+   pipeline and metadata, with the vector as the control.
+2. **Double input-check scan.** Owner's choice: a fast path in the suite. The input check runs only when `proof` is
+   not an object.
+   - I had first offered an internal pipeline flag and said that Core exposes its internals to Rdfc. It does not:
+     Rdfc compiles its own `JsonInputCheck`, and the two ship as separate packages. I corrected this before any code
+     was written.
+   - `ProofArrayCheck_LeavesTheDocumentsThePipelineRefusesToThePipeline` pins the pipeline's result for six
+     documents that also carry a proof array: a JSON-array root, `default`, a duplicate `proof` in either order, an
+     escaped lone surrogate, and nesting past 64.
+3. **CHANGELOG wording.** It now says that a custom canonicalizer's `JsonLdDataLossException` is data loss.
+
+### Adversarial pass 2 over 34dde51..67c5e32
+
+The pass reported no P1. It re-ran the repeated-pointer case: 80,000 copies took 118 ms at 67c5e32 and 4,082 ms at
+34dde51. Its findings:
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| B1 | Selecting many elements of a large array took time quadratic in the array's length, because the sparse-array compaction removed one hole at a time (released code) | performance | no | fixed (owner's choice). The compaction is one pass. `SelectJsonLd_CompactsAPartlySelectedArrayInOnePass`: the fastest of 3 runs was 3.42 s at 3c3b411 and 0.27 s at the fix, against a 1.5 s bound |
+| B2 | With a custom canonicalizer, a failure on the skolemized document became a transformation error in base verification, while issuance and derivation report data loss | P3 | yes (67c5e32) | reverted to match issuance (owner's choice). Only a `ProofGenerationException` is carried out. `APassThroughCanonicalizer_GetsTheSameDataLossAtIssuanceDerivationAndBaseVerification` |
+| B3 | The holder check's deference to the pipeline was untested | P3 | yes (67c5e32) | covered by the six-document precedence test above |
+| B4 | What reading the canonicalizer's returned map throws was not classified | P3 | no | the wrapper copies the map inside its classification. `BaseProof_ClassifiesWhatTheCanonicalizersMapThrowsWhenRead` |
+| B5 | CHANGELOG custom-canonicalizer wording | P3 | yes | same fix as review 2, finding 3 |
+
+The derivation allocation bound had about 50 MiB of headroom, so `RepeatedStoredPointer_IsSelectedOnce` now uses
+512 MiB.
+
+Revert proof of the round 2 tests against 3c3b411's source: 7 fail and 11 pass. The 11 are the guards:
+- 4 rows of the call-by-call test (plain failures on calls 0, 2 and 3, and the typed failure on call 1);
+- the 6 precedence rows;
+- the repeated-pointer bound.
+
+### Not folded in (owner's call)
+
+- Derived verification and base verification classify a failing context loader on the built-in canonicalizer
+  differently ("unexpected" and transformation). No document claims they match. Derived verification's mapping
+  predates this PR (PR #86).
+
+| # | Round 2 mutant | Failing tests (full RDFC suite) |
+|---|---|---|
+| R1 | derived reads accept trailing CBOR | 2 |
+| R2 | sparse arrays compacted one hole at a time | 1 (`SelectJsonLd_CompactsAPartlySelectedArrayInOnePass`) |
+| R3 | proof-array check skips the input check | 3 (duplicate `proof`, lone surrogate, nesting) |
+| R4 | over-reject: object proofs refused | 41 |
+| R5 | returned map not copied | 3 |
+| R6 | plain canonicalization failure carried as unexpected | 7 |
+
+Round 2 commits:
+- a7e8498: derived proof values must be the complete value.
+- 6c735bc: sparse arrays are compacted in one pass.
+- 7346046: the holder fast path, the wrapper revert and the map copy, with the tests and docs.
+
+There is no third adversarial pass. Each pass-2 fix is small, and a mutant that fails without it (R1–R6) backs each
+one, which is this repo's rule for skipping pass 3. The claim audit of the round 2 sentences added one test row: a
+plain failure while reading the returned map, reported as a transformation failure, as the method's own plain failure
+is.
+
+Verification at 7346046:
+- The Release build with `--no-incremental /warnaserror` had 0 warnings and 0 errors.
+- 5,154 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 796, Legacy 617,
+  RDFC 1,522.
+- ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. Coverage is unchanged.
+- Branch whitespace is clean, and the pinned JavaScript stack verifies the four disclosures.
+- CI on the previous head, 3c3b411, passed all 12 checks, AOT and package install included.
