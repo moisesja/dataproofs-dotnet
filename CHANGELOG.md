@@ -104,10 +104,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from valid keys carry a 32-byte `x` and remain accepted.
   [Issue #94](https://github.com/moisesja/dataproofs-dotnet/issues/94)
 
-- JOSE `JwkConversion.FromMultikey` reports invalid EC points as `MalformedJoseException`.
-  It also rejects BLS12-381 G1 and G2 Multikeys, including keys that earlier versions could
-  export as a JOSE `Jwk`. For validated BLS conversion, use Core's
-  `PublicKeyMaterial.FromMultikey(value).ToJsonWebKey()` to obtain a `JsonWebKey`.
+- JOSE `JwkConversion.FromMultikey` and `JwkConversion.ToMultikey` report an invalid EC
+  point as `MalformedJoseException`, with NetCrypto's error as the inner exception. Both
+  threw `CryptographicException` for an off-curve NIST point. For an off-curve secp256k1
+  point, `FromMultikey` threw a bare `ArgumentException` and `ToMultikey` threw
+  `CryptographicException`.
   [Issue #93](https://github.com/moisesja/dataproofs-dotnet/issues/93)
 
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
@@ -231,6 +232,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Changed
+
+- JOSE `JwkConversion.FromMultikey` refuses BLS12-381 G1 and G2 Multikeys with
+  `MalformedJoseException`. Earlier versions returned an unvalidated JOSE `Jwk` for them,
+  the identity point included, which `ToMultikey` and `ExtractPublicKey` then refused.
+  This is an accept-set narrowing of spec-valid input (W3C Controlled Identifiers 1.0
+  §2.2.2), and this library's own output is among the refused input: Core
+  `PublicKeyMaterial.ToMultikey()` emits BLS Multikeys. For validated conversion, use Core
+  `PublicKeyMaterial.FromMultikey(value).ToJsonWebKey()`, which returns a `JsonWebKey`.
+  [Issue #93](https://github.com/moisesja/dataproofs-dotnet/issues/93)
 
 - A built-in `bbs-2023` language-map pointer discloses the requested translation.
   Earlier selectors could also copy a sibling language key such as `id`. If that
