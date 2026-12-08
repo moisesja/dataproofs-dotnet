@@ -522,7 +522,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="verificationMethodKey">The trusted key, obtained independently of the base proof.</param>
     /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
     /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
-    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
+    /// is not a single object fails as a document. To verify one base proof of a proof set, verify a copy whose
+    /// <c>proof</c> is that entry, and pass the same copy to <see cref="DeriveProof"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="verificationMethodKey"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
@@ -544,7 +545,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
     /// <param name="cancellationToken">Cancels verification-method resolution.</param>
     /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
-    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
+    /// is not a single object fails as a document. To verify one base proof of a proof set, verify a copy whose
+    /// <c>proof</c> is that entry, and pass the same copy to <see cref="DeriveProof"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="resolver"/> is null; thrown before a task is
     /// returned.</exception>
     /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed; the
@@ -568,8 +570,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             .VerifyAsync(document, resolver, options, cancellationToken).ConfigureAwait(false);
     }
 
-    // DeriveProof takes one base proof object, so the holder APIs refuse a proof array, which the pipeline would verify
-    // proof by proof (PR #89 review). The pipeline verifies the copy that was checked, and runs its own input check on
+    // The holder APIs verify one base proof object and refuse a proof array, which the pipeline would verify proof by
+    // proof (PR #89 review). DeriveProof selects a base proof from a set (issue #69); a holder verifies that proof as a
+    // single-proof copy and derives from the same copy (PR #90 review). The pipeline verifies the copy that was checked, and runs its own input check on
     // it. This check runs the input check only for a proof member that is not an object, so a valid document is not
     // scanned twice, and a document the pipeline refuses keeps the pipeline's result (PR #89 review 2).
     private static (JsonElement Document, DocumentVerificationResult? Refused) SingleBaseProofDocument(

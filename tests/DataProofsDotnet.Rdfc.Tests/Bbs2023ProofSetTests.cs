@@ -49,6 +49,46 @@ public sealed class Bbs2023ProofSetTests
             .WithMessage("The secured base document carries no matching bbs-2023 base proof.");
     }
 
+    // PR #90 review: the holder APIs verify one proof object and refuse a set. The README's recipe for a holder that
+    // received a set: verify a copy whose proof is the chosen BBS entry, then derive from that same copy.
+    [BbsFact]
+    public async Task HolderRecipe_VerifiesASingleProofCopyOfASetAndDerivesFromIt()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddRdfcSuites().AddBbs2023());
+        using var edKey = Fx.KeyGen.Generate(KeyType.Ed25519);
+        var set = await pipeline.AddProofAsync(Vector("addSignedSDBase.json"), new DataIntegrityProof
+        {
+            Cryptosuite = EddsaRdfc2022Cryptosuite.CryptosuiteName,
+            Id = EdProofId,
+            VerificationMethod = VerificationMethod,
+            ProofPurpose = ProofPurposes.AssertionMethod,
+        }, Fx.Signer(edKey));
+        var bbsEntry = set.GetProperty("proof").EnumerateArray()
+            .Single(proof => proof.GetProperty("cryptosuite").GetString() == Bbs2023Cryptosuite.CryptosuiteName);
+        var method = bbsEntry.GetProperty("verificationMethod").GetString()!;
+        var key = PublicKeyMaterial.FromMultikey(Fx.MultikeyOf(method));
+        var resolver = new StaticVerificationMethodResolver([new ResolvedVerificationMethod
+        {
+            Id = method,
+            Controller = method.Split('#')[0],
+            PublicKey = key,
+            Relationships = new HashSet<string> { ProofPurposes.AssertionMethod },
+        }]);
+
+        foreach (var refused in new[] { suite.VerifyBaseProof(set, key), await suite.VerifyBaseProofAsync(set, resolver) })
+        {
+            refused.Verified.Should().BeFalse();
+            refused.Problems.Should().ContainSingle().Which.Message
+                .Should().Be("The secured base document must carry a single proof object.");
+        }
+
+        var copy = Fx.Mutate(set, node => node["proof"] = JsonNode.Parse(bbsEntry.GetRawText()));
+        suite.VerifyBaseProof(copy, key).Verified.Should().BeTrue();
+        (await suite.VerifyBaseProofAsync(copy, resolver)).Verified.Should().BeTrue();
+        AssertDerived(suite.DeriveProof(copy, Pointers("windSelective.json"), Header), pipeline);
+    }
+
     [BbsFact]
     public void DeriveProof_TreatsASingletonArrayLikeAProofObject()
     {

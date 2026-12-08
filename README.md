@@ -98,8 +98,8 @@ cover JSON-LD expansion or native BBS verification.
 A holder can call `Bbs2023Cryptosuite.VerifyBaseProofAsync` with a trusted verification-method
 resolver before deriving a disclosure. This checks the issuer's signature, controller authorization,
 and proof options such as expiry and purpose. Use `VerifyBaseProof` when the holder already trusts
-the verification-method key. Both refuse a malformed `created` or `expires`, and a document whose
-`proof` is not a single object, as derivation does. Neither checks that the credential's
+the verification-method key. Both refuse a malformed `created` or `expires`, as derivation does.
+Both also refuse a document whose `proof` is not a single object. Neither checks that the credential's
 `issuer` controls the verification method: the resolver, or the trusted key, decides which
 methods are trusted. A holder whose resolver serves several issuers should pin each issuer to its
 methods, as the BBS sample does.
@@ -111,10 +111,13 @@ signature covers those statements, not the pointer list, so a different list tha
 statements, such as the same pointers in another order, also verifies. Rely on what the pointers
 select, not on their spelling or order.
 
-For an independent proof set, `DeriveProof` selects a BBS base proof and returns only its
-derived proof. Call `DeriveProofById` with the exact proof `id` when the set contains several
-BBS base proofs.
-BBS derivation does not reconstruct a proof chain that depends on preceding proofs.
+For an independent proof set, `DeriveProof` selects the unique BBS base proof and returns only
+its derived proof. Call `DeriveProofById` with the exact proof `id` when the set contains several
+BBS base proofs. BBS derivation does not reconstruct a proof chain that depends on preceding proofs.
+
+To verify a base proof that arrived in a proof set, copy the document, set the copy's `proof` to
+that one entry, and pass the copy to `VerifyBaseProofAsync` or `VerifyBaseProof`. Then call
+`DeriveProof` on the same copy, so the disclosure comes from exactly what was verified.
 
 ### Set the BBS proof-message limit
 

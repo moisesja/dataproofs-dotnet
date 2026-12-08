@@ -20,7 +20,9 @@ artifact export to verify both cases.
 The holder can derive from a proof set containing independent proofs. The sample selects the
 base proof with `DeriveProofById` from a singleton proof array. Supply an exact ID when several BBS
 base proofs are present. The reveal carries a single derived proof. BBS derivation does not
-reconstruct a proof chain that depends on preceding proof graphs.
+reconstruct a proof chain that depends on preceding proof graphs. The holder verification calls
+take one proof object, so a holder that receives a set verifies a copy whose `proof` is the chosen
+entry and derives from that copy.
 
 Pass the verifier's expected bytes to `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
 or set `ProofVerificationOptions.ExpectedPresentationHeader` when using the pipeline.
