@@ -69,6 +69,777 @@ public sealed class Bbs2023ConformanceTests
     // ------------------------------------------------------------------ the W3C vectors
 
     [BbsFact]
+    public async Task PublishedBaseProof_VerifiesWithTrustedKeyAndAuthorizedResolver()
+    {
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var suite = new Bbs2023Cryptosuite();
+        var options = new ProofVerificationOptions { ExpectedProofPurpose = ProofPurposes.AssertionMethod };
+        var resolver = BaseProofResolver(proof, key, ProofPurposes.AssertionMethod);
+
+        suite.VerifyBaseProof(document, key, options).Verified.Should().BeTrue();
+        var resolved = await suite.VerifyBaseProofAsync(document, resolver, options);
+        resolved.Verified.Should().BeTrue();
+        resolved.ProofResults.Single().PresentationHeader.Should().BeNull();
+
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        pipeline.Verify(document, key).ProofResults.Single().Problems.Single().Reason
+            .Should().Be(ProofProblemCodes.UnexpectedProofKind);
+        var derived = Vector("derivedRevealDocument.json");
+        pipeline.Verify(derived, key).Verified.Should().BeTrue();
+        suite.VerifyBaseProof(derived, key).ProofResults.Single().Problems.Single().Reason
+            .Should().Be(ProofProblemCodes.UnexpectedProofKind);
+    }
+
+    [BbsFact]
+    public async Task BaseProof_RequiresTheResolvedKeyAndControllerAuthorization()
+    {
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        using var other = new DefaultKeyGenerator().Generate(KeyType.Bls12381G2);
+        var otherKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, other.PublicKey);
+        var suite = new Bbs2023Cryptosuite();
+
+        var resolved = await suite.VerifyBaseProofAsync(
+            document, BaseProofResolver(proof, otherKey, ProofPurposes.AssertionMethod));
+        resolved.ProofResults.Single().Problems.Single().Should().Match<ProofProblem>(problem =>
+            problem.Code == ProofProblemCodes.InvalidVerificationMethod
+            && problem.Message == "The base proof's embedded key does not match the verification method key.");
+        suite.VerifyBaseProof(document, otherKey).Verified.Should().BeFalse();
+
+        var unauthorized = await suite.VerifyBaseProofAsync(
+            document, BaseProofResolver(proof, key, ProofPurposes.Authentication));
+        unauthorized.ProofResults.Single().Problems.Single().Should().Match<ProofProblem>(problem =>
+            problem.Code == ProofProblemCodes.InvalidVerificationMethod
+            && problem.Message!.Contains("does not authorize"));
+    }
+
+    [BbsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BaseProof_BindsBothGroupsOfStatements(bool mandatory)
+    {
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var changed = Fx.Mutate(document, node =>
+        {
+            if (mandatory)
+            {
+                node["credentialSubject"]!["sailNumber"] = "Earth102";
+            }
+            else
+            {
+                node["credentialSubject"]!["boards"]![1]!["brand"] = "Kihei";
+            }
+        });
+
+        new Bbs2023Cryptosuite().VerifyBaseProof(changed, key).ProofResults.Single().Problems.Single().Reason
+            .Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
+    }
+
+    [BbsFact]
+    public async Task BaseProof_AppliesPurposeExpiryAndPresentationHeaderPolicies()
+    {
+        var suite = new Bbs2023Cryptosuite();
+        var (secret, hmacKey) = KeyMaterial();
+        var options = VectorOptions() with { Expires = "2030-01-02T00:00:00Z" };
+        var unsecured = Vector("windDoc.json");
+        var proof = await suite.CreateBaseProofAsync(
+            unsecured, options, secret, hmacKey, Pointers("windMandatory.json"));
+        var signed = Fx.Mutate(unsecured, node =>
+            node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var expiry = DateTimeOffset.Parse(options.Expires, System.Globalization.CultureInfo.InvariantCulture);
+        var at = new ProofVerificationOptions
+        {
+            ExpectedProofPurpose = ProofPurposes.AssertionMethod,
+            VerificationTime = expiry.AddTicks(-1),
+        };
+
+        suite.VerifyBaseProof(signed, key, at).Verified.Should().BeTrue();
+        suite.VerifyBaseProof(signed, key, at with { VerificationTime = expiry })
+            .ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.ProofExpired);
+        suite.VerifyBaseProof(signed, key, at with { ExpectedProofPurpose = ProofPurposes.Authentication })
+            .ProofResults.Single().Problems.Single().Message.Should().Contain("does not match the expected");
+        suite.VerifyBaseProof(signed, key, at with { ExpectedPresentationHeader = [] })
+            .ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
+    }
+
+    [Fact]
+    public void BaseAndDerivedProofMetadata_ReadsSupportedVectorsWithoutBbs()
+    {
+        var (baseProof, _) = Split(Vector("addSignedSDBase.json"));
+        var (derivedProof, _) = Split(Vector("derivedRevealDocument.json"));
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(baseProof.ProofValue!, out var original).Should().BeTrue();
+        original!.Kind.Should().Be(Bbs2023ProofKind.Base);
+        original.MandatoryPointers.Should().Equal(Pointers("windMandatory.json"));
+        ((IList<string>)original.MandatoryPointers).Invoking(pointers => pointers[0] = "/other")
+            .Should().Throw<NotSupportedException>();
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(derivedProof.ProofValue!, out var presentation).Should().BeTrue();
+        presentation!.Kind.Should().Be(Bbs2023ProofKind.Derived);
+        presentation.MandatoryPointers.Should().BeEmpty();
+
+        Bbs2023Cryptosuite.TryGetProofMetadata("u2V0C", out var absent).Should().BeFalse();
+        absent.Should().BeNull();
+        Bbs2023Cryptosuite.TryGetProofMetadata("not a proof", out absent).Should().BeFalse();
+        absent.Should().BeNull();
+        Bbs2023Cryptosuite.TryGetProofMetadata(null, out absent).Should().BeFalse();
+        absent.Should().BeNull();
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(WithTrailingCborItem(baseProof.ProofValue!), out absent)
+            .Should().BeFalse();
+        absent.Should().BeNull();
+        Bbs2023Cryptosuite.TryGetProofMetadata(WithTrailingCborItem(derivedProof.ProofValue!), out absent)
+            .Should().BeFalse();
+        absent.Should().BeNull();
+    }
+
+    [BbsFact]
+    public void BaseProof_RejectsTrailingCborAndPreservesCallerCancellation()
+    {
+        var baseDocument = Vector("addSignedSDBase.json");
+        var (baseProof, _) = Split(baseDocument);
+        var key = VectorPublicKey(baseProof.VerificationMethod!);
+        var extraItem = Fx.Mutate(baseDocument,
+            node => node["proof"]!["proofValue"] = WithTrailingCborItem(baseProof.ProofValue!));
+
+        new Bbs2023Cryptosuite().VerifyBaseProof(extraItem, key)
+            .ProofResults.Single().Problems.Single().Message.Should().Be("The proofValue is not a valid bbs-2023 base proof.");
+
+        var canceled = new OperationCanceledException("The caller canceled the validation.");
+        var suite = new Bbs2023Cryptosuite(new DuringCanonicalizer(() => throw canceled));
+        Action verify = () => suite.VerifyBaseProof(baseDocument, key);
+        verify.Should().Throw<OperationCanceledException>().Which.Should().BeSameAs(canceled);
+    }
+
+    private static string WithTrailingCborItem(string proofValue)
+    {
+        Multibase.TryDecode(proofValue, out var bytes, out _).Should().BeTrue();
+        return Multibase.Encode([.. bytes!, 0x00], MultibaseEncoding.Base64Url);
+    }
+
+    private static StaticVerificationMethodResolver BaseProofResolver(
+        DataIntegrityProof proof, PublicKeyMaterial key, string relationship)
+        => new([new ResolvedVerificationMethod
+        {
+            Id = proof.VerificationMethod!,
+            Controller = proof.VerificationMethod!.Split('#')[0],
+            PublicKey = key,
+            Relationships = new HashSet<string> { relationship },
+        }]);
+
+    // The proof result of each holder API, VerifyBaseProof with the trusted key and VerifyBaseProofAsync with an
+    // authorizing resolver, each from a suite of its own.
+    private static async Task<ProofVerificationResult[]> HolderResults(
+        JsonElement secured, Func<Bbs2023Cryptosuite>? suite = null)
+    {
+        suite ??= () => new Bbs2023Cryptosuite();
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var direct = suite().VerifyBaseProof(secured, key);
+        var resolved = await suite().VerifyBaseProofAsync(
+            secured, BaseProofResolver(proof, key, ProofPurposes.AssertionMethod));
+        return [.. new[] { direct, resolved }.Select(result => result.ProofResults.Should().ContainSingle().Subject)];
+    }
+
+    private static string WithMandatoryPointers(string proofValue, IReadOnlyList<string> pointers)
+    {
+        var components = Bbs2023ProofValue.ParseBaseProof(proofValue);
+        return Bbs2023ProofValue.SerializeBaseProof(
+            components.BbsSignature, components.BbsHeader, components.PublicKey, components.HmacKey, pointers);
+    }
+
+    private static JsonElement WithStoredMandatoryPointers(JsonElement secured, IReadOnlyList<string> pointers)
+        => Fx.Mutate(secured, node => node["proof"]!["proofValue"] =
+            WithMandatoryPointers(node["proof"]!["proofValue"]!.GetValue<string>(), pointers));
+
+    [BbsTheory]
+    [InlineData("created")]
+    [InlineData("expires")]
+    public async Task StoredBaseWithInvalidTimestamp_IsRefusedByBothHolderVerifiers(string member)
+    {
+        // PR #89 review: a base that holder verification accepts must not then fail derivation on a timestamp.
+        // The fixtures are genuine signatures by an earlier issuer; the W3C base vector is the control.
+        foreach (var control in await HolderResults(Vector("addSignedSDBase.json")))
+        {
+            control.Verified.Should().BeTrue();
+        }
+
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", $"base-invalid-{member}.json");
+        foreach (var result in await HolderResults(signedBase))
+        {
+            result.Verified.Should().BeFalse();
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be($"The proof '{member}' is not a valid dateTimeStamp.");
+        }
+    }
+
+    [BbsFact]
+    public async Task StoredBaseWithNonCanonicalMandatoryIndex_IsRefusedByBothHolderVerifiers()
+    {
+        // Derivation refuses this stored base (issue #72), so holder verification refuses it too.
+        var signedBase = Fx.Json("constructed", "bbs-2023-input-validation", "base-legacy-array-index.json");
+        foreach (var result in await HolderResults(signedBase))
+        {
+            result.Verified.Should().BeFalse();
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("base document", "typed")]
+    [InlineData("base document", "wrapper with a data-loss cause")]
+    [InlineData("base document", "wrapper")]
+    [InlineData("proof configuration", "typed")]
+    [InlineData("proof configuration", "wrapper with a data-loss cause")]
+    [InlineData("proof configuration", "wrapper")]
+    public async Task BaseProof_ReportsDataLossOnlyForTheCanonicalizersTypedFailure(string input, string shape)
+    {
+        // PR #89 review, as for a derived proof (PR #86): a JsonLdDataLossException is the canonicalizer's data-loss
+        // signal. A ProofGenerationException the caller's canonicalizer throws, whatever its cause, is an unexpected
+        // failure and says nothing about the credential.
+        var canonicalizers = new List<JsonLdFaultingCanonicalizer>();
+        var results = await HolderResults(Vector("addSignedSDBase.json"), () =>
+        {
+            var canonicalizer = new JsonLdFaultingCanonicalizer((document, call) =>
+                document.TryGetProperty("cryptosuite", out _) == (input == "proof configuration")
+                    ? CanonicalizerFault(shape)
+                    : null);
+            canonicalizers.Add(canonicalizer);
+            return new Bbs2023Cryptosuite(canonicalizer);
+        });
+
+        canonicalizers.Select(canonicalizer => canonicalizer.Thrown).Should().Equal(1, 1);
+        foreach (var result in results)
+        {
+            result.Verified.Should().BeFalse();
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Reason.Should().BeNull();
+            if (shape == "typed")
+            {
+                problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+            }
+            else
+            {
+                problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+                problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+            }
+        }
+    }
+
+    [BbsTheory]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuads), "typed")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuads), "wrapper with a data-loss cause")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "typed")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "wrapper with a data-loss cause")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuads), "plain")]
+    [InlineData(nameof(IRdfCanonicalizer.CanonicalizeNQuadsToMap), "plain")]
+    public async Task BaseProof_ClassifiesEachCanonicalizerMethodsFailureAlike(string method, string shape)
+    {
+        // Base verification calls all three canonicalizer methods; each is the caller's code.
+        var results = await HolderResults(Vector("addSignedSDBase.json"),
+            () => new Bbs2023Cryptosuite(new NQuadsFaultingCanonicalizer(method, CanonicalizerFault(shape))));
+
+        foreach (var result in results)
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            switch (shape)
+            {
+                case "typed":
+                    problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+                    break;
+                case "plain":
+                    problem.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+                    break;
+                default:
+                    problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+                    break;
+            }
+        }
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BaseProof_ReportsAProvidersFailureAsUnexpected(bool typed)
+    {
+        // The BBS provider is caller code too, and is called after both canonicalizations.
+        var document = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(document);
+        var fault = CanonicalizerFault(typed ? "typed" : "wrapper with a data-loss cause");
+        var suite = new Bbs2023Cryptosuite(canonicalizer: null, new ThrowingVerifyBbs(fault));
+
+        suite.VerifyBaseProof(document, VectorPublicKey(proof.VerificationMethod!)).ProofResults.Single().Problems
+            .Should().ContainSingle().Which.Message.Should().Be($"Verification failed unexpectedly ({fault.GetType().Name}).");
+    }
+
+    private static Exception CanonicalizerFault(string shape) => shape switch
+    {
+        "typed" => new JsonLdDataLossException("caller canonicalizer"),
+        "wrapper with a data-loss cause" => new ProofGenerationException(
+            "caller canonicalizer", new JsonLdDataLossException("caller canonicalizer")),
+        "wrapper" => new ProofGenerationException("caller canonicalizer"),
+        "plain" => new RdfCanonicalizationException("caller canonicalizer"),
+        _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+    };
+
+    [Theory]
+    [InlineData("/a~01", "a~1")]
+    [InlineData("/a~02b", "a~2b")]
+    [InlineData("/~1~0", "/~")]
+    public void JsonPointer_DecodesTheTwoEscapes(string pointer, string token)
+        => JsonPointer.Parse(pointer).Should().Equal(token);
+
+    [Theory]
+    [InlineData("/a~")]
+    [InlineData("/a~2")]
+    [InlineData("/~")]
+    [InlineData("/a~x/b")]
+    [InlineData("/b/a~")]
+    [InlineData("/a~~0")]
+    public void JsonPointer_RefusesAnyOtherTilde(string pointer)
+        => FluentActions.Invoking(() => JsonPointer.Parse(pointer)).Should().ThrowExactly<ArgumentException>()
+            .WithMessage($"JSON Pointer '{pointer}' has a '~' that is not '~0' or '~1'.*");
+
+    [Theory]
+    [InlineData("/a~", false)]
+    [InlineData("/a~2", false)]
+    [InlineData("a", false)]
+    [InlineData("/a~02b", true)]
+    public void BaseProofMetadata_RequiresRfc6901Escapes(string pointer, bool parses)
+    {
+        // PR #89 review: a successful metadata result holds pointers an RFC 6901 consumer accepts.
+        var (proof, _) = Split(Vector("addSignedSDBase.json"));
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(WithMandatoryPointers(proof.ProofValue!, [pointer]), out var metadata)
+            .Should().Be(parses);
+        if (parses)
+        {
+            metadata!.MandatoryPointers.Should().Equal(pointer);
+        }
+        else
+        {
+            metadata.Should().BeNull();
+        }
+    }
+
+    [BbsFact]
+    public async Task PointerWithAnInvalidEscape_IsRefusedAtEveryBbsBoundary()
+    {
+        // '/credentialSubject/a~2' used to select a member literally named "a~2". RFC 6901 allows only ~0 and ~1, so
+        // that member's pointer is '/credentialSubject/a~02'. Each refusal has that valid pointer as its control.
+        var (sk, hmacKey) = KeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var document = Fx.Mutate(Vector("windDoc.json"), node => node["credentialSubject"]!["a~2"] = "tilde");
+        string[] mandatory = [.. Pointers("windMandatory.json"), "/credentialSubject/a~02"];
+        Task<DataIntegrityProof> Issue(params string[] pointers)
+            => suite.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, pointers);
+        JsonElement Secured(DataIntegrityProof proof)
+            => Fx.Mutate(document, node => node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+
+        // Issuance.
+        var withMember = Secured(await Issue(mandatory));
+        (await FluentActions.Awaiting(() => Issue([.. Pointers("windMandatory.json"), "/credentialSubject/a~2"]))
+            .Should().ThrowAsync<ProofGenerationException>()).WithMessage("A mandatory pointer is invalid.");
+
+        // Derivation, selective pointer.
+        var optional = Secured(await Issue(Pointers("windMandatory.json")));
+        suite.DeriveProof(optional, ["/credentialSubject/a~02"], new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
+        FluentActions.Invoking(() => suite.DeriveProof(optional, ["/credentialSubject/a~2"], new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("A selective pointer is invalid.");
+
+        // A stored mandatory pointer. The signature binds the statements, not the pointer, so this re-encoded base
+        // carries a genuine signature.
+        string[] invalid = [.. Pointers("windMandatory.json"), "/credentialSubject/a~2"];
+        var stored = WithStoredMandatoryPointers(withMember, invalid);
+        foreach (var control in await HolderResults(withMember))
+        {
+            control.Verified.Should().BeTrue();
+        }
+
+        foreach (var result in await HolderResults(stored))
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The proofValue is not a valid bbs-2023 base proof.");
+        }
+
+        suite.DeriveProof(withMember, Pointers("windSelective.json"), new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
+        FluentActions.Invoking(() => suite.DeriveProof(stored, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("The base proof carries an invalid mandatory pointer.");
+        Bbs2023Cryptosuite.TryGetProofMetadata(Split(stored).Proof.ProofValue, out _).Should().BeFalse();
+    }
+
+    [BbsFact]
+    public async Task BaseProof_BindsTheMandatoryStatementsNotThePointerList()
+    {
+        // PR #89 review: the BBS header binds the hash of the mandatory statements. The pointer strings and their
+        // order are not signed: a list that selects the same statements verifies, and a list that selects fewer or
+        // more does not. The metadata verifies nothing and reports each list as the proof value gives it.
+        var document = Vector("addSignedSDBase.json");
+        var pointers = Pointers("windMandatory.json");
+        var cases = new (string Name, string[] Pointers, bool Verifies)[]
+        {
+            ("reordered", [.. pointers.Reverse()], true),
+            ("with a duplicate", [.. pointers, pointers[0]], true),
+            ("missing one", pointers[1..], false),
+            ("with another statement", [.. pointers, "/credentialSubject/sails/0"], false),
+        };
+
+        foreach (var (name, list, verifies) in cases)
+        {
+            var stored = WithStoredMandatoryPointers(document, list);
+            foreach (var result in await HolderResults(stored))
+            {
+                result.Verified.Should().Be(verifies, name);
+                if (!verifies)
+                {
+                    result.Problems.Should().ContainSingle().Which.Reason
+                        .Should().Be(ProofProblemCodes.CryptographicVerificationFailed, name);
+                }
+            }
+
+            Bbs2023Cryptosuite.TryGetProofMetadata(Split(stored).Proof.ProofValue, out var metadata)
+                .Should().BeTrue(name);
+            metadata!.MandatoryPointers.Should().Equal(list, name);
+        }
+    }
+
+    [BbsTheory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(1, true)]
+    public async Task BaseProof_ReadsACanonicalizationFailureAsIssuanceDoes(int failingCall, bool typed)
+    {
+        // PR #89 adversarial passes: base verification reads a custom canonicalizer's RdfCanonicalizationException as
+        // issuance and derivation read it. A failure to canonicalize the skolemized document, the second call, is data
+        // loss; on the other calls it fails the transformation. Its JsonLdDataLossException is data loss.
+        Exception fault = typed
+            ? new JsonLdDataLossException("caller canonicalizer")
+            : new RdfCanonicalizationException("caller canonicalizer");
+        var canonicalizers = new List<JsonLdFaultingCanonicalizer>();
+        var results = await HolderResults(Vector("addSignedSDBase.json"), () =>
+        {
+            var canonicalizer = new JsonLdFaultingCanonicalizer((_, call) => call == failingCall ? fault : null);
+            canonicalizers.Add(canonicalizer);
+            return new Bbs2023Cryptosuite(canonicalizer);
+        });
+
+        canonicalizers.Select(canonicalizer => canonicalizer.Thrown).Should().Equal(1, 1);
+        foreach (var result in results)
+        {
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(typed || failingCall == 1
+                ? ProofProblemCodes.DataLossDetectionError
+                : ProofProblemCodes.ProofTransformationError);
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("/credentialSubject/a~2", true)]
+    [InlineData("credentialSubject", true)]
+    [InlineData("/credentialSubject/unknown", false)]
+    public async Task StoredMandatoryPointer_OutsideRfc6901IsAMalformedProofValue(string pointer, bool malformed)
+    {
+        // PR #89 adversarial pass: base verification and the metadata API read the same proof value alike. A pointer
+        // RFC 6901 does not allow makes it malformed; a well-formed pointer the document lacks fails the transformation.
+        var stored = WithStoredMandatoryPointers(Vector("addSignedSDBase.json"), [.. Pointers("windMandatory.json"), pointer]);
+
+        foreach (var result in await HolderResults(stored))
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(malformed ? ProofProblemCodes.ProofVerificationError : ProofProblemCodes.ProofTransformationError);
+            if (malformed)
+            {
+                problem.Message.Should().Be("The proofValue is not a valid bbs-2023 base proof.");
+            }
+        }
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(Split(stored).Proof.ProofValue, out _).Should().Be(!malformed);
+    }
+
+    [BbsTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(0)]
+    public async Task BaseDocumentWithAProofArray_IsRefusedAsDerivationRefusesIt(int proofs)
+    {
+        // PR #89 adversarial pass: DeriveProof takes a single base proof object, so the holder APIs refuse a proof
+        // array, which the pipeline would verify proof by proof. The W3C base vector, as given, verifies elsewhere.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        // Zero stands for a proof member that is neither an object nor an array.
+        var arrayed = Fx.Mutate(secured, node => node["proof"] = proofs == 0
+            ? JsonValue.Create(proof.ProofValue)
+            : new JsonArray([.. Enumerable.Range(0, proofs).Select(_ => node["proof"]!.DeepClone())]));
+        var suite = new Bbs2023Cryptosuite();
+
+        var results = new[]
+        {
+            suite.VerifyBaseProof(arrayed, key),
+            await suite.VerifyBaseProofAsync(arrayed, BaseProofResolver(proof, key, ProofPurposes.AssertionMethod)),
+        };
+
+        foreach (var result in results)
+        {
+            result.Verified.Should().BeFalse();
+            result.ProofResults.Should().BeEmpty();
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The secured base document must carry a single proof object.");
+        }
+
+        FluentActions.Invoking(() => suite.DeriveProof(arrayed, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("The secured base document must carry a single proof object.");
+    }
+
+    [BbsFact]
+    public void DeriveProof_RefusesABaseProofValueWithTrailingCbor()
+    {
+        // PR #89 adversarial pass: base verification refuses bytes after the CBOR array, so derivation does too.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var trailing = Fx.Mutate(secured, node => node["proof"]!["proofValue"] = WithTrailingCborItem(proof.ProofValue!));
+        var suite = new Bbs2023Cryptosuite();
+
+        suite.DeriveProof(secured, Pointers("windSelective.json"), new byte[4]).ValueKind.Should().Be(JsonValueKind.Object);
+        FluentActions.Invoking(() => suite.DeriveProof(trailing, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().WithMessage("The base proofValue is not a valid bbs-2023 base proof.");
+    }
+
+    [Fact]
+    public async Task HolderApis_ThrowForANullArgumentAndADisposedDocument()
+    {
+        // The documented exceptions (PR #89 adversarial pass). The async API throws for a null resolver before it
+        // returns a task, as the pipeline does, and faults the task for a disposed document.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var resolver = BaseProofResolver(proof, key, ProofPurposes.AssertionMethod);
+        var suite = new Bbs2023Cryptosuite();
+
+        FluentActions.Invoking(() => suite.VerifyBaseProof(secured, null!))
+            .Should().Throw<ArgumentNullException>().WithParameterName("verificationMethodKey");
+        Action nullResolver = () => _ = suite.VerifyBaseProofAsync(secured, null!);
+        nullResolver.Should().Throw<ArgumentNullException>().WithParameterName("resolver");
+
+        var document = JsonDocument.Parse(secured.GetRawText());
+        var disposed = document.RootElement;
+        document.Dispose();
+        FluentActions.Invoking(() => suite.VerifyBaseProof(disposed, key)).Should().Throw<ObjectDisposedException>();
+        Task<DocumentVerificationResult>? task = null;
+        Action start = () => task = suite.VerifyBaseProofAsync(disposed, resolver);
+        start.Should().NotThrow();
+        await FluentActions.Awaiting(() => task!).Should().ThrowAsync<ObjectDisposedException>();
+    }
+
+    [BbsFact]
+    public void RepeatedStoredPointer_IsSelectedOnce()
+    {
+        // PR #89 adversarial pass: a stored base can repeat a mandatory pointer as often as its proofValue allows, and
+        // every selection copied what it addresses, before any signature check: 20,000 copies of one pointer to a
+        // 50 KB value allocated about 6 GB at derivation in 2.1.0. Each distinct pointer is now selected once. The
+        // document is changed, so neither call succeeds; the bound is on the work before the signature check.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, _) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var repeated = Fx.Mutate(secured, node =>
+        {
+            node["n"] = new string('x', 50_000);
+            node["proof"]!["proofValue"] = WithMandatoryPointers(proof.ProofValue!, [.. Enumerable.Repeat("/n", 20_000)]);
+        });
+        var suite = new Bbs2023Cryptosuite();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = suite.VerifyBaseProof(repeated, key);
+        var verifying = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        var derivation = Record.Exception(() => suite.DeriveProof(repeated, ["/n"], new byte[4]));
+        var deriving = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        result.ProofResults.Should().ContainSingle().Which.Problems.Should().ContainSingle()
+            .Which.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
+        derivation.Should().BeOfType<ProofGenerationException>()
+            .Which.Message.Should().StartWith("The base proof's BBS header does not match");
+        verifying.Should().BeLessThan(512L * 1024 * 1024);
+        deriving.Should().BeLessThan(512L * 1024 * 1024);
+    }
+
+    [BbsFact]
+    public async Task APassThroughCanonicalizer_GetsTheSameDataLossAtIssuanceDerivationAndBaseVerification()
+    {
+        // PR #89 adversarial pass 2: a custom canonicalizer takes the compact skolemization path, which cannot
+        // canonicalize this document's skolemized form (an aliased @value). Issuance and derivation refuse it as data
+        // loss, so base verification reports data loss too. The built-in canonicalizer issues and verifies it.
+        var document = Fx.Mutate(Vector("windDoc.json"), node =>
+        {
+            ((JsonArray)node["@context"]!)[1]!["val"] = "@value";
+            node["credentialSubject"]!["measure"] = new JsonObject { ["val"] = 5 };
+        });
+        var (sk, hmacKey) = KeyMaterial();
+        var builtIn = new Bbs2023Cryptosuite();
+        var proof = await builtIn.CreateBaseProofAsync(document, VectorOptions(), sk, hmacKey, Pointers("windMandatory.json"));
+        var secured = Fx.Mutate(document, node => node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
+        Bbs2023Cryptosuite PassThrough() => new(new DuringCanonicalizer(() => { }));
+
+        foreach (var control in await HolderResults(secured))
+        {
+            control.Verified.Should().BeTrue();
+        }
+
+        (await FluentActions.Awaiting(() => PassThrough().CreateBaseProofAsync(
+                document, VectorOptions(), sk, hmacKey, Pointers("windMandatory.json")))
+            .Should().ThrowAsync<ProofGenerationException>()).Which.InnerException.Should().BeOfType<JsonLdDataLossException>();
+        FluentActions.Invoking(() => PassThrough().DeriveProof(secured, Pointers("windSelective.json"), new byte[4]))
+            .Should().Throw<ProofGenerationException>().Which.InnerException.Should().BeOfType<JsonLdDataLossException>();
+        foreach (var result in await HolderResults(secured, PassThrough))
+        {
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+        }
+    }
+
+    [BbsTheory]
+    [InlineData("typed")]
+    [InlineData("wrapper with a data-loss cause")]
+    [InlineData("wrapper")]
+    [InlineData("plain")]
+    public async Task BaseProof_ClassifiesWhatTheCanonicalizersMapThrowsWhenRead(string shape)
+    {
+        // PR #89 adversarial pass 2: the map CanonicalizeNQuadsToMap returns is the caller's code too. What reading it
+        // throws is classified as what the method throws.
+        var results = await HolderResults(Vector("addSignedSDBase.json"),
+            () => new Bbs2023Cryptosuite(new LazyMapCanonicalizer(CanonicalizerFault(shape))));
+
+        foreach (var result in results)
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            switch (shape)
+            {
+                case "typed":
+                    problem.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+                    break;
+                case "plain":
+                    problem.Code.Should().Be(ProofProblemCodes.ProofTransformationError);
+                    break;
+                default:
+                    problem.Message.Should().Be("Verification failed unexpectedly (ProofGenerationException).");
+                    break;
+            }
+        }
+    }
+
+    [BbsFact]
+    public void DerivedProofValue_WithTrailingCbor_IsRefusedByVerificationAndMetadataAlike()
+    {
+        // PR #89 review 2: ordinary verification and the metadata API agree on what a derived proof value is: one CBOR
+        // array with nothing after it. The vector, as published, verifies and parses.
+        var reveal = Vector("derivedRevealDocument.json");
+        var (proof, unsecured) = Split(reveal);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var suite = new Bbs2023Cryptosuite();
+        var trailing = proof with { ProofValue = WithTrailingCborItem(proof.ProofValue!) };
+        var trailingReveal = Fx.Mutate(reveal, node => node["proof"]!["proofValue"] = trailing.ProofValue);
+
+        suite.VerifyProof(unsecured, proof, key).Verified.Should().BeTrue();
+        pipeline.Verify(reveal, key).Verified.Should().BeTrue();
+        Bbs2023Cryptosuite.TryGetProofMetadata(proof.ProofValue, out _).Should().BeTrue();
+
+        foreach (var result in new[] { suite.VerifyProof(unsecured, trailing, key), pipeline.Verify(trailingReveal, key).ProofResults.Single() })
+        {
+            var problem = result.Problems.Should().ContainSingle().Subject;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
+            problem.Message.Should().Be("The proofValue is not a valid bbs-2023 derived proof.");
+        }
+
+        Bbs2023Cryptosuite.TryGetProofMetadata(trailing.ProofValue, out var metadata).Should().BeFalse();
+        metadata.Should().BeNull();
+    }
+
+    public static TheoryData<string> DocumentsThePipelineRefusesFirst() => new()
+    {
+        "a JSON array",
+        "default",
+        "a duplicate proof member",
+        "a duplicate proof member, the array first",
+        "an escaped lone surrogate in a member name",
+        "nesting deeper than the input check allows",
+    };
+
+    [BbsTheory]
+    [MemberData(nameof(DocumentsThePipelineRefusesFirst))]
+    public async Task ProofArrayCheck_LeavesTheDocumentsThePipelineRefusesToThePipeline(string shape)
+    {
+        // PR #89 adversarial pass 2: the holder APIs' single-proof check runs the input check only when the proof member
+        // is not an object. Each document here also carries a proof array, and still gets the pipeline's own result.
+        var secured = Vector("addSignedSDBase.json");
+        var (proof, unsecured) = Split(secured);
+        var key = VectorPublicKey(proof.VerificationMethod!);
+        var proofJson = secured.GetProperty("proof").GetRawText();
+        var raw = unsecured.GetRawText();
+        string With(string members) => raw[..raw.LastIndexOf('}')] + "," + members + "}";
+        var nested = string.Concat(Enumerable.Repeat("[", 70)) + string.Concat(Enumerable.Repeat("]", 70));
+        JsonElement document = shape switch
+        {
+            "a JSON array" => Parse("[" + secured.GetRawText() + "]"),
+            "default" => default,
+            "a duplicate proof member" => Parse(With($"\"proof\":{proofJson},\"proof\":[{proofJson}]")),
+            "a duplicate proof member, the array first" => Parse(With($"\"proof\":[{proofJson}],\"proof\":{proofJson}")),
+            "an escaped lone surrogate in a member name" => Parse(With("\"x" + @"\u" + "D800" + $"\":1,\"proof\":[{proofJson}]")),
+            _ => Parse(With($"\"proof\":[{proofJson}],\"deep\":{nested}")),
+        };
+        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var expected = pipeline.Verify(document, key);
+        expected.Verified.Should().BeFalse();
+        expected.Problems.Should().ContainSingle().Which.Message.Should().NotBe("The secured base document must carry a single proof object.");
+
+        var suite = new Bbs2023Cryptosuite();
+        foreach (var result in new[]
+        {
+            suite.VerifyBaseProof(document, key),
+            await suite.VerifyBaseProofAsync(document, BaseProofResolver(proof, key, ProofPurposes.AssertionMethod)),
+        })
+        {
+            result.Should().BeEquivalentTo(expected, shape);
+        }
+
+        static JsonElement Parse(string json)
+        {
+            using var parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 256 });
+            return parsed.RootElement.Clone();
+        }
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BaseProof_ReportsTheTransformationsOwnDataLossFinding(bool customCanonicalizer)
+    {
+        // The suite's own finding is still data loss when a custom canonicalizer is seen through the wrapper that
+        // carries the canonicalizer's ProofGenerationException out (PR #89 review). Here the finding is an IRI in the
+        // urn:bnid: namespace that bbs-2023 reserves for its blank-node identifiers.
+        var document = Fx.Mutate(Vector("addSignedSDBase.json"), node =>
+            node["credentialSubject"]!["seeAlso"] = new JsonObject { ["id"] = "urn:bnid:_:b0" });
+
+        var results = await HolderResults(document, () => customCanonicalizer
+            ? new Bbs2023Cryptosuite(new DuringCanonicalizer(() => { }))
+            : new Bbs2023Cryptosuite());
+
+        foreach (var result in results)
+        {
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
+        }
+    }
+
+    [BbsFact]
     public void DerivedRevealVector_Verifies_DirectlyAndThroughThePipeline()
     {
         // The headline: a reveal document and derived proof the reference implementation produced.
@@ -529,6 +1300,77 @@ public sealed class Bbs2023ConformanceTests
         public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
             => throw toThrow;
+    }
+
+    // Throws from Verify, the base signature check.
+    private sealed class ThrowingVerifyBbs(Exception toThrow) : IBbsCryptoProvider
+    {
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => true;
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw toThrow;
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw new NotSupportedException();
+    }
+
+    // Returns a map whose every read throws, from the call that relabels the document's blank nodes.
+    private sealed class LazyMapCanonicalizer(Exception fault) : IRdfCanonicalizer
+    {
+        private readonly RdfcDocumentCanonicalizer _inner = new();
+
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeJsonLd(document, hashAlgorithm);
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => new ThrowingMap(fault);
+
+        private sealed class ThrowingMap(Exception fault) : IReadOnlyDictionary<string, string>
+        {
+            public string this[string key] => throw fault;
+
+            public IEnumerable<string> Keys => throw fault;
+
+            public IEnumerable<string> Values => throw fault;
+
+            public int Count => throw fault;
+
+            public bool ContainsKey(string key) => throw fault;
+
+            public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value) => throw fault;
+
+            public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => throw fault;
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw fault;
+        }
+    }
+
+    // Throws from one of the two N-Quads methods and canonicalizes as the built-in implementation otherwise.
+    private sealed class NQuadsFaultingCanonicalizer(string method, Exception fault) : IRdfCanonicalizer
+    {
+        private readonly RdfcDocumentCanonicalizer _inner = new();
+
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => _inner.CanonicalizeJsonLd(document, hashAlgorithm);
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => method == nameof(CanonicalizeNQuads) ? throw fault : _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => method == nameof(CanonicalizeNQuadsToMap) ? throw fault : _inner.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm);
     }
 
     public static TheoryData<string, bool> LoaderFailuresThroughBothVerifyPaths()

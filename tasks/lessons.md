@@ -5,6 +5,17 @@ Rules that recur in this log are promoted to project skills in `.claude/skills/`
 `dataproofs-release` and `orchestrating-issue-fixes`. When a new lesson changes one of those procedures, update
 the skill in the same change.
 
+## 2026-12-08 — Check an option's premise in the code before the owner chooses it (PR #89)
+
+**Mistake:** I offered the owner "an internal pipeline flag" and said Core already exposes internals to Rdfc. The
+owner chose it. When I went to implement it, I found that Rdfc compiles its own `JsonInputCheck` copy and that
+Core's internals reach only `Core.Tests`. The flag would have coupled two separately versioned packages through
+internals, so I had to take the choice back to the owner.
+
+**The rule for myself:** every fact an option's description rests on (visibility, a dependency, an existing hook,
+a cost) is checked with a grep or a build before the question is asked, not after. This extends the 2026-10-30 rule
+that a decision handed to the owner needs a verified scope and cost.
+
 ## 2026-12-06 — A check that rejects earlier can mask the tests behind it (PR #85)
 
 **Mistake:** Issue #65 added a context check ahead of the legacy RDFC binding comparison. Five binding

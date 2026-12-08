@@ -24,7 +24,8 @@ internal static class JsonPointer
 {
     /// <summary>
     /// Parses an RFC 6901 JSON Pointer into its reference tokens (with <c>~1</c>→<c>/</c>
-    /// and <c>~0</c>→<c>~</c> unescaping). The empty pointer yields no tokens.
+    /// and <c>~0</c>→<c>~</c> unescaping). The empty pointer yields no tokens. A <c>~</c> that does not begin
+    /// one of those two escapes is refused, as RFC 6901 §3 allows no other (PR #89 review).
     /// </summary>
     public static IReadOnlyList<string> Parse(string pointer)
     {
@@ -37,6 +38,14 @@ internal static class JsonPointer
         if (pointer[0] != '/')
         {
             throw new ArgumentException($"JSON Pointer '{pointer}' must start with '/'.", nameof(pointer));
+        }
+
+        for (var i = pointer.IndexOf('~', StringComparison.Ordinal); i >= 0; i = pointer.IndexOf('~', i + 1))
+        {
+            if (i + 1 == pointer.Length || pointer[i + 1] is not ('0' or '1'))
+            {
+                throw new ArgumentException($"JSON Pointer '{pointer}' has a '~' that is not '~0' or '~1'.", nameof(pointer));
+            }
         }
 
         var rawTokens = pointer.Split('/');
@@ -102,7 +111,9 @@ internal static class JsonPointer
         // (notably inside @json literals) contain actual data, including meaningful nulls.
         var sparseArrays = new Dictionary<JsonArray, HashSet<int>>(ReferenceEqualityComparer.Instance);
 
-        foreach (var pointer in pointers)
+        // A pointer listed again selects nothing new, and each selection copies what it addresses, so each distinct
+        // pointer is selected once: a stored base can repeat one as often as its proofValue allows (PR #89 review).
+        foreach (var pointer in pointers.Distinct(StringComparer.Ordinal))
         {
             var tokens = Parse(pointer);
             if (tokens.Count == 0)
@@ -123,16 +134,36 @@ internal static class JsonPointer
             }
         }
 
-        // Densify only the tracked sparse arrays (selectJsonLd step 6), preserving every
-        // explicitly populated slot. Process backwards so removing a hole cannot shift later indexes.
+        // Densify only the tracked sparse arrays (selectJsonLd step 6), preserving every explicitly populated slot in
+        // order.
         foreach (var (array, populated) in sparseArrays)
         {
-            for (var i = array.Count - 1; i >= 0; i--)
-            {
-                if (!populated.Contains(i)) array.RemoveAt(i);
-            }
+            CompactInOnePass(array, populated);
         }
         return selection;
+    }
+
+    /// <summary>
+    /// Keeps the items at <paramref name="kept"/>, in order, and drops the rest. The list is read once and rebuilt
+    /// once: removing one item at a time shifts every later item, which made selecting many elements of a large array
+    /// quadratic in its length (PR #89 review).
+    /// </summary>
+    internal static void CompactInOnePass<T>(IList<T> list, IReadOnlySet<int> kept)
+    {
+        var items = new List<T>(kept.Count);
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (kept.Contains(i))
+            {
+                items.Add(list[i]);
+            }
+        }
+
+        list.Clear();
+        foreach (var item in items)
+        {
+            list.Add(item);
+        }
     }
 
     /// <summary>

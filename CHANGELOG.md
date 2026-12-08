@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- BBS holders can verify a base credential with `VerifyBaseProofAsync` and an authorized
+  verification-method resolver, or with `VerifyBaseProof` and an independently trusted key.
+  Both apply the pipeline's proof-option checks and require the embedded key to match the trusted
+  key. Like derived verification, they refuse a malformed `created` or `expires` and report an
+  unbound proof option as `PROOF_VERIFICATION_ERROR`. Like derivation, they refuse a document whose
+  `proof` is not a single object. They report a `ProofGenerationException` from a custom
+  canonicalizer as an unexpected failure, not as data loss; its `JsonLdDataLossException` is data loss. `TryGetProofMetadata` reports the
+  baseline proof kind and, for a base proof, its mandatory pointers in the order the proof value lists
+  them. The signature binds the statements those pointers select, not the pointer strings or their
+  order. Ordinary BBS verification continues to require a derived proof.
+  [Issue #68](https://github.com/moisesja/dataproofs-dotnet/issues/68)
+
 - BBS derived-proof verification exposes the authenticated presentation header on
   the per-proof result. The new `Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
   method and the pipeline's `ExpectedPresentationHeader` option require a matching
@@ -58,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verification propagates it. Legacy RDFC issuance and `bbs-2023` base proof creation and
   derivation propagate exceptions from a caller's canonicalizer outside its typed RDF
   validation contract. Callers can handle these exceptions at their original type, including
-  `OperationCanceledException` during verification. `bbs-2023` verification reports
+  `OperationCanceledException` during verification. `bbs-2023` derived-proof verification reports
   `DATA_LOSS_DETECTION_ERROR` only for the canonicalizer's `JsonLdDataLossException`, as the
   RDFC suites do. A `ProofGenerationException` that a caller's canonicalizer throws with a
   `JsonLdDataLossException` cause is now reported as `PROOF_VERIFICATION_ERROR`.
@@ -120,6 +132,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   credentials must ask their issuer to reissue with canonical array indexes. Object member names
   remain literal.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
+
+- BBS issuance and derivation refuse a JSON Pointer with a `~` that does not begin `~0` or `~1`,
+  which the RFC 6901 §3 grammar does not allow. Earlier versions read such a `~` literally, so `/a~2` selected a member named
+  `a~2`, whose RFC 6901 pointer is `/a~02`. Derivation now rejects a stored base that carries such a
+  mandatory pointer. Holders of affected credentials must ask their issuer to reissue.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
+- BBS derivation selects each distinct mandatory pointer once. A stored base proof can repeat a
+  pointer as often as its `proofValue` allows, and earlier versions copied the selected value once per
+  copy before checking the signature. In one 2.1.0 measurement, 80,000 copies of a pointer to a 50 KB
+  value took 4.7 seconds and allocated about 23 GiB.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
+- BBS derivation refuses a base `proofValue` with bytes after its CBOR array, as base verification
+  does. Earlier versions derived from such a base.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
+- BBS derived-proof verification refuses a `proofValue` with bytes after its CBOR array, as
+  `TryGetProofMetadata` does. Earlier versions verified such a proof value.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
+
+- BBS selection compacts each partly selected array in one pass. Selecting many elements of a
+  large array took time quadratic in the array's length.
+  [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)
 
 - `eddsa-rdfc-2022` and `ecdsa-rdfc-2019` validate supplied `created` and `expires` timestamps at
   issuance and validate `created` during verification. Earlier versions of this library could issue

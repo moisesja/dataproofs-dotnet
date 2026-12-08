@@ -99,6 +99,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private const string InvalidPrivateKey = "The bbs-2023 private key is not a valid BLS12-381-G2 key.";
 
+    private const string SingleBaseProof = "The secured base document must carry a single proof object.";
+
     // A BLS12-381 secret scalar.
     internal const int PrivateKeyLength = 32;
 
@@ -468,16 +470,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException("bbs-2023 needs at least one statement.");
         }
 
-        var proofHash = HashProofConfig(proofConfig, transformed.Contexts);
-        var mandatoryHash = HashMandatory(mandatory.Matching);
-        var bbsHeader = Concat(proofHash, mandatoryHash);
+        return ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+    }
 
-        // The BBS messages are the non-mandatory N-Quads (§3.3.2 step 3). The
-        // mandatory group is bound through the BBS signature header instead:
-        // bbsHeader = SHA-256(proofConfig) ‖ SHA-256(mandatory N-Quads). The verifier recomputes
-        // this header from the revealed mandatory N-Quads, so a holder that drops or alters a
-        // mandatory statement produces a header that no longer matches the one committed by the
-        // proof, and verification fails.
+    private BaseProofInput ComputeBaseProofInput(
+        DataIntegrityProof proofConfig, GroupResult mandatory, JsonLdContextCache? contexts)
+        => BaseProofInputOf(proofConfig, HashProofConfig(proofConfig, contexts), mandatory);
+
+    private static BaseProofInput BaseProofInputOf(DataIntegrityProof proofConfig, byte[] proofHash, GroupResult mandatory)
+    {
+        // The BBS messages are the ordered non-mandatory N-Quads (§3.3.2).
+        // The BBS header binds the proof configuration and mandatory N-Quads.
+        var bbsHeader = Concat(proofHash, HashMandatory(mandatory.Matching));
         var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
         return new BaseProofInput(proofConfig, messages, bbsHeader);
     }
@@ -493,7 +497,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // The key-store overload's check of the signature it was handed. A signature of the wrong length,
     // or a public key that is not a valid point, makes the provider throw rather than return false.
-    private bool SignatureVerifies(byte[] publicKey, byte[] bbsSignature, BaseProofInput input)
+    private bool SignatureVerifies(ReadOnlySpan<byte> publicKey, byte[] bbsSignature, BaseProofInput input)
     {
         if (bbsSignature.Length != Bbs2023ProofValue.BbsSignatureLength)
         {
@@ -507,6 +511,273 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         catch (Exception ex) when (ex is ArgumentException or CryptographicException && ex is not BbsUnavailableException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Verifies a secured <c>bbs-2023</c> base document using the public key already trusted
+    /// for its verification method. Uses the pipeline's proof-option checks.
+    /// </summary>
+    /// <param name="securedDocument">The original document carrying the base proof.</param>
+    /// <param name="verificationMethodKey">The trusted key, obtained independently of the base proof.</param>
+    /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
+    /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
+    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="verificationMethodKey"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
+    public DocumentVerificationResult VerifyBaseProof(
+        JsonElement securedDocument, PublicKeyMaterial verificationMethodKey, ProofVerificationOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(verificationMethodKey);
+        var (document, refused) = SingleBaseProofDocument(securedDocument);
+        return refused ?? CreateBaseVerificationPipeline().Verify(document, verificationMethodKey, options);
+    }
+
+    /// <summary>
+    /// Verifies a secured <c>bbs-2023</c> base document using the pipeline's verification-method
+    /// resolution, controller authorization and proof-option checks.
+    /// </summary>
+    /// <param name="securedDocument">The original document carrying the base proof.</param>
+    /// <param name="resolver">The trusted verification-method resolver.</param>
+    /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
+    /// <param name="cancellationToken">Cancels verification-method resolution.</param>
+    /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
+    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resolver"/> is null; thrown before a task is
+    /// returned.</exception>
+    /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed; the
+    /// returned task faults with it.</exception>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
+    public Task<DocumentVerificationResult> VerifyBaseProofAsync(
+        JsonElement securedDocument, IVerificationMethodResolver resolver, ProofVerificationOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, cancellationToken);
+    }
+
+    private async Task<DocumentVerificationResult> VerifyBaseProofCoreAsync(
+        JsonElement securedDocument, IVerificationMethodResolver resolver, ProofVerificationOptions? options,
+        CancellationToken cancellationToken)
+    {
+        var (document, refused) = SingleBaseProofDocument(securedDocument);
+        return refused ?? await CreateBaseVerificationPipeline()
+            .VerifyAsync(document, resolver, options, cancellationToken).ConfigureAwait(false);
+    }
+
+    // DeriveProof takes one base proof object, so the holder APIs refuse a proof array, which the pipeline would verify
+    // proof by proof (PR #89 review). The pipeline verifies the copy that was checked, and runs its own input check on
+    // it. This check runs the input check only for a proof member that is not an object, so a valid document is not
+    // scanned twice, and a document the pipeline refuses keeps the pipeline's result (PR #89 review 2).
+    private static (JsonElement Document, DocumentVerificationResult? Refused) SingleBaseProofDocument(
+        JsonElement securedDocument)
+    {
+        if (JsonInputCheck.KindOf(securedDocument) != JsonValueKind.Object)
+        {
+            return (securedDocument, null);
+        }
+
+        var copy = JsonInputCheck.CloneUndisposed(securedDocument);
+        var refused = ProofIsNotAnObject(copy) && JsonInputCheck.TryAccept(copy, out _, out _);
+        return (copy, refused ? new DocumentVerificationResult
+        {
+            Verified = false,
+            Problems = [new ProofProblem { Code = ProofProblemCodes.ProofVerificationError, Message = SingleBaseProof }],
+        } : null);
+    }
+
+    // False when a member name cannot be read; the pipeline's input check reports that document.
+    private static bool ProofIsNotAnObject(JsonElement document)
+    {
+        try
+        {
+            return document.TryGetProperty("proof", out var proof) && proof.ValueKind != JsonValueKind.Object;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Inspects a baseline <c>bbs-2023</c> proof value without verifying it.
+    /// </summary>
+    /// <remarks>
+    /// The mandatory pointers are listed in the order the proof value gives them. A proof value carrying a pointer
+    /// that RFC 6901 does not allow is not parsed. After <see cref="VerifyBaseProof"/> or
+    /// <see cref="VerifyBaseProofAsync"/> succeeds, the pointers select, in the verified document, exactly the
+    /// mandatory statements the issuer signed. The signature covers those statements, not the pointer strings or
+    /// their order, so a different list that selects the same statements also verifies.
+    /// </remarks>
+    /// <param name="proofValue">The proof value to parse.</param>
+    /// <param name="metadata">The proof kind and any mandatory pointers when parsing succeeds.</param>
+    /// <returns><see langword="true"/> if a supported baseline proof value could be parsed.</returns>
+    public static bool TryGetProofMetadata(
+        string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
+        => Bbs2023ProofValue.TryReadMetadata(proofValue, out metadata);
+
+    // A canonicalizer of the caller's is seen through CallerCanonicalizer, so that a ProofGenerationException it throws
+    // is not read as one of the suite's own refusals. The built-in canonicalizer reports its loader's failures as its
+    // own typed exception.
+    private DataIntegrityProofPipeline CreateBaseVerificationPipeline()
+    {
+        var registry = new CryptosuiteRegistry();
+        registry.Register(new BaseProofVerifier(_canonicalizer is RdfcDocumentCanonicalizer
+            ? this
+            : new Bbs2023Cryptosuite(new CallerCanonicalizer(_canonicalizer), _bbs, ProofMessageLimit)));
+        return new DataIntegrityProofPipeline(registry);
+    }
+
+    // Base verification reuses the issuer's transformation, which refuses a document with ProofGenerationException. A
+    // canonicalizer of the caller's can throw that type too, with or without a data-loss cause, so it is carried out in a
+    // CallerCanonicalizerFault, which verification reports as an unexpected failure, as for a derived proof (PR #86).
+    // Its RdfCanonicalizationExceptions are read as issuance and derivation read them: JsonLdDataLossException, or a
+    // failure to canonicalize the skolemized document, is data loss, and any other is a transformation failure. The
+    // returned map is copied here, so what its enumeration throws is carried out the same way (PR #89 review).
+    private sealed class CallerCanonicalizer(IRdfCanonicalizer canonicalizer) : IRdfCanonicalizer
+    {
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => Call(() => canonicalizer.CanonicalizeJsonLd(document, hashAlgorithm));
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => Call(() => canonicalizer.CanonicalizeNQuads(nQuads, hashAlgorithm));
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(
+            string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm)
+            => Call<IReadOnlyDictionary<string, string>>(() => new Dictionary<string, string>(
+                canonicalizer.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm), StringComparer.Ordinal));
+
+        private static T Call<T>(Func<T> call)
+        {
+            try
+            {
+                return call();
+            }
+            catch (ProofGenerationException ex)
+            {
+                throw new CallerCanonicalizerFault(ex);
+            }
+        }
+    }
+
+    private sealed class CallerCanonicalizerFault(ProofGenerationException fault)
+        : Exception("The caller's canonicalizer threw a ProofGenerationException.", fault);
+
+    // Only the explicit holder path registers this adapter. The suite's normal VerifyProof
+    // dispatch continues to verify derived proofs.
+    private sealed class BaseProofVerifier(Bbs2023Cryptosuite suite) : ICryptosuite
+    {
+        public string Name => suite.Name;
+
+        public Task<DataIntegrityProof> CreateProofAsync(
+            JsonElement unsecuredDocument, DataIntegrityProof proofOptions, ISigner signer,
+            CancellationToken cancellationToken = default)
+            => suite.CreateProofAsync(unsecuredDocument, proofOptions, signer, cancellationToken);
+
+        public ProofVerificationResult VerifyProof(
+            JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
+            => suite.VerifyBaseProofCore(unsecuredDocument, proof, publicKey);
+    }
+
+    // The private adapter receives the pipeline's owned document and deserialized proof,
+    // after suite dispatch, proof-option checks, and verification key selection.
+    private ProofVerificationResult VerifyBaseProofCore(
+        JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
+    {
+        // Derivation refuses a malformed timestamp too (PR #89 review).
+        if (InvalidTimestamp(proof) is { } invalidTimestamp)
+        {
+            return invalidTimestamp;
+        }
+
+        if (publicKey.KeyType != KeyType.Bls12381G2)
+        {
+            return ProofVerificationResult.Failure(ProofProblemCodes.InvalidVerificationMethod,
+                "bbs-2023 requires a BLS12-381-G2 verification key.", proof);
+        }
+
+        if (string.IsNullOrEmpty(proof.ProofValue))
+        {
+            return ProofVerificationResult.Failure(
+                ProofProblemCodes.ProofVerificationError, "The proof carries no proofValue.", proof);
+        }
+
+        if (!Bbs2023ProofValue.TryParseBaseProof(proof.ProofValue, out var components, out var reason))
+        {
+            return ProofVerificationResult.FailureWithReason(
+                ProofProblemCodes.ProofVerificationError,
+                "The proofValue is not a valid bbs-2023 base proof.", proof, reason);
+        }
+
+        // Keep the same trusted key snapshot across the caller's canonicalizer callbacks.
+        var verificationKey = publicKey.KeyBytes.ToArray();
+        if (!verificationKey.AsSpan().SequenceEqual(components.PublicKey))
+        {
+            return ProofVerificationResult.Failure(ProofProblemCodes.InvalidVerificationMethod,
+                "The base proof's embedded key does not match the verification method key.", proof);
+        }
+
+        try
+        {
+            var (input, failure) = PrepareBaseVerification(unsecuredDocument, proof, components);
+            if (failure is not null)
+            {
+                return failure;
+            }
+
+            // The BBS provider is called outside the transformation's classification (PR #89 review). SignatureVerifies
+            // reads its ArgumentException and CryptographicException as a signature that does not verify; anything
+            // else it throws is reported as unexpected.
+            return input.BbsHeader.AsSpan().SequenceEqual(components.BbsHeader)
+                && SignatureVerifies(verificationKey, components.BbsSignature, input)
+                ? ProofVerificationResult.Success(proof)
+                : ProofVerificationResult.FailureWithReason(
+                    ProofProblemCodes.ProofVerificationError, "The BBS base proof did not verify.", proof,
+                    ProofProblemCodes.CryptographicVerificationFailed);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or BbsUnavailableException))
+        {
+            var fault = ex is CallerCanonicalizerFault caller ? caller.InnerException! : ex;
+            return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError,
+                $"Verification failed unexpectedly ({fault.GetType().Name}).", proof);
+        }
+    }
+
+    // The base proof's inputs, recomputed as the issuer computed them, or the failure of the document or proof
+    // configuration. The ProofGenerationExceptions caught here are the suite's own: a canonicalizer of the caller's
+    // is seen through CallerCanonicalizer. The parsed proof's mandatory pointers are already RFC 6901 pointers.
+    private (BaseProofInput Input, ProofVerificationResult? Failure) PrepareBaseVerification(
+        JsonElement unsecuredDocument, DataIntegrityProof proof, Bbs2023ProofValue.BaseProofComponents components)
+    {
+        try
+        {
+            var transformed = Transform(unsecuredDocument, components.HmacKey);
+            var mandatory = Group(transformed, components.MandatoryPointers);
+            var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
+            var canonicalProofConfig = CanonicalizeProofConfig(proofConfig, transformed.Contexts);
+
+            // FR-3: the pipeline decided on the proof's JSON, and the header covers these bytes. Checked as the
+            // derived verifier checks it, where issuance throws (PR #89 review).
+            if (ProofOptionsBinding.Mismatch(canonicalProofConfig, proofConfig) is { } mismatch)
+            {
+                return (default, ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, mismatch, proof));
+            }
+
+            return (BaseProofInputOf(proofConfig, Hash.Sha256(canonicalProofConfig), mandatory), null);
+        }
+        catch (ProofGenerationException ex) when (ex.InnerException is JsonLdDataLossException)
+        {
+            // The canonicalizer's typed JsonLdDataLossException, or the transformation's own finding.
+            return (default, ProofVerificationResult.Failure(ProofProblemCodes.DataLossDetectionError,
+                "The base document or proof configuration cannot be RDFC-canonicalized without losing data.", proof));
+        }
+        catch (ProofGenerationException)
+        {
+            return (default, ProofVerificationResult.Failure(ProofProblemCodes.ProofTransformationError,
+                "The base document or proof configuration could not be transformed.", proof));
         }
     }
 
@@ -673,16 +944,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     $"The proof type/cryptosuite is not supported by the {Name} cryptosuite.", proof);
             }
 
-            if (proof.Created is not null && !XmlDateTimeStamp.TryParse(proof.Created, out _))
+            if (InvalidTimestamp(proof) is { } invalidTimestamp)
             {
-                return ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The proof 'created' is not a valid dateTimeStamp.", proof);
-            }
-
-            if (proof.Expires is not null && !XmlDateTimeStamp.TryParse(proof.Expires, out _))
-            {
-                return ProofVerificationResult.Failure(
-                    ProofProblemCodes.ProofVerificationError, "The proof 'expires' is not a valid dateTimeStamp.", proof);
+                return invalidTimestamp;
             }
 
             if (publicKey.KeyType != KeyType.Bls12381G2)
@@ -705,11 +969,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     "The proofValue is not a valid bbs-2023 derived proof.", proof, reason);
             }
 
-            var proofConfig = proof with { ProofValue = null };
-            if (proofConfig.Context is null && unsecuredDocument.TryGetProperty("@context", out var docContext))
-            {
-                proofConfig = proofConfig with { Context = docContext.Clone() };
-            }
+            var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
 
             VerifyData disclosed;
             try
@@ -789,6 +1049,21 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 ProofProblemCodes.ProofVerificationError,
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
+    }
+
+    // Both verifiers refuse a malformed timestamp, as derivation does (issue #72, PR #89 review).
+    private static ProofVerificationResult? InvalidTimestamp(DataIntegrityProof proof)
+    {
+        foreach (var (member, value) in new[] { ("created", proof.Created), ("expires", proof.Expires) })
+        {
+            if (value is not null && !XmlDateTimeStamp.TryParse(value, out _))
+            {
+                return ProofVerificationResult.Failure(
+                    ProofProblemCodes.ProofVerificationError, $"The proof '{member}' is not a valid dateTimeStamp.", proof);
+            }
+        }
+
+        return null;
     }
 
     // Content the canonical form would drop is unsigned, so it may have been altered (issue #36). Reported for the
@@ -1012,31 +1287,25 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         // a base document or proof configuration altered since signing would derive a proof that can
         // never verify: recompute the header from what the holder has and check the signature over
         // the non-mandatory messages first, and say which failed (PR #42 review).
-        var proofConfig = baseProof with { ProofValue = null };
-        if (proofConfig.Context is null && document.TryGetProperty("@context", out var documentContext))
-        {
-            proofConfig = proofConfig with { Context = documentContext.Clone() };
-        }
-
-        var expectedHeader = Concat(HashProofConfig(proofConfig, transformed.Contexts), HashMandatory(mandatory.Matching));
-        if (!expectedHeader.AsSpan().SequenceEqual(baseComponents.BbsHeader))
+        var proofConfig = BuildVerifiedProofConfig(document, baseProof);
+        var input = ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+        if (!input.BbsHeader.AsSpan().SequenceEqual(baseComponents.BbsHeader))
         {
             throw new ProofGenerationException(
                 "The base proof's BBS header does not match the document and proof configuration. The input or the issuer's mandatory selection rules may differ.");
         }
 
-        var messages = mandatory.NonMatching.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
         byte[] bbsProof;
         try
         {
-            if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, messages, baseComponents.BbsHeader))
+            if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, input.BbsHeader))
             {
                 throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
             }
 
             bbsProof = _bbs.DeriveProof(
-                baseComponents.PublicKey, baseComponents.BbsSignature, messages, selectiveIndexes,
-                presentationHeader, baseComponents.BbsHeader);
+                baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, selectiveIndexes,
+                presentationHeader, input.BbsHeader);
         }
         catch (CryptographicException ex) when (ex is not BbsUnavailableException)
         {
@@ -1275,7 +1544,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         };
     }
 
-    // At creation and derivation: never issue a proof the verifier would refuse.
+    private static DataIntegrityProof BuildVerifiedProofConfig(JsonElement document, DataIntegrityProof proof)
+        => proof with
+        {
+            ProofValue = null,
+            Context = proof.Context ?? (document.TryGetProperty("@context", out var context) ? context.Clone() : null),
+        };
+
+    // At creation, derivation and base verification, require the modeled options to be bound.
     private byte[] HashProofConfig(DataIntegrityProof proofConfig, JsonLdContextCache? contexts)
     {
         var canonical = CanonicalizeProofConfig(proofConfig, contexts);
@@ -1338,7 +1614,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         if (!securedDocument.TryGetProperty("proof", out var proofElement) || proofElement.ValueKind != JsonValueKind.Object)
         {
-            throw new ProofGenerationException("The secured base document must carry a single proof object.");
+            throw new ProofGenerationException(SingleBaseProof);
         }
 
         DataIntegrityProof? proof;

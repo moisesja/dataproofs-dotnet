@@ -185,6 +185,11 @@ internal sealed class Bbs2023Path : ISmokePath
         var baseProof = await suite.CreateBaseProofAsync(
             BbsCredential(), Proof(Bbs2023Cryptosuite.CryptosuiteName, key), key.PrivateKey, HmacKey, Mandatory);
         var securedBase = Embed(BbsCredential(), baseProof);
+        var publicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, key.PublicKey);
+        Gate.Expect(suite.VerifyBaseProof(securedBase, publicKey).Verified, "bbs-2023 base proof verifies");
+        Gate.Expect(Bbs2023Cryptosuite.TryGetProofMetadata(baseProof.ProofValue, out var metadata)
+            && metadata.Kind == Bbs2023ProofKind.Base && metadata.MandatoryPointers.SequenceEqual(Mandatory),
+            "bbs-2023 base proof metadata reports the mandatory pointers");
         report.Det("dataIntegrity.bbs2023.base.secured", Compact(securedBase));
 
         // The same key held in a key store (issue #44): the store signs, and the proof is the same.
