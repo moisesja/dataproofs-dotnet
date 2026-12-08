@@ -132,8 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remain literal.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
-- BBS issuance and derivation refuse a JSON Pointer with a `~` that does not begin `~0` or `~1`, as
-  RFC 6901 requires. Earlier versions read such a `~` literally, so `/a~2` selected a member named
+- BBS issuance and derivation refuse a JSON Pointer with a `~` that does not begin `~0` or `~1`,
+  which the RFC 6901 §3 grammar does not allow. Earlier versions read such a `~` literally, so `/a~2` selected a member named
   `a~2`, whose RFC 6901 pointer is `/a~02`. Derivation now rejects a stored base that carries such a
   mandatory pointer. Holders of affected credentials must ask their issuer to reissue.
   [PR #89](https://github.com/moisesja/dataproofs-dotnet/pull/89)

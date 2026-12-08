@@ -559,8 +559,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
         => Bbs2023ProofValue.TryReadMetadata(proofValue, out metadata);
 
-    // A canonicalizer of the caller's is seen through CallerCanonicalizer, so that what it throws is not read as one
-    // of the suite's own refusals. The built-in canonicalizer reports its loader's failures as its own typed exception.
+    // A canonicalizer of the caller's is seen through CallerCanonicalizer, so that a ProofGenerationException it throws
+    // is not read as one of the suite's own refusals. The built-in canonicalizer reports its loader's failures as its
+    // own typed exception.
     private DataIntegrityProofPipeline CreateBaseVerificationPipeline()
     {
         var registry = new CryptosuiteRegistry();
@@ -624,7 +625,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     private ProofVerificationResult VerifyBaseProofCore(
         JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
     {
-        // Derivation refuses these too, so a base that passes here can be derived from (PR #89 review).
+        // Derivation refuses a malformed timestamp too (PR #89 review).
         if (InvalidTimestamp(proof) is { } invalidTimestamp)
         {
             return invalidTimestamp;
@@ -665,7 +666,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 return failure;
             }
 
-            // The provider is the caller's code, so its exceptions are not the transformation's (PR #89 review).
+            // The BBS provider is called outside the transformation's classification, so an exception it throws is
+            // reported as unexpected (PR #89 review).
             return input.BbsHeader.AsSpan().SequenceEqual(components.BbsHeader)
                 && SignatureVerifies(verificationKey, components.BbsSignature, input)
                 ? ProofVerificationResult.Success(proof)

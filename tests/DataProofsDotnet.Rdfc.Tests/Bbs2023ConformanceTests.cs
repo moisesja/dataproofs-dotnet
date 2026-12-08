@@ -403,6 +403,7 @@ public sealed class Bbs2023ConformanceTests
     [Theory]
     [InlineData("/a~", false)]
     [InlineData("/a~2", false)]
+    [InlineData("a", false)]
     [InlineData("/a~02b", true)]
     public void BaseProofMetadata_RequiresRfc6901Escapes(string pointer, bool parses)
     {
@@ -470,25 +471,55 @@ public sealed class Bbs2023ConformanceTests
     public async Task BaseProof_BindsTheMandatoryStatementsNotThePointerList()
     {
         // PR #89 review: the BBS header binds the hash of the mandatory statements. The pointer strings and their
-        // order are not signed: a reordered list that selects the same statements verifies, and the metadata reports
-        // it as the proof value lists it. A list that selects other statements does not verify.
+        // order are not signed: a list that selects the same statements verifies, and a list that selects fewer or
+        // more does not. The metadata verifies nothing and reports each list as the proof value gives it.
         var document = Vector("addSignedSDBase.json");
         var pointers = Pointers("windMandatory.json");
-        string[] reordered = [.. pointers.Reverse()];
-        var reorderedDocument = WithStoredMandatoryPointers(document, reordered);
-
-        foreach (var result in await HolderResults(reorderedDocument))
+        var cases = new (string Name, string[] Pointers, bool Verifies)[]
         {
-            result.Verified.Should().BeTrue();
+            ("reordered", [.. pointers.Reverse()], true),
+            ("with a duplicate", [.. pointers, pointers[0]], true),
+            ("missing one", pointers[1..], false),
+            ("with another statement", [.. pointers, "/credentialSubject/sails/0"], false),
+        };
+
+        foreach (var (name, list, verifies) in cases)
+        {
+            var stored = WithStoredMandatoryPointers(document, list);
+            foreach (var result in await HolderResults(stored))
+            {
+                result.Verified.Should().Be(verifies, name);
+                if (!verifies)
+                {
+                    result.Problems.Should().ContainSingle().Which.Reason
+                        .Should().Be(ProofProblemCodes.CryptographicVerificationFailed, name);
+                }
+            }
+
+            Bbs2023Cryptosuite.TryGetProofMetadata(Split(stored).Proof.ProofValue, out var metadata)
+                .Should().BeTrue(name);
+            metadata!.MandatoryPointers.Should().Equal(list, name);
         }
+    }
 
-        Bbs2023Cryptosuite.TryGetProofMetadata(Split(reorderedDocument).Proof.ProofValue, out var metadata)
-            .Should().BeTrue();
-        metadata!.MandatoryPointers.Should().Equal(reordered);
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BaseProof_ReportsTheTransformationsOwnDataLossFinding(bool customCanonicalizer)
+    {
+        // The suite's own finding is still data loss when a custom canonicalizer is seen through the wrapper that
+        // carries the canonicalizer's ProofGenerationException out (PR #89 review). Here the finding is an IRI in the
+        // urn:bnid: namespace that bbs-2023 reserves for its blank-node identifiers.
+        var document = Fx.Mutate(Vector("addSignedSDBase.json"), node =>
+            node["credentialSubject"]!["seeAlso"] = new JsonObject { ["id"] = "urn:bnid:_:b0" });
 
-        foreach (var result in await HolderResults(WithStoredMandatoryPointers(document, pointers[1..])))
+        var results = await HolderResults(document, () => customCanonicalizer
+            ? new Bbs2023Cryptosuite(new DuringCanonicalizer(() => { }))
+            : new Bbs2023Cryptosuite());
+
+        foreach (var result in results)
         {
-            result.Problems.Should().ContainSingle().Which.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
+            result.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.DataLossDetectionError);
         }
     }
 
