@@ -818,29 +818,6 @@ public sealed class Bbs2023ConformanceTests
         }
     }
 
-    [Fact]
-    public void SelectJsonLd_CompactsAPartlySelectedArrayInOnePass()
-    {
-        // Selecting many elements of a large array removed its unselected slots one at a time, each removal shifting
-        // every later element: time quadratic in the array's length (PR #89 review). The bound is on the fastest of
-        // three runs.
-        const int length = 300_000;
-        using var parsed = JsonDocument.Parse("{\"a\":[" + string.Join(",", Enumerable.Repeat("0", length)) + "]}");
-        var pointers = Enumerable.Range(length / 2, length / 2).Select(i => $"/a/{i}").ToArray();
-        var fastest = TimeSpan.MaxValue;
-        JsonNode? selection = null;
-        for (var run = 0; run < 3; run++)
-        {
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            selection = JsonPointer.SelectJsonLd(parsed.RootElement, pointers);
-            stopwatch.Stop();
-            fastest = stopwatch.Elapsed < fastest ? stopwatch.Elapsed : fastest;
-        }
-
-        selection!["a"]!.AsArray().Count.Should().Be(length / 2);
-        fastest.Should().BeLessThan(TimeSpan.FromSeconds(1.5));
-    }
-
     [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]

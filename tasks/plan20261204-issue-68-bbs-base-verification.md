@@ -300,7 +300,7 @@ The pass reported no P1. It re-ran the repeated-pointer case: 80,000 copies took
 
 | # | Finding | Severity | Introduced? | Disposition |
 |---|---|---|---|---|
-| B1 | Selecting many elements of a large array took time quadratic in the array's length, because the sparse-array compaction removed one hole at a time (released code) | performance | no | fixed (owner's choice). The compaction is one pass. `SelectJsonLd_CompactsAPartlySelectedArrayInOnePass`: the fastest of 3 runs was 3.42 s at 3c3b411 and 0.27 s at the fix, against a 1.5 s bound |
+| B1 | Selecting many elements of a large array took time quadratic in the array's length, because the sparse-array compaction removed one hole at a time (released code) | performance | no | fixed (owner's choice). The compaction is one pass. The fastest of 3 runs was 3.42 s at 3c3b411 and 0.27 s at the fix. The test is now a scaling ratio, below |
 | B2 | With a custom canonicalizer, a failure on the skolemized document became a transformation error in base verification, while issuance and derivation report data loss | P3 | yes (67c5e32) | reverted to match issuance (owner's choice). Only a `ProofGenerationException` is carried out. `APassThroughCanonicalizer_GetsTheSameDataLossAtIssuanceDerivationAndBaseVerification` |
 | B3 | The holder check's deference to the pipeline was untested | P3 | yes (67c5e32) | covered by the six-document precedence test above |
 | B4 | What reading the canonicalizer's returned map throws was not classified | P3 | no | the wrapper copies the map inside its classification. `BaseProof_ClassifiesWhatTheCanonicalizersMapThrowsWhenRead` |
@@ -346,3 +346,15 @@ Verification at 7346046:
 - ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. Coverage is unchanged.
 - Branch whitespace is clean, and the pinned JavaScript stack verifies the four disclosures.
 - CI on the previous head, 3c3b411, passed all 12 checks, AOT and package install included.
+
+### CI on 57a0081
+
+`build + test (windows-latest)` failed on `SelectJsonLd_CompactsAPartlySelectedArrayInOnePass`: the fastest run took
+1.72 s against the 1.5 s bound. The other 11 checks passed. An absolute bound depends on the runner: the fixed code
+took 0.27 s here and 1.72 s on the loaded Windows runner. The test is replaced by
+`SelectJsonLdScalingTests.SelectJsonLd_CompactsAPartlySelectedArrayInLinearTime`:
+- it times 50,000 and 200,000 elements alternately, keeping the fastest of 3 runs of each;
+- it requires the ratio to be below 8 (linear about 4, quadratic about 16);
+- it runs in its own collection with parallelization disabled.
+
+The ratio measured 3.6–3.9 on the fixed code and 13.8–14.8 with the one-hole-at-a-time compaction restored.
