@@ -226,3 +226,49 @@ parser tests assert `ThrowExactly<ArgumentException>` and the message. With that
 - Branch whitespace is clean. The pinned JavaScript stack verifies the four .NET disclosures and rejects tampering.
 - The key-store filters ran inside the full suites with 0 skipped.
 - The AOT legs and the package install are left to CI.
+
+### Adversarial pass 1 over the repair (43b5a57)
+
+A fresh sub-agent attacked a919319..43b5a57 in a detached worktree. It reported no forgery or verification bypass.
+I re-ran its probes on 43b5a57 and on a919319, and ran the released-code check on v2.1.0 myself. "Introduced"
+means relative to the repair: every row except the timestamp change already behaved this way on a919319.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| A1 | Base verification and `DeriveProof` copy the selected value once per stored pointer copy, before the signature check. On v2.1.0, `DeriveProof` with 80,000 copies of `/n` over 50 KB took 4.7 s and ~23 GiB. At 43b5a57, `VerifyBaseProof` took 25.9 s at 1.2 MB | P1 (unbounded resource use) | no: released in `DeriveProof`, and new in this PR's holder APIs | owner chose to fix it here, publicly (2026-12-07). `SelectJsonLd` selects each distinct pointer once |
+| A2 | A custom canonicalizer's plain `RdfCanonicalizationException` on the skolemized-document call is reported as data loss, while the other calls report a transformation failure | P3 | no (this PR's API) | fixed: the wrapper carries it out, and it is a transformation failure on every call. FR-2's data-loss sentence is now scoped to derived verification |
+| A3 | An invalid stored pointer is a transformation error, while metadata rejects the same proof value | P3 | partly: the repair made metadata reject it | fixed: one holder parse checks pointer syntax for verification and metadata, giving "not a valid bbs-2023 base proof" |
+| A4 | Base verification accepts a proof array or set that `DeriveProof` refuses. `DeriveProof` accepts trailing CBOR that base verification refuses | P3 | no | owner chose to fix both here. The holder APIs refuse a non-object `proof` (document-level). `ReadBaseProof` always requires the complete value. CHANGELOG lines added |
+| A5 | The `expires` row of the timestamp test passes without the fix | P3 (test) | n/a | no change: recorded as a guard above. The pipeline refuses it first |
+| A6 | `ArgumentNullException` and `ObjectDisposedException` escape the holder APIs undocumented | P3 | no | XML docs added. The null check is now on the public parameter name. A test covers both exceptions |
+| A7 | The provider's `ArgumentException` and `CryptographicException` are read as a signature that does not verify, not as "unexpected" | P3 (claim) | n/a | the code comment is narrowed. The reply 7502501607 overstated this, and the next comment corrects it |
+
+Revert proof of the adversarial-pass tests against 34dde51's source: 9 fail and 5 pass. The 5 are exactly the
+guards: plain failures on calls 0, 2 and 3, the typed failure on call 1, and the well-formed but unresolvable
+pointer. `RepeatedStoredPointer_IsSelectedOnce` measured 6.16 GB for verification at 34dde51 and 142 MB at the fix,
+against a 256 MiB bound.
+
+Fixes: 98a6cf5 (distinct pointers), 7dfe065 (complete base proofValue at derivation), 67c5e32 (holder-side fixes,
+docs). Later rows, added for the claim audit, are guards that pass on 34dde51 too:
+- a plain failure from each N-Quads method, reported as a transformation failure;
+- a `proof` that is a string.
+
+| # | Mutant | Failing tests (full RDFC suite) |
+|---|---|---|
+| N1 | every copy of a pointer is selected | 1 (`RepeatedStoredPointer_IsSelectedOnce`) |
+| N2 | wrapper lets a plain canonicalization failure through | 1 (the call-1 row) |
+| N3 | a carried canonicalization failure is not a transformation failure | 4 |
+| N4 | over-wrap: typed data loss carried too | 5 |
+| N5 | holder parse skips pointer syntax | 6 |
+| N6 | base parse accepts trailing CBOR | 3 |
+| N7 | proof arrays pass the holder check | 2 |
+| N8 | over-reject: every document refused as a proof array | 35 |
+| N9 | async path skips the holder check | 2 |
+
+Verification at 67c5e32:
+- The Release build with `--no-incremental /warnaserror` had 0 warnings and 0 errors.
+- 5,141 tests passed, 0 failed, 0 skipped: ApiSurface 8, DI 11, COSE 129, JOSE 2,071, Core 796, Legacy 617,
+  RDFC 1,509.
+- ac-6, ac-7 and ac-9 exit 0, and all 16 samples run. Coverage is unchanged.
+- Branch whitespace is clean, and the pinned JavaScript stack verifies the four disclosures.
+- The AOT legs and the package install are left to CI.
