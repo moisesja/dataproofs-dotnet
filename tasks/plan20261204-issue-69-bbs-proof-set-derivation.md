@@ -218,3 +218,34 @@ Verify on `44fc374`:
 Not folded in (owner's call):
 - Refusing a selected base proof that names `previousProof` (F6). That would change `DeriveProof` for a single
   proof object as on main and 2.1.0. The docs now state the behaviour.
+
+### PR #90 review, round 3 (review 6243867900 on 795dd76, 2026-12-08T15:36:11Z)
+
+The review asks to narrow two claims before merge. I checked both against the code on `795dd76`:
+
+1. **Copy avoidance.**
+   - `HasBaseHeader` sends an escaped prefix through `GetString()`, which copies the whole value. Its comment
+     said filtering reads only the prefix.
+   - `IdEquals` decodes in full any ID within its size bounds. Its comment said a competing ID is not copied in
+     full.
+   - The PR body overstated both.
+2. **`previousProof`.**
+   - `DataIntegrityProofPipeline` signs a chained proof over the document with the matching predecessor proofs
+     re-embedded.
+   - Derivation recomputes the BBS header from the document with every proof removed, so a genuine chain base
+     fails the header check.
+   - The test's fixture names a predecessor but is signed over the plain credential.
+   - So "a base proof that names a `previousProof` still derives" was broader than the test.
+
+Fix in `dac8a0c` (wording only):
+- The two code comments now state exactly when a copy is avoided.
+- The XML remarks, README, PRD and the test comment use the reviewer's narrowing: derivation does not support
+  bases whose signed input depends on predecessor proof graphs. An independently signed base naming a predecessor
+  can derive a reveal, which the pipeline refuses.
+- The PR body is updated to match.
+
+Verify on `dac8a0c`: Release build with `/warnaserror` succeeds; Rdfc 1,579 passed, 0 skipped; `git diff --check`
+clean. No code paths changed, so the earlier full gate on `44fc374` stands for everything else, and CI runs it all
+again.
+
+After three review rounds, a whole-PR pass against `main` comes before I call this ready (lessons, PR #62).
