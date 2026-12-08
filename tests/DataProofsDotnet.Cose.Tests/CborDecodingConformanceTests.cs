@@ -27,7 +27,17 @@ public sealed class CborDecodingConformanceTests
                 writer.WriteInt64(42);
                 WriteIncompleteTextArray(writer);
             }) },
+        { "protected ignored text inside an extension array", BuildWithHeaderEntry(true, writer =>
+            {
+                writer.WriteInt64(42);
+                WriteIncompleteTextArray(writer);
+            }) },
         { "ignored value of a text label", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteTextString("x");
+                writer.WriteEncodedValue(IncompleteUtf8Text);
+            }) },
+        { "protected ignored value of a text label", BuildWithHeaderEntry(true, writer =>
             {
                 writer.WriteTextString("x");
                 writer.WriteEncodedValue(IncompleteUtf8Text);
@@ -129,12 +139,14 @@ public sealed class CborDecodingConformanceTests
 
     [Theory]
     // RFC 8949 §3.3: 0xF8 followed by a byte below 0x20 is not well-formed.
-    [InlineData("simple value 0 in the two-byte encoding", new byte[] { 0xF8, 0x00 })]
+    [InlineData("simple value 0 in the two-byte encoding", false, new byte[] { 0xF8, 0x00 })]
+    [InlineData("simple value 0 in the two-byte encoding", true, new byte[] { 0xF8, 0x00 })]
     // {0: null, 0: null} inside an ignored extension header.
-    [InlineData("duplicate encoded keys in a nested map", new byte[] { 0xA2, 0x00, 0xF6, 0x00, 0xF6 })]
-    public void IgnoredHeaderValuesMustBeStrictCbor(string field, byte[] value)
+    [InlineData("duplicate encoded keys in a nested map", false, new byte[] { 0xA2, 0x00, 0xF6, 0x00, 0xF6 })]
+    [InlineData("duplicate encoded keys in a nested map", true, new byte[] { 0xA2, 0x00, 0xF6, 0x00, 0xF6 })]
+    public void IgnoredHeaderValuesMustBeStrictCbor(string field, bool isProtected, byte[] value)
     {
-        byte[] encoded = BuildWithHeaderEntry(false, writer =>
+        byte[] encoded = BuildWithHeaderEntry(isProtected, writer =>
         {
             writer.WriteInt64(42);
             writer.WriteEncodedValue(value);
@@ -142,6 +154,8 @@ public sealed class CborDecodingConformanceTests
 
         CoseSign1.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
             .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
+        Action decode = () => CoseSign1.Decode(encoded);
+        decode.Should().Throw<CoseException>(field);
     }
 
     private static Task<byte[]> SignClaimsAsync(byte[] claims, KeyPair keyPair) =>
@@ -173,7 +187,10 @@ public sealed class CborDecodingConformanceTests
         claims.WriteInt64(2);
         claims.WriteTextString(subject);
         claims.WriteEncodedValue([0x18, 0x01]); // issuer key in a non-shortest integer representation
-        claims.WriteTextString("https://issuer.example");
+        claims.WriteStartIndefiniteLengthTextString(); // valid chunks split at a scalar boundary
+        claims.WriteTextString("https://issuer.");
+        claims.WriteTextString("example");
+        claims.WriteEndIndefiniteLengthTextString();
         claims.WriteEndMap();
 
         CwtClaims decoded = Cwt.DecodeClaims(claims.Encode());
@@ -183,15 +200,17 @@ public sealed class CborDecodingConformanceTests
     }
 
     [Fact]
-    public void CoseAcceptsValidNoncanonicalHeadersAndOpaquePayload()
+    public void CoseAcceptsValidNoncanonicalHeadersWithRichUtf8AndOpaquePayload()
     {
+        string contentType = $"application/x-grüße-{(char)0xFFFD}";
+        string type = "application/東京+cose";
         byte[] opaquePayload = [0xC2];
         byte[] encoded = TestCose.BuildSign1(
             writer =>
             {
                 writer.WriteStartMap(null);
                 writer.WriteInt64(3);
-                writer.WriteTextString("application/octet-stream");
+                writer.WriteTextString(contentType);
                 writer.WriteEncodedValue([0x18, 0x01]); // alg label in a non-shortest integer representation
                 writer.WriteInt64(-8);
                 writer.WriteEndMap();
@@ -201,6 +220,8 @@ public sealed class CborDecodingConformanceTests
                 writer.WriteStartMap(null);
                 writer.WriteInt64(4);
                 writer.WriteByteString("fixture-key"u8);
+                writer.WriteInt64(16);
+                writer.WriteTextString(type);
                 writer.WriteEndMap();
             },
             opaquePayload,
@@ -210,7 +231,8 @@ public sealed class CborDecodingConformanceTests
 
         decoded.IsTagged.Should().BeTrue();
         decoded.Algorithm.Should().Be(CoseAlgorithm.EdDsa);
-        decoded.ContentType.Should().Be("application/octet-stream");
+        decoded.ContentType.Should().Be(contentType);
+        decoded.Type.Should().Be(type);
         decoded.KeyId!.Value.ToArray().Should().Equal("fixture-key"u8.ToArray());
         decoded.Payload!.Value.ToArray().Should().Equal(opaquePayload);
     }
