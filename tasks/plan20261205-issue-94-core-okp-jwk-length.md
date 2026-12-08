@@ -42,7 +42,7 @@ Owner intent: fix the issues in milestone 2.2.0 through the approved stacked PR 
   failure is an `ArgumentException` with `isBls` false, so the filter does not catch it. CHANGELOG and PRD merged
   without conflict.
 - Removing the guard fails 8 of the 10 `OkpJwkImportTests`; the 2 that pass are the valid-key cases.
-- Verify gate on the stack head (`7e65342`, which contains this commit):
+- Verify gate on the then stack head `7e65342`, which contains `1879626` but predates the repair commits below:
   - Release build with `/warnaserror`: 0 warnings.
   - 5,250 tests passed with 0 skipped: ApiSurface 8, DI 11, COSE 139, JOSE 2,087, Core 806, Legacy 617, RDFC 1,582.
   - ac-6, ac-7 and ac-9 clean, and all 16 samples exit 0.
@@ -65,6 +65,9 @@ probe for each finding below on head and base:
 The agent's other mutants of the width guard were killed (whole check, either curve, parameter name, short-only or
 long-only, exception type). Applying the check to every key type is an equivalent mutant: NetCrypto returns canonical
 EC and BLS lengths.
+
+The gate re-ran on the #96 stack head after this repair and after a second adversarial pass; the #96 plan
+records both.
 
 **Not folded in (owner's call):** EC JWK coordinate widths (row 2). Refusing them would narrow RFC-invalid input, but
 I have not measured which producers emit trimmed coordinates. Proposed home: a follow-up issue.
