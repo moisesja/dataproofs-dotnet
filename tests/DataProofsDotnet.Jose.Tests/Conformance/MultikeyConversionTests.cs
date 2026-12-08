@@ -64,6 +64,24 @@ public sealed class MultikeyConversionTests
         }
     }
 
+    [Fact]
+    public void Jose_refuses_the_bls_jwks_core_returns()
+    {
+        using var fixture = Fixtures.LoadJson("w3c", "vc-di-bbs", "spec-examples", "bls12-381-g2-public-key-multikey.json");
+        var g2 = fixture.RootElement.GetProperty("publicKeyMultibase").GetString()!;
+        var g1 = Multikey.Encode(Multicodec.Bls12381G1Pub, Convert.FromHexString(
+            "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb"));
+
+        foreach (var multikey in new[] { g1, g2 })
+        {
+            var core = PublicKeyMaterial.FromMultikey(multikey).ToJsonWebKey();
+            var jwk = new Jwk { Kty = core.Kty, Crv = core.Crv, X = core.X };
+
+            FluentActions.Invoking(() => JwkConversion.ToMultikey(jwk)).Should().ThrowExactly<MalformedJoseException>();
+            FluentActions.Invoking(() => JwkConversion.ExtractPublicKey(jwk)).Should().ThrowExactly<MalformedJoseException>();
+        }
+    }
+
     // Issue #93's table: each payload is framed correctly for its codec, and the key is invalid.
     [Theory]
     [InlineData(KeyType.P256, "02", 31, "01")]
@@ -92,7 +110,7 @@ public sealed class MultikeyConversionTests
         var jwk = new Jwk { Kty = "EC", Crv = curve, X = one, Y = one };
 
         FluentActions.Invoking(() => JwkConversion.ToMultikey(jwk))
-            .Should().ThrowExactly<MalformedJoseException>()
+            .Should().ThrowExactly<MalformedJoseException>().WithMessage("JWK cannot be converted to Multikey*")
             .Which.InnerException.Should().NotBeNull();
     }
 
@@ -105,7 +123,7 @@ public sealed class MultikeyConversionTests
         var jwk = new Jwk { Kty = kty, Crv = crv, X = coordinate, Y = kty == "EC" ? coordinate : null };
 
         FluentActions.Invoking(() => JwkConversion.ToMultikey(jwk))
-            .Should().ThrowExactly<MalformedJoseException>()
+            .Should().ThrowExactly<MalformedJoseException>().WithMessage("JWK cannot be converted to Multikey*")
             .Which.InnerException.Should().BeAssignableTo<ArgumentException>();
     }
 
