@@ -170,8 +170,8 @@ try
 
     // Derive a second presentation from the same base, this time received in a proof set.
     JsonElement baseProofSet = Mutate(securedBase, node => node["proof"] = new JsonArray(node["proof"]!.DeepClone()));
-    JsonElement reveal2 = suite.DeriveProof(
-        baseProofSet, ["/credentialSubject/favoriteColor"], presentationHeader, proofId: baseProofId);
+    JsonElement reveal2 = suite.DeriveProofById(
+        baseProofSet, ["/credentialSubject/favoriteColor"], presentationHeader, baseProofId);
     DataIntegrityProof derived2 = reveal2.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
     Check(Bbs2023Cryptosuite.TryGetProofMetadata(derived2.ProofValue, out var presentation)
         && presentation.Kind == Bbs2023ProofKind.Derived && presentation.MandatoryPointers.Count == 0,

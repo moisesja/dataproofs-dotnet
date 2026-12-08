@@ -188,7 +188,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// Creates a <c>bbs-2023</c> <b>base proof</b> over <paramref name="unsecuredDocument"/>
     /// (issuer side, spec §3.3.1). The mandatory N-Quad group is addressed by
     /// <paramref name="mandatoryPointers"/>; everything else is selectively disclosable by a
-    /// holder via <see cref="DeriveProof(JsonElement, IReadOnlyList{string}, ReadOnlyMemory{byte})"/>.
+    /// holder via <see cref="DeriveProof"/>.
     /// </summary>
     /// <remarks>
     /// This overload takes the private key as bytes. An issuer whose key must stay in a key store
@@ -522,7 +522,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="verificationMethodKey">The trusted key, obtained independently of the base proof.</param>
     /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
     /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
-    /// is not a single object, which <see cref="DeriveProof(JsonElement, IReadOnlyList{string}, ReadOnlyMemory{byte})"/> refuses, fails as a document.</returns>
+    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="verificationMethodKey"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
@@ -544,7 +544,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
     /// <param name="cancellationToken">Cancels verification-method resolution.</param>
     /// <returns>The base verification result. A base proof has no presentation header. A document whose <c>proof</c>
-    /// is not a single object, which <see cref="DeriveProof(JsonElement, IReadOnlyList{string}, ReadOnlyMemory{byte})"/> refuses, fails as a document.</returns>
+    /// is not a single object, which <see cref="DeriveProof"/> refuses, fails as a document.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="resolver"/> is null; thrown before a task is
     /// returned.</exception>
     /// <exception cref="ObjectDisposedException">The document's <see cref="JsonDocument"/> has been disposed; the
@@ -804,31 +804,47 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         JsonElement securedBaseDocument,
         IReadOnlyList<string> selectivePointers,
         ReadOnlyMemory<byte> presentationHeader)
-        => DeriveProof(securedBaseDocument, selectivePointers, presentationHeader, proofId: null);
+    {
+        ArgumentNullException.ThrowIfNull(selectivePointers);
+        return DeriveProofCore(securedBaseDocument, selectivePointers, presentationHeader, proofId: null);
+    }
 
-    /// <summary>Derives a <c>bbs-2023</c> disclosure, selecting a base proof by its ID.</summary>
+    /// <summary>Derives a <c>bbs-2023</c> disclosure, selecting the base proof by its ID.</summary>
     /// <param name="securedBaseDocument">The document secured with one or more independent proofs.</param>
     /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal.
     /// Pass an empty list to reveal only the mandatory statements when the base proof covers any.</param>
     /// <param name="presentationHeader">The holder's presentation header (binds the derived proof).</param>
-    /// <param name="proofId">
-    /// The exact <c>id</c> of the <c>bbs-2023</c> base proof. Pass <see langword="null"/> to select the unique base proof.
-    /// </param>
+    /// <param name="proofId">The exact <c>id</c> of the <c>bbs-2023</c> base proof, compared ordinally.</param>
     /// <returns>The reveal document carrying only the selected proof's derived form.</returns>
     /// <remarks>
     /// When several entries match the cryptosuite and ID, a base-proof header counts toward ambiguity
     /// before its payload is validated. Proof chains that depend on preceding proof graphs are unsupported.
+    /// This method has its own name, not a <see cref="DeriveProof"/> overload, so that code taking
+    /// <see cref="DeriveProof"/> as a method group or looking it up by name still binds (PR #90 review).
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="selectivePointers"/> or <paramref name="proofId"/> is
+    /// null.</exception>
     /// <exception cref="ProofGenerationException">The base document or pointers are invalid, no unique base proof
     /// can be selected, or the disclosure would reveal no RDF statements.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
-    public JsonElement DeriveProof(
+    public JsonElement DeriveProofById(
+        JsonElement securedBaseDocument,
+        IReadOnlyList<string> selectivePointers,
+        ReadOnlyMemory<byte> presentationHeader,
+        string proofId)
+    {
+        ArgumentNullException.ThrowIfNull(selectivePointers);
+        ArgumentNullException.ThrowIfNull(proofId);
+        return DeriveProofCore(securedBaseDocument, selectivePointers, presentationHeader, proofId);
+    }
+
+    // A null proofId selects the unique bbs-2023 base proof.
+    private JsonElement DeriveProofCore(
         JsonElement securedBaseDocument,
         IReadOnlyList<string> selectivePointers,
         ReadOnlyMemory<byte> presentationHeader,
         string? proofId)
     {
-        ArgumentNullException.ThrowIfNull(selectivePointers);
 
         // A canonicalizer of the caller's runs while the proof is derived, and the selective pointers and the header
         // are each used more than once. So every input is copied once, before it is read. The document comes first:

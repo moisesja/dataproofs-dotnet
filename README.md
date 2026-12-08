@@ -112,7 +112,8 @@ statements, such as the same pointers in another order, also verifies. Rely on w
 select, not on their spelling or order.
 
 For an independent proof set, `DeriveProof` selects a BBS base proof and returns only its
-derived proof. Supply an exact `proofId` when the set contains several BBS base proofs.
+derived proof. Call `DeriveProofById` with the exact proof `id` when the set contains several
+BBS base proofs.
 BBS derivation does not reconstruct a proof chain that depends on preceding proofs.
 
 ### Set the BBS proof-message limit

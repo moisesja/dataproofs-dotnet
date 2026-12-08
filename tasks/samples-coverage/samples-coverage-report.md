@@ -611,7 +611,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateWithProofMessageLimit`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CryptosuiteName`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProof`
-- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProofById`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.TryGetProofMetadata`

@@ -44,7 +44,7 @@ public sealed class Bbs2023ProofSetTests
         var derived = suite.DeriveProof(document, Pointers("windSelective.json"), Header);
 
         AssertDerived(derived, pipeline);
-        var selectEdProof = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header, EdProofId);
+        var selectEdProof = () => suite.DeriveProofById(document, Pointers("windSelective.json"), Header, EdProofId);
         selectEdProof.Should().Throw<ProofGenerationException>()
             .WithMessage("The secured base document carries no matching bbs-2023 base proof.");
     }
@@ -95,31 +95,40 @@ public sealed class Bbs2023ProofSetTests
     [BbsTheory]
     [InlineData(FirstBaseId)]
     [InlineData(SecondBaseId)]
-    public async Task DeriveProof_SelectsTheExactRequestedBaseProof(string proofId)
+    public async Task DeriveProofById_SelectsTheExactRequestedBaseProof(string proofId)
     {
         var suite = new Bbs2023Cryptosuite();
         var document = await WithTwoBaseProofsAsync(suite, SecondBaseId);
         var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
 
-        var derived = suite.DeriveProof(document, Pointers("windSelective.json"), Header, proofId);
+        var derived = suite.DeriveProofById(document, Pointers("windSelective.json"), Header, proofId);
 
         AssertDerived(derived, pipeline);
         derived.GetProperty("proof").GetProperty("id").GetString().Should().Be(proofId);
-        var selectUnknownId = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header, proofId.ToUpperInvariant());
+        var selectUnknownId = () => suite.DeriveProofById(document, Pointers("windSelective.json"), Header, proofId.ToUpperInvariant());
         selectUnknownId.Should().Throw<ProofGenerationException>()
             .WithMessage("The secured base document carries no matching bbs-2023 base proof.");
     }
 
     [BbsFact]
-    public async Task DeriveProof_RefusesADuplicateMatchingBaseProofId()
+    public async Task DeriveProofById_RefusesADuplicateMatchingBaseProofId()
     {
         var suite = new Bbs2023Cryptosuite();
         var document = await WithTwoBaseProofsAsync(suite, FirstBaseId);
 
-        var derive = () => suite.DeriveProof(document, Pointers("windSelective.json"), Header, FirstBaseId);
+        var derive = () => suite.DeriveProofById(document, Pointers("windSelective.json"), Header, FirstBaseId);
 
         derive.Should().Throw<ProofGenerationException>().WithMessage(
             "The secured base document carries multiple matching bbs-2023 base proofs. Specify a unique proof id.");
+    }
+
+    [Fact]
+    public void DeriveProofById_RefusesANullProofId()
+    {
+        var derive = () => new Bbs2023Cryptosuite().DeriveProofById(
+            Vector("addSignedSDBase.json"), Pointers("windSelective.json"), Header, null!);
+
+        derive.Should().Throw<ArgumentNullException>().WithParameterName("proofId");
     }
 
     [Theory]

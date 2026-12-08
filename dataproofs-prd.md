@@ -168,10 +168,12 @@ freshness and one-time use.
 
 **FR-12 proof-set derivation (issue #69).** The secured input may carry a single proof object or a
 nonempty array of independent proof objects. `DeriveProof` selects the unique `bbs-2023` base
-proof. The overload accepting `proofId` selects by exact ordinal ID as well as cryptosuite and
-base proof kind. A missing or ambiguous match is a `ProofGenerationException`. The reveal
-carries only the selected proof's derived form. Data Integrity proof chains that require
-preceding proof graphs are unsupported by BBS derivation.
+proof. `DeriveProofById` selects by exact ordinal ID as well as cryptosuite and base proof kind,
+and refuses a null ID with `ArgumentNullException`. It has its own name, not a `DeriveProof`
+overload, so a `DeriveProof` method-group conversion or name lookup still binds (PR #90 review).
+A missing or ambiguous match is a `ProofGenerationException`. The reveal carries only the
+selected proof's derived form. Data Integrity proof chains that require preceding proof graphs
+are unsupported by BBS derivation.
 
 ---
 

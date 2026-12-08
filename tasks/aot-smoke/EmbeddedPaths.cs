@@ -183,7 +183,8 @@ internal sealed class Bbs2023Path : ISmokePath
         }
 
         var key = Bbs();
-        var options = Proof(Bbs2023Cryptosuite.CryptosuiteName, key) with { Id = "urn:uuid:05e9c89f-b275-488d-8db6-e1edf937947c" };
+        const string baseProofId = "urn:uuid:05e9c89f-b275-488d-8db6-e1edf937947c";
+        var options = Proof(Bbs2023Cryptosuite.CryptosuiteName, key) with { Id = baseProofId };
         var baseProof = await suite.CreateBaseProofAsync(
             BbsCredential(), options, key.PrivateKey, HmacKey, Mandatory);
         var securedBase = Embed(BbsCredential(), baseProof);
@@ -207,7 +208,7 @@ internal sealed class Bbs2023Path : ISmokePath
 
         var proofSet = Wrap(securedBase);
         proofSet["proof"] = new JsonArray(proofSet["proof"]!.DeepClone());
-        var reveal = suite.DeriveProof(ToElement(proofSet), Selective, PresentationHeader, options.Id);
+        var reveal = suite.DeriveProofById(ToElement(proofSet), Selective, PresentationHeader, baseProofId);
         var subject = reveal.GetProperty("credentialSubject");
         Gate.Expect(subject.TryGetProperty("gpa", out _) && !subject.TryGetProperty("favoriteColor", out _),
             "derived proof reveals the selected claim and withholds the other");
