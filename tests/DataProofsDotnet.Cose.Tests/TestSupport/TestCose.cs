@@ -64,6 +64,34 @@ internal static class TestCose
         return writer.Encode();
     }
 
+    /// <summary>
+    /// Builds a tagged COSE_Sign1 with caller-controlled header maps and a valid signature over
+    /// them, so a verification failure can only come from header processing, not from a bad
+    /// signature.
+    /// </summary>
+    internal static async Task<byte[]> SignSign1Async(
+        ISigner signer,
+        Action<CborWriter> writeProtectedMap,
+        Action<CborWriter>? writeUnprotectedMap,
+        byte[] payload)
+    {
+        var protectedWriter = new CborWriter(CborConformanceMode.Lax);
+        writeProtectedMap(protectedWriter);
+        byte[] protectedBytes = protectedWriter.Encode();
+
+        // Sig_structure = ["Signature1", protected, external_aad (empty), payload] (RFC 9052 §4.4).
+        var sigInput = new CborWriter(CborConformanceMode.Canonical);
+        sigInput.WriteStartArray(4);
+        sigInput.WriteTextString("Signature1");
+        sigInput.WriteByteString(protectedBytes);
+        sigInput.WriteByteString([]);
+        sigInput.WriteByteString(payload);
+        sigInput.WriteEndArray();
+        byte[] signature = await signer.SignAsync(sigInput.Encode());
+
+        return BuildSign1(writer => writer.WriteEncodedValue(protectedBytes), writeUnprotectedMap, payload, signature);
+    }
+
     /// <summary>Writes <c>{1: alg}</c> — the minimal protected header map.</summary>
     internal static Action<CborWriter> ProtectedAlg(long algorithmId) => writer =>
     {
