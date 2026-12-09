@@ -15,66 +15,62 @@ internal static class CborSkip
     internal static void SkipValidated(CborReader reader)
     {
         ReadOnlyMemory<byte> item = reader.ReadEncodedValue(disableConformanceModeChecks: true);
-        Validate(new CborReader(item, CborConformanceMode.Lax));
-    }
+        var walker = new CborReader(item, CborConformanceMode.Lax);
 
-    // Recursion is bounded by the reader's maximum nesting depth.
-    private static void Validate(CborReader reader)
-    {
-        switch (reader.PeekState())
+        // One flat pass over the item's tokens. The reader keeps the nesting, so neither tags nor
+        // containers grow the call stack, whatever depth limit the host configures.
+        while (true)
         {
-            case CborReaderState.TextString:
-                RequireUtf8(reader.ReadDefiniteLengthTextStringBytes().Span);
-                break;
+            switch (walker.PeekState())
+            {
+                case CborReaderState.Finished:
+                    return;
 
-            case CborReaderState.StartIndefiniteLengthTextString:
-                reader.ReadStartIndefiniteLengthTextString();
-                while (reader.PeekState() != CborReaderState.EndIndefiniteLengthTextString)
-                {
-                    RequireUtf8(reader.ReadDefiniteLengthTextStringBytes().Span);
-                }
+                case CborReaderState.TextString: // a definite-length string or one chunk of an indefinite one
+                    RequireUtf8(walker.ReadDefiniteLengthTextStringBytes().Span);
+                    break;
 
-                reader.ReadEndIndefiniteLengthTextString();
-                break;
+                case CborReaderState.StartIndefiniteLengthTextString:
+                    walker.ReadStartIndefiniteLengthTextString();
+                    break;
 
-            case CborReaderState.StartArray:
-                reader.ReadStartArray();
-                while (reader.PeekState() != CborReaderState.EndArray)
-                {
-                    Validate(reader);
-                }
+                case CborReaderState.EndIndefiniteLengthTextString:
+                    walker.ReadEndIndefiniteLengthTextString();
+                    break;
 
-                reader.ReadEndArray();
-                break;
+                case CborReaderState.StartArray:
+                    walker.ReadStartArray();
+                    break;
 
-            case CborReaderState.StartMap:
-                reader.ReadStartMap();
-                while (reader.PeekState() != CborReaderState.EndMap)
-                {
-                    Validate(reader); // key
-                    Validate(reader); // value
-                }
+                case CborReaderState.EndArray:
+                    walker.ReadEndArray();
+                    break;
 
-                reader.ReadEndMap();
-                break;
+                case CborReaderState.StartMap:
+                    walker.ReadStartMap();
+                    break;
 
-            case CborReaderState.Tag:
-                reader.ReadTag();
-                Validate(reader);
-                break;
+                case CborReaderState.EndMap:
+                    walker.ReadEndMap();
+                    break;
 
-            case CborReaderState.SimpleValue: // two-byte forms (F8 xx) all report this state, even false and null
-                ReadOnlySpan<byte> encoded = reader.ReadEncodedValue().Span;
-                if (encoded.Length == 2 && encoded[1] < 0x20)
-                {
-                    throw new CborContentException("A simple value below 32 must use the one-byte encoding (RFC 8949 §3.3).");
-                }
+                case CborReaderState.Tag:
+                    walker.ReadTag();
+                    break;
 
-                break;
+                case CborReaderState.SimpleValue: // two-byte forms (F8 xx) all report this state, even false and null
+                    ReadOnlySpan<byte> encoded = walker.ReadEncodedValue().Span;
+                    if (encoded.Length == 2 && encoded[1] < 0x20)
+                    {
+                        throw new CborContentException("A simple value below 32 must use the one-byte encoding (RFC 8949 §3.3).");
+                    }
 
-            default:
-                reader.SkipValue(); // integers, byte strings and floats carry no text
-                break;
+                    break;
+
+                default:
+                    walker.SkipValue(); // integers, byte strings (whole, even if chunked) and floats carry no text
+                    break;
+            }
         }
     }
 

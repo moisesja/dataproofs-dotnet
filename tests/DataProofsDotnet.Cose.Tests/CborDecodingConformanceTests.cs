@@ -239,6 +239,9 @@ public sealed class CborDecodingConformanceTests
     [InlineData("false in the two-byte encoding", false, new byte[] { 0xF8, 0x14 })]
     // Invalid text under a tag, and as a key of a nested map.
     [InlineData("invalid text under a tag", false, new byte[] { 0xC0, 0x61, 0xC2 })]
+    [InlineData("invalid text under three tags", true, new byte[] { 0xC0, 0xC0, 0xC0, 0x61, 0xC2 })]
+    // [(_ h'01', h'02'), "\xC2"]: skipping a chunked byte string must not skip what follows it.
+    [InlineData("invalid text after a chunked byte string", false, new byte[] { 0x82, 0x5F, 0x41, 0x01, 0x41, 0x02, 0xFF, 0x61, 0xC2 })]
     [InlineData("invalid text as a nested map key", true, new byte[] { 0xA1, 0x61, 0xC2, 0xF6 })]
     // RFC 8949 §3.2.3: a scalar split across the chunks of an ignored text string.
     [InlineData("text split inside a scalar across chunks", false, new byte[] { 0x7F, 0x61, 0xC3, 0x61, 0xA9, 0xFF })]
@@ -254,6 +257,48 @@ public sealed class CborDecodingConformanceTests
             .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
         Action decode = () => CoseSign1.Decode(encoded);
         decode.Should().Throw<CoseException>(field);
+    }
+
+    [Theory]
+    [InlineData("valid text under three tags", new byte[] { 0xC0, 0xC0, 0xC0, 0x61, 0x61 })]
+    [InlineData("valid text after a chunked byte string", new byte[] { 0x82, 0x5F, 0x41, 0x01, 0x41, 0x02, 0xFF, 0x61, 0x61 })]
+    public void ValidIgnoredHeaderValuesDecode(string field, byte[] value)
+    {
+        byte[] encoded = BuildWithHeaderEntry(false, writer =>
+        {
+            writer.WriteInt64(42);
+            writer.WriteEncodedValue(value);
+        });
+
+        CoseSign1.Decode(encoded).Algorithm.Should().Be(CoseAlgorithm.EdDsa, field);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LongTagChainsInIgnoredValuesAreWalkedWithoutRecursion(bool validText)
+    {
+        // 100,000 tags fit in about 100 KB, and the reader's depth limit does not count tags.
+        var value = new byte[100_002];
+        value.AsSpan(0, 100_000).Fill(0xC0);
+        value[^2] = 0x61;
+        value[^1] = validText ? (byte)0x61 : (byte)0xC2;
+        byte[] encoded = BuildWithHeaderEntry(false, writer =>
+        {
+            writer.WriteInt64(42);
+            writer.WriteEncodedValue(value);
+        });
+
+        Action decode = () => CoseSign1.Decode(encoded);
+
+        if (validText)
+        {
+            decode.Should().NotThrow();
+        }
+        else
+        {
+            decode.Should().Throw<CoseException>().WithMessage("*UTF-8*");
+        }
     }
 
     [Theory]

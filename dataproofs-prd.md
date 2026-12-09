@@ -244,8 +244,10 @@ Text strings must contain valid UTF-8, including inside skipped values
 `MalformedMessage`. After signature verification, malformed CBOR in the CWT
 claims set yields `MalformedClaims`, and so does a claims set that repeats a claim key.
 Claim keys, like header labels, are compared by value (RFC 8949 §5.6.1), whatever
-their encoding. The decode-only APIs report malformed input with
-`CoseException`. Readers accept valid noncanonical encodings in supported shapes.
+their encoding. Values the decoders do not model, such as an unknown header's value or an
+unregistered claim, are checked for valid UTF-8 and simple-value encodings but not for unique
+map keys: a map nested inside such a value may repeat a key. The decode-only APIs report
+malformed input with `CoseException`. Readers accept valid noncanonical encodings in supported shapes.
 Indefinite-length text in header labels, `crit` labels, claim keys and the `alg`,
 content-type and `typ` values, and an indefinite-length `kid`, are read like their
 definite-length forms.
