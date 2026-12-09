@@ -84,3 +84,22 @@ Gate on `d683ac5`, the last code commit:
 - EC JWK coordinates that are not full size (RFC 7518 §6.2.1.2-3), accepted by Core `FromJsonWebKey` and Jose
   `ToMultikey`, as on base.
 - Whether the BLS refusal makes the next release a major (pass 2, row 2).
+
+### Sync after #95 merged (2026-12-09)
+
+- #95 merged to `main` as `ee1a8a5` at 02:56:31Z. GitHub retargeted this PR to `main`, and the branch was rebased onto
+  `ee1a8a5` and force-pushed as `31f0eaa` at 02:56:35Z, under the owner's account. I did not run that rebase.
+- `git range-diff 16e58cf..0ef2ec5 ee1a8a5..31f0eaa` shows all 8 patches identical. Over `main`, `31f0eaa` adds exactly
+  the lines that `0ef2ec5` added over `16e58cf`. The #93 Fixed entry follows #94's in the changelog.
+- SHAs cited above, old → new: `11ac55e` → `fbe6436`, `be00084` → `5c18142`, `fb008cd` → `a6e0b92`,
+  `445d132` → `4253277`, `c27afec` → `a92f38c`, `efa9932` → `bb82076`, `d683ac5` → `d676a2f`, `0ef2ec5` → `31f0eaa`.
+- This is the first tree that combines this PR with #91's review-round commits (`e06aa49..70b57a6`).
+
+Gate on `31f0eaa` (macOS arm64):
+- Release build `--no-incremental` `/warnaserror`: 0 warnings, 0 errors.
+- 5,340 tests passed with 0 skipped: ApiSurface 8, DI 11, COSE 221, JOSE 2,095, Core 806, Legacy 617, RDFC 1,582.
+- ac-6, ac-7 and ac-9 exit 0, and all 16 samples exit 0. `git diff origin/main...HEAD --check` is clean.
+- Not run locally: ac-1, ac-8, ac-10 and ac-12. The sync changes no line of this PR's diff, so hosted CI on the pushed
+  head covers them.
+
+No adversarial pass ran over the sync: it changes no line of this PR's diff.
