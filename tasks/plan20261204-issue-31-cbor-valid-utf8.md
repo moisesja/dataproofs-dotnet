@@ -389,3 +389,61 @@ Local gate on `84e4390`:
 - AC-6, AC-7 and AC-9 exited 0, and so did all 16 samples. `git diff origin/main...HEAD --check` was clean.
 - Not run locally: AC-1, AC-8, AC-10 and AC-12. `CborSkip` uses only `CborReader` and `Utf8.IsValid`. Hosted CI
   runs those jobs.
+
+### PR #91 review, round 3 (review 6253026267 on `a65aed0`, 2026-12-09)
+
+Findings:
+
+1. `CborSkip.Validate` recursed once per tag, and the reader's depth limit does not count tags. A long tag chain
+   inside an ignored value could exhaust the stack before the signature check. The comment "Recursion is bounded
+   by the reader's maximum nesting depth" was false for tags.
+2. FR-19 did not say that maps inside ignored values may repeat keys.
+
+Reproduction, in a separate process through `CoseSign1.Decode` on `a65aed0`: 1,000 tags decoded, but 100,000 tags
+(about 100 KB) ended the process with "Stack overflow." Adversarial pass 5, which ran over `84e4390` at the same
+time, reported the same finding. It put the threshold at about 7,700 tags on a thread-pool thread and found the
+crash at all ten skip positions. The parent and `main` returned structured results.
+
+Fix: `041812d` makes the walker one flat pass over the item's tokens, so the reader keeps the nesting. Tags,
+containers and string chunks no longer use the call stack, whatever depth limit the host configures. One million
+tags decode in a separate process. New tests cover:
+
+- a 100,000-tag chain around valid and around invalid text;
+- three tags around valid and around invalid text;
+- text after a chunked byte string.
+
+Against the recursive walker, the chain test crashes the test host with a stack overflow. Making any one branch of
+the flat walker non-validating fails at least one test. FR-19 now says that values the decoders do not model are
+checked for UTF-8 and simple-value encodings, but not for unique map keys.
+
+#### Adversarial pass 5 (over `84e4390`, reported after the `a65aed0` push)
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | The tag-chain stack overflow above. | P1 | Yes (`84e4390`) | Fixed in `041812d` |
+| 2 | Five tests were missing: invalid text as a nested map value, a valid chunk followed by an invalid one, two-byte simple values 24 to 31, and repeated keys at six of the eight skip sites. With them missing, restoring the strict skip at those sites passed every test. | P3 | Yes | Fixed in `b4939ba` |
+| 3 | "A simple value below 32 must use its one-byte form" is wrong for 24 to 31, which have no one-byte form. The `84e4390` commit message claimed every walker check had a failing test. | P3 | Yes | The text and exception now say a two-byte simple value must be 32 or more. The commit message is pushed, so this record corrects it |
+| 4 | Each ignored entry allocated a second reader. A header or claims map with 1M ignored entries allocated 238 MB, against 102 MB on the parent. | P3 | Yes | Fixed in `b4939ba`: scalars are skipped in place, and the same input allocates 102 MB |
+
+Pass 5 found no validation difference from the parent except the intended one for repeated keys: 116 values at 10
+positions, plus 400,000 fuzzed values. It found no exception escape other than the stack overflow.
+
+`b4939ba` mutants, each applied alone:
+
+| Mutant | Result |
+| --- | --- |
+| Strict skip restored at any one of the eight sites | Its repeated-key row fails (one or two rows) |
+| Two-byte simple-value threshold `< 0x18` | 3 rows fail |
+| Maps put on the scalar fast path | 9 rows fail |
+| Text put on the scalar fast path | Passes. This is an equivalent mutant: the outer readers are Strict, and their skip validates UTF-8 |
+
+Remaining cost, recorded as P3: decoding a header or claims map with 1M ignored integer entries (5.9 MB) allocates
+102 MB in 133 ms. `main` allocates 54 MB for the header map and 0 MB for the claims map. The difference is the
+value-based integer sets plus the strict reader's tracking of the one top-level map. It is linear, about 17 bytes
+per input byte.
+
+Local gate on `b4939ba`:
+
+- Release build with warnings as errors: 0 warnings, 0 errors.
+- Tests: 5,306 passed, 0 failed, 0 skipped (COSE 221).
+- AC-6, AC-7 and AC-9 exited 0, and so did all 16 samples. `git diff origin/main...HEAD --check` was clean.
