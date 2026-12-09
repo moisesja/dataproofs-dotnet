@@ -588,3 +588,17 @@ owner saw none of the work that was already verified.
 - Work that is verified and blocked only on a review is worth reporting while the review runs.
 - "Never", "always" and "every" in a doc are claims about every route. State the scope I tested, and pin the edge of
   that scope with a test.
+
+## 2026-12-08 — A summary keeps the measurement's qualifiers; check the PR state before pushing (PR #90)
+
+**Correction:** The ready review of PR #90 asked me to qualify a plan line, "single-object successes are
+byte-identical". The sub-agent had compared BBS reveals with `proofValue` removed, against `main` rather than 2.1.0,
+and my summary dropped both qualifiers. BBS derivation randomizes `proofValue`, so the unqualified claim was false.
+I then pushed the correction two minutes after the owner had merged the PR. The push recreated the deleted head
+branch, and I had to delete it again.
+
+**The rule for myself:**
+- When I relay a sub-agent's result, copy what it compared, what it excluded and its baseline, not just the verdict.
+  For a randomized suite, "identical" always names the fields removed.
+- Before any push to a PR branch, run `gh pr view N --json state`. After a ready verdict, assume a merge may already
+  have happened.

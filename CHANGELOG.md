@@ -73,10 +73,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - COSE protected and unprotected headers and CWT claims reject invalid UTF-8
   in CBOR text, including text in skipped values. Verification reports
   `MalformedMessage` for headers and `MalformedClaims` for CWT claims.
-  Strict decoding also rejects duplicate encoded map keys and invalid CBOR
-  simple-value encodings. Valid noncanonical encodings remain accepted where
-  supported. The signing APIs emit the same wire format.
+  Invalid CBOR simple-value encodings are rejected too.
   Replace or reissue affected external documents with valid CBOR.
+  [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
+
+- A CWT claims set that repeats a claim key fails verification with
+  `MalformedClaims`, and `Cwt.DecodeClaims` throws `CoseException`. Keys are
+  compared by value, as COSE header labels already are. `1` and `0x18 0x01`
+  are the same key, and so are chunked and definite text with the same
+  content. 2.1.0 accepted repeated integer keys and repeated definite-length
+  text keys. It refused any chunked text key, as the entry below explains.
+  [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
+
+- Indefinite-length text is now read like definite-length text as a header
+  label, a `crit` label, a CWT claim key and an `alg`, content-type or `typ`
+  value. An indefinite-length `kid` is now read like a definite one. In 2.1.0,
+  chunked labels and claim keys were refused, and a chunked `alg` or `crit`
+  label failed with a different error than its definite form. Chunked
+  content-type, `typ` and `kid` values were ignored. Valid noncanonical
+  encodings remain accepted where supported, and the signing APIs emit the
+  same wire format.
   [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
 
 - Core JWK import throws `ArgumentException` when an Ed25519 or X25519 public key's
@@ -236,6 +252,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 ### Security
+
+- **COSE integer header labels no longer make decoding quadratic.** 2.1.0 tracked integer
+  header labels in a hash set while decoding the headers, before the signature check.
+  Distinct labels can share a hash code, and each such label walked the whole collision chain.
+  On a macOS arm64 test machine, 40,000 such labels in the unprotected bucket (400 KB) took
+  about 1.5 s to decode. Integer header labels and the new check on integer CWT claim keys
+  now use sorted sets, so the cost of a label does not depend on its hash code. On the same
+  machine, 200,000 such labels now decode in under 0.25 s.
+  [PR #91](https://github.com/moisesja/dataproofs-dotnet/pull/91)
 
 - **Upgraded NetCrypto to 1.9.1.** The BBS verification defects fixed in NetCrypto 1.8.0 could
   cause verifiers to accept invalid derived proofs. Default restores of every published
@@ -1294,6 +1319,8 @@ require the combined release classification stated at the top of this entry.
   variant fails closed, but it is reported as `PROOF_VERIFICATION_ERROR` or `PROOF_TRANSFORMATION_ERROR`.
 - The COSE lossy-UTF-8 limitation listed under 1.4.0 remains open
   ([#31](https://github.com/moisesja/dataproofs-dotnet/issues/31)).
+  **Update (2026-12-08).** The Unreleased fix rejects invalid UTF-8 in COSE
+  headers and CWT claims.
 
 ### Why this is a minor and not a patch
 
@@ -1708,6 +1735,7 @@ strings in `CborConformanceMode.Lax`, which decodes a non-UTF-8 text string loss
 substitution, instead of rejecting it (RFC 8949 §3.1). `VcCose.Verify` still fails closed on its
 fixed `typ` and content-type values, and no exception escapes; a text string that is not compared to
 a constant is accepted. Tracked in [#31](https://github.com/moisesja/dataproofs-dotnet/issues/31).
+**Update (2026-12-08).** The Unreleased fix rejects invalid UTF-8 in COSE headers and CWT claims.
 
 ### Security
 

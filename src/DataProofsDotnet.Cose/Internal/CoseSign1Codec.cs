@@ -224,6 +224,7 @@ internal static class CoseSign1Codec
                     break;
 
                 case CborReaderState.TextString:
+                case CborReaderState.StartIndefiniteLengthTextString:
                     string textLabel = reader.ReadTextString();
                     if (!bag.TryClaimLabel(textLabel))
                     {
@@ -235,7 +236,7 @@ internal static class CoseSign1Codec
                         bag.NoteProtectedLabel(textLabel);
                     }
 
-                    reader.SkipValue(); // unknown application-defined text label: ignored unless listed in crit
+                    CborSkip.SkipValidated(reader); // unknown application-defined text label: ignored unless listed in crit
                     break;
 
                 default:
@@ -258,11 +259,12 @@ internal static class CoseSign1Codec
                         bag.AlgorithmId = reader.ReadInt64();
                         break;
                     case CborReaderState.TextString:
+                    case CborReaderState.StartIndefiniteLengthTextString:
                         bag.AlgorithmText = reader.ReadTextString();
                         break;
                     default:
                         bag.AlgorithmValueInvalid = true;
-                        reader.SkipValue();
+                        CborSkip.SkipValidated(reader);
                         break;
                 }
 
@@ -281,6 +283,7 @@ internal static class CoseSign1Codec
                 switch (reader.PeekState())
                 {
                     case CborReaderState.TextString:
+                    case CborReaderState.StartIndefiniteLengthTextString:
                         bag.ContentType = reader.ReadTextString();
                         bag.ContentTypeIsProtected = isProtected;
                         break;
@@ -289,39 +292,39 @@ internal static class CoseSign1Codec
                         bag.ContentTypeIsProtected = isProtected;
                         break;
                     default:
-                        reader.SkipValue(); // invalid content-type value shape: leave unmodeled
+                        CborSkip.SkipValidated(reader); // invalid content-type value shape: leave unmodeled
                         break;
                 }
 
                 break;
 
             case KidLabel:
-                if (reader.PeekState() == CborReaderState.ByteString)
+                if (reader.PeekState() is CborReaderState.ByteString or CborReaderState.StartIndefiniteLengthByteString)
                 {
                     bag.KeyId = reader.ReadByteString();
                 }
                 else
                 {
-                    reader.SkipValue();
+                    CborSkip.SkipValidated(reader);
                 }
 
                 break;
 
             case TypLabel:
-                if (reader.PeekState() == CborReaderState.TextString)
+                if (reader.PeekState() is CborReaderState.TextString or CborReaderState.StartIndefiniteLengthTextString)
                 {
                     bag.Type = reader.ReadTextString();
                     bag.TypeIsProtected = isProtected;
                 }
                 else
                 {
-                    reader.SkipValue(); // RFC 9596 also allows uint typ values; not modeled in v1
+                    CborSkip.SkipValidated(reader); // RFC 9596 also allows uint typ values; not modeled in v1
                 }
 
                 break;
 
             default:
-                reader.SkipValue(); // unknown non-critical header: ignored
+                CborSkip.SkipValidated(reader); // unknown non-critical header: ignored
                 break;
         }
     }
@@ -347,6 +350,7 @@ internal static class CoseSign1Codec
                     break;
 
                 case CborReaderState.TextString:
+                case CborReaderState.StartIndefiniteLengthTextString:
                     // This implementation understands no application-defined text labels.
                     string critTextLabel = reader.ReadTextString();
                     bag.CriticalTextLabels.Add(critTextLabel);
@@ -471,9 +475,12 @@ internal static class CoseSign1Codec
 /// <summary>Mutable parse-time header accumulator; never escapes the codec/message internals.</summary>
 internal sealed class HeaderBag
 {
-    private readonly HashSet<long> _intLabels = [];
+    // Integer labels are attacker-chosen and read before the signature check. A long's hash code folds
+    // its two halves together, so distinct labels can share one and make a hash set quadratic; a sorted
+    // set costs O(log n) per label whatever the values.
+    private readonly SortedSet<long> _intLabels = [];
     private readonly HashSet<string> _textLabels = [];
-    private readonly HashSet<long> _protectedIntLabels = [];
+    private readonly SortedSet<long> _protectedIntLabels = [];
     private readonly HashSet<string> _protectedTextLabels = [];
 
     internal long? AlgorithmId { get; set; }

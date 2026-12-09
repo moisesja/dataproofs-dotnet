@@ -466,36 +466,6 @@ public sealed class CoseSign1NegativeTests
             .Verified.Should().BeTrue("crit:[3] is satisfied by a present label-3 parameter");
     }
 
-    /// <summary>
-    /// Builds a tagged COSE_Sign1 with a caller-controlled protected header and a valid EdDSA
-    /// signature computed over it, so a verification failure can only come from header-processing
-    /// rules — not from a bad signature.
-    /// </summary>
-    private static async Task<byte[]> SignWithProtectedMapAsync(ISigner signer, Action<CborWriter> writeProtectedMap)
-    {
-        var protectedWriter = new CborWriter(CborConformanceMode.Lax);
-        writeProtectedMap(protectedWriter);
-        byte[] protectedBytes = protectedWriter.Encode();
-
-        // Sig_structure = ["Signature1", protected, external_aad (empty), payload] (RFC 9052 §4.4).
-        var sigInput = new CborWriter(CborConformanceMode.Canonical);
-        sigInput.WriteStartArray(4);
-        sigInput.WriteTextString("Signature1");
-        sigInput.WriteByteString(protectedBytes);
-        sigInput.WriteByteString([]);
-        sigInput.WriteByteString(Payload);
-        sigInput.WriteEndArray();
-        byte[] signature = await signer.SignAsync(sigInput.Encode());
-
-        var writer = new CborWriter(CborConformanceMode.Lax);
-        writer.WriteTag((CborTag)18);
-        writer.WriteStartArray(4);
-        writer.WriteByteString(protectedBytes);
-        writer.WriteStartMap(0);
-        writer.WriteEndMap();
-        writer.WriteByteString(Payload);
-        writer.WriteByteString(signature);
-        writer.WriteEndArray();
-        return writer.Encode();
-    }
+    private static Task<byte[]> SignWithProtectedMapAsync(ISigner signer, Action<CborWriter> writeProtectedMap) =>
+        TestCose.SignSign1Async(signer, writeProtectedMap, null, Payload);
 }
