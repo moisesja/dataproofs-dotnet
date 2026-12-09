@@ -6,14 +6,30 @@ namespace DataProofsDotnet.Cose.Internal;
 /// <summary>
 /// Skips a data item the decoders do not model, such as an unknown header value or an unregistered
 /// claim, and validates its CBOR: every text string, chunk by chunk, must be valid UTF-8
-/// (RFC 8949 §§3.1, 3.2.3), and a simple value below 32 must use its one-byte form (§3.3). The item
-/// is read without the reader's map-key tracking, so duplicate keys inside an ignored value are
+/// (RFC 8949 §§3.1, 3.2.3), and a two-byte simple value (0xF8 xx) must be 32 or more (§3.3). The
+/// item is read without the reader's map-key tracking, so duplicate keys inside an ignored value are
 /// ignored with the rest of it.
 /// </summary>
 internal static class CborSkip
 {
     internal static void SkipValidated(CborReader reader)
     {
+        switch (reader.PeekState())
+        {
+            // Scalars that carry no text and no simple value: skip them in place, without a second reader.
+            case CborReaderState.UnsignedInteger:
+            case CborReaderState.NegativeInteger:
+            case CborReaderState.ByteString:
+            case CborReaderState.Null:
+            case CborReaderState.Boolean:
+            case CborReaderState.Undefined:
+            case CborReaderState.HalfPrecisionFloat:
+            case CborReaderState.SinglePrecisionFloat:
+            case CborReaderState.DoublePrecisionFloat:
+                reader.SkipValue();
+                return;
+        }
+
         ReadOnlyMemory<byte> item = reader.ReadEncodedValue(disableConformanceModeChecks: true);
         var walker = new CborReader(item, CborConformanceMode.Lax);
 
@@ -62,7 +78,7 @@ internal static class CborSkip
                     ReadOnlySpan<byte> encoded = walker.ReadEncodedValue().Span;
                     if (encoded.Length == 2 && encoded[1] < 0x20)
                     {
-                        throw new CborContentException("A simple value below 32 must use the one-byte encoding (RFC 8949 §3.3).");
+                        throw new CborContentException("A two-byte simple value must be 32 or more (RFC 8949 §3.3).");
                     }
 
                     break;

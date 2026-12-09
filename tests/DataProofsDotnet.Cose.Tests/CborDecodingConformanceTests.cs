@@ -116,6 +116,8 @@ public sealed class CborDecodingConformanceTests
         // RFC 8949 §3.3: 0xF8 followed by a byte below 0x20 is not well-formed.
         { "simple value 0 in the two-byte encoding", [0xA1, 0x18, 0x2A, 0xF8, 0x00] },
         { "false in the two-byte encoding", [0xA1, 0x18, 0x2A, 0xF8, 0x14] },
+        { "simple value 31 in the two-byte encoding", [0xA1, 0x18, 0x2A, 0xF8, 0x1F] },
+        { "an ignored claim with a valid first chunk, then an invalid one", [0xA1, 0x18, 0x2A, 0x7F, 0x61, 0x41, 0x61, 0xC2, 0xFF] },
         { "invalid text under a tag in an ignored claim", [0xA1, 0x18, 0x2A, 0xC0, .. IncompleteUtf8Text] },
         { "ignored claim split inside a scalar across chunks", [0xA1, 0x18, 0x2A, .. SplitScalarChunks] },
     };
@@ -237,12 +239,15 @@ public sealed class CborDecodingConformanceTests
     [InlineData("simple value 0 in the two-byte encoding", false, new byte[] { 0xF8, 0x00 })]
     [InlineData("simple value 0 in the two-byte encoding", true, new byte[] { 0xF8, 0x00 })]
     [InlineData("false in the two-byte encoding", false, new byte[] { 0xF8, 0x14 })]
+    [InlineData("simple value 31 in the two-byte encoding", false, new byte[] { 0xF8, 0x1F })]
     // Invalid text under a tag, and as a key of a nested map.
     [InlineData("invalid text under a tag", false, new byte[] { 0xC0, 0x61, 0xC2 })]
     [InlineData("invalid text under three tags", true, new byte[] { 0xC0, 0xC0, 0xC0, 0x61, 0xC2 })]
     // [(_ h'01', h'02'), "\xC2"]: skipping a chunked byte string must not skip what follows it.
     [InlineData("invalid text after a chunked byte string", false, new byte[] { 0x82, 0x5F, 0x41, 0x01, 0x41, 0x02, 0xFF, 0x61, 0xC2 })]
     [InlineData("invalid text as a nested map key", true, new byte[] { 0xA1, 0x61, 0xC2, 0xF6 })]
+    [InlineData("invalid text as a nested map value", false, new byte[] { 0xA1, 0x00, 0x61, 0xC2 })]
+    [InlineData("a valid first chunk, then an invalid one", false, new byte[] { 0x7F, 0x61, 0x41, 0x61, 0xC2, 0xFF })]
     // RFC 8949 §3.2.3: a scalar split across the chunks of an ignored text string.
     [InlineData("text split inside a scalar across chunks", false, new byte[] { 0x7F, 0x61, 0xC3, 0x61, 0xA9, 0xFF })]
     public void IgnoredHeaderValuesMustBeStrictCbor(string field, bool isProtected, byte[] value)
@@ -301,28 +306,62 @@ public sealed class CborDecodingConformanceTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DuplicateKeysInsideAnIgnoredHeaderValueAreIgnoredWithIt(bool isProtected)
-    {
-        // {42: {0: null, 0: null}}: the value is not modeled, so its keys are not checked for uniqueness.
-        byte[] encoded = BuildWithHeaderEntry(isProtected, writer =>
-        {
-            writer.WriteInt64(42);
-            writer.WriteEncodedValue([0xA2, 0x00, 0xF6, 0x00, 0xF6]);
-        });
+    // {0: null, 0: null}: a map that repeats a key, placed where each decoder skips a value.
+    private static readonly byte[] MapWithRepeatedKey = [0xA2, 0x00, 0xF6, 0x00, 0xF6];
 
-        CoseSign1.Decode(encoded).Algorithm.Should().Be(CoseAlgorithm.EdDsa);
+    public static TheoryData<string, byte[]> RepeatedKeysInIgnoredHeaderValues => new()
+    {
+        { "unknown label, unprotected", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(42);
+                writer.WriteEncodedValue(MapWithRepeatedKey);
+            }) },
+        { "unknown label, protected", BuildWithHeaderEntry(true, writer =>
+            {
+                writer.WriteInt64(42);
+                writer.WriteEncodedValue(MapWithRepeatedKey);
+            }) },
+        { "text label", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteTextString("x");
+                writer.WriteEncodedValue(MapWithRepeatedKey);
+            }) },
+        { "alg with a map value", BuildWithProtectedAlg(writer => writer.WriteEncodedValue(MapWithRepeatedKey)) },
+        { "content type with a map value", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(3);
+                writer.WriteEncodedValue(MapWithRepeatedKey);
+            }) },
+        { "kid with a map value", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(4);
+                writer.WriteEncodedValue(MapWithRepeatedKey);
+            }) },
+        { "typ with a map value", BuildWithHeaderEntry(false, writer =>
+            {
+                writer.WriteInt64(16);
+                writer.WriteEncodedValue(MapWithRepeatedKey);
+            }) },
+    };
+
+    [Theory]
+    [MemberData(nameof(RepeatedKeysInIgnoredHeaderValues))]
+    public void DuplicateKeysInsideAnIgnoredHeaderValueAreIgnoredWithIt(string site, byte[] encoded)
+    {
+        Action decode = () => CoseSign1.Decode(encoded);
+
+        decode.Should().NotThrow(site);
     }
 
-    [Fact]
-    public void DuplicateKeysInsideAnIgnoredClaimAreIgnoredWithIt()
+    [Theory]
+    [InlineData("unregistered integer claim", new byte[] { 0x18, 0x2A })]
+    [InlineData("text claim key", new byte[] { 0x61, 0x78 })]
+    public void DuplicateKeysInsideAnIgnoredClaimAreIgnoredWithIt(string site, byte[] key)
     {
-        // {42: {0: null, 0: null}, 1: "https://issuer.example"}
-        byte[] claims = [0xA2, 0x18, 0x2A, 0xA2, 0x00, 0xF6, 0x00, 0xF6, 0x01, 0x76, .. "https://issuer.example"u8];
+        // {key: {0: null, 0: null}, 1: "https://issuer.example"}
+        byte[] claims = [0xA2, .. key, .. MapWithRepeatedKey, 0x01, 0x76, .. "https://issuer.example"u8];
 
-        Cwt.DecodeClaims(claims).Issuer.Should().Be("https://issuer.example");
+        Cwt.DecodeClaims(claims).Issuer.Should().Be("https://issuer.example", site);
     }
 
     private static Task<byte[]> SignClaimsAsync(byte[] claims, KeyPair keyPair) =>
