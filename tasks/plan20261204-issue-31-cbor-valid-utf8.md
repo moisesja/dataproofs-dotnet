@@ -293,6 +293,99 @@ was clean.
 #### Not folded in (owner's call)
 
 - Finding 1, the Strict pre-signature cost. On 2026-12-08 the owner chose to keep the Strict
-  readers and record the cost as P3. For comparison, a 13.9 MB JSON object with 1M members parsed
-  with `AllowDuplicateProperties = false`, as the JOSE headers are, allocated 32.6 MB in 136 ms.
-  The library has no COSE size cap, so callers bound input size.
+  readers and record the cost as P3. Round 2 removed it: `84e4390` validates ignored values without the reader's
+  key tracking (see "Ignored values" under round 2).
+
+### PR #91 review, round 2 (review 6252090573 on `aba7e45`, 2026-12-09)
+
+Findings:
+
+1. The claim-key set from `c635a81` kept integer keys in a `HashSet<long>`. Keys chosen to share a hash code
+   make each insert walk one chain, so the check is quadratic. `Cwt.DecodeClaims` reaches it directly, and
+   `Cwt.Verify` reaches it after the signature check.
+2. The CHANGELOG said 2.1.0 accepted the repeated-key examples above it, but 2.1.0 refused chunked text keys. The
+   PR body's "those values were ignored" also covered `alg`, which 2.1.0 refused as an invalid value.
+
+Reproduction, through the public API, with 40,000 integer keys `(k << 32) | k` (400 KB):
+
+| Path | `aba7e45` | `84a74c0` | `main` (2.1.0 decoder) |
+| --- | ---: | ---: | ---: |
+| `Cwt.DecodeClaims` | 1,404 ms | 1 ms | 0 ms |
+| `CoseSign1.Decode`, unprotected integer labels | 1,457 ms | 1,451 ms | 1,462 ms |
+
+Sequential keys took 2 ms or less on every row. I read the runtime source at v10.0.0. `Int64.GetHashCode` is
+`(int)value ^ (int)(value >> 32)`, so these keys all hash to 0. `HashSet<T>` walks the bucket chain on insert.
+It rehashes with randomized hashing only for strings ("Value types never rehash").
+
+Same-class sweep: `HeaderBag` keeps integer header labels and protected integer labels in `HashSet<long>`, and the
+headers are decoded before the signature check. The second row shows that this predates the PR. The owner chose
+on 2026-12-09 to fix it publicly in this PR. Text label and text key sets are `HashSet<string>`, which the runtime
+rehashes with randomized hashing after `HashCollisionThreshold` collisions.
+
+Fix: `6d24693` makes the three integer sets `SortedSet<long>`. Three new tests decode 200,000 colliding keys with a
+5 s bound: CWT claim keys, and header labels in each bucket.
+
+| Test | `aba7e45` | `6d24693` (first run) |
+| --- | ---: | ---: |
+| CWT claim keys | 37.7 s | 53 ms |
+| Protected header labels (both sets) | 30.7 s | 212 ms |
+| Unprotected header labels | 15.6 s | 37 ms |
+
+Reverting any one set to `HashSet<long>` fails its tests: the header label set fails both header rows, the
+protected set fails the protected row, and the claim-key set fails the claims test.
+
+The CHANGELOG adds a Security entry for the header labels. It also corrects the 2.1.0 note: 2.1.0 accepted
+repeated integer keys and repeated definite-length text keys, and refused every chunked text key. The PR body
+names content type, `typ` and `kid` as the ignored values.
+
+#### Adversarial pass 4 (over the sorted-set fix)
+
+It confirmed the sorted sets. `SortedSet<long>` behaves like `HashSet<long>` in every use here (only `Add` and
+`Contains`), each revert mutant fails, and integer labels and claim keys stay linear up to 800,000 keys. It also
+reported:
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | Skipping ignored values through the Strict reader cost more than adversarial pass 1 had measured, before the signature check. | P1 | Yes (`e06aa49`) | Fixed in `84e4390` at the owner's request: ignored values are validated by `CborSkip` |
+| 2 | The Security entry said "Header labels and the new CWT claim-key check now use sorted sets", but text labels and keys keep hash sets. The runtime rehashes those with randomized hashing after 100 collisions. | P3 | Yes | The entry now names integer labels and keys |
+| 3 | The commit message's timing range did not match repeated runs of the protected-bucket test. | P3 | Yes | The message now says "under 0.25 s"; the 2 s bound is now 5 s for slower runners (the mutants take 15 to 37 s) |
+| 4 | Duplicate keys inside an ignored value were refused, a change from 2.1.0 that the CHANGELOG did not mention. | P3 | Yes | Moot: `84e4390` ignores them with the value, as 2.1.0 did |
+
+#### Ignored values (`84e4390`)
+
+`CborSkip.SkipValidated` replaces every `SkipValue()` in the two decoders: six in `CoseSign1Codec` and two in
+`CwtClaimsCodec`. It reads the item with `ReadEncodedValue(disableConformanceModeChecks: true)`, then walks it
+with a Lax reader. Every text string must be valid UTF-8, checked chunk by chunk, and a two-byte simple value must
+not be below 32. A spike showed that a Lax reader reports every `F8 xx` as `SimpleValue`, including two-byte
+`false` and `null`. One-byte `false` and `null` keep their own states and are always valid. Modeled reads keep
+the Strict readers, and the library deduplicates header labels and claim keys itself.
+
+The P3 cost recorded under "Not folded in" came from the reader's key tracking inside ignored values, and the walker
+removes it. Through `CoseSign1.Decode` on `84e4390`:
+
+- A 16 MB message whose unprotected header nests maps as keys decodes in 0 ms (it was 368 ms).
+- A 12 MB header map with 2M entries decodes in 88 ms and allocates 0 MB (it was 111.8 MB).
+
+Behaviour change from the parent: duplicate keys inside an ignored value are ignored with it, as in 2.1.0.
+`DuplicateKeysInsideAnIgnoredHeaderValueAreIgnoredWithIt` (both buckets) and
+`DuplicateKeysInsideAnIgnoredClaimAreIgnoredWithIt` pin this. New rows cover invalid text under a tag, as a nested
+map key and split across chunks in an ignored value, and a two-byte `false`.
+
+| Mutant on `84e4390` | Tests that fail |
+| --- | --- |
+| Strict `SkipValue` restored in the header decoder | both header duplicate-ignored rows |
+| Strict `SkipValue` restored in the claims decoder | the claims duplicate-ignored test |
+| UTF-8 check removed | 19 rows across headers and claims |
+| Chunks skipped without checks | the three chunk-split rows in ignored values |
+| Map keys not validated | the nested-map-key row |
+| Tag content not validated | the three tagged rows |
+| Array items not validated | six header array rows |
+| Simple-value check removed | seven simple-value rows |
+
+Local gate on `84e4390`:
+
+- Release build with warnings as errors: 0 warnings, 0 errors.
+- Tests: 5,287 passed, 0 failed, 0 skipped (COSE 202).
+- AC-6, AC-7 and AC-9 exited 0, and so did all 16 samples. `git diff origin/main...HEAD --check` was clean.
+- Not run locally: AC-1, AC-8, AC-10 and AC-12. `CborSkip` uses only `CborReader` and `Utf8.IsValid`. Hosted CI
+  runs those jobs.
