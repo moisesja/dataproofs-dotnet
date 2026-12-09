@@ -73,15 +73,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - COSE protected and unprotected headers and CWT claims reject invalid UTF-8
   in CBOR text, including text in skipped values. Verification reports
   `MalformedMessage` for headers and `MalformedClaims` for CWT claims.
-  Strict decoding also rejects duplicate encoded map keys and invalid CBOR
-  simple-value encodings. Valid noncanonical encodings remain accepted where
-  supported. Indefinite-length text is now read like definite-length text as a
-  header label, a `crit` label, a CWT claim key and an `alg`, content-type or
-  `typ` value, and an indefinite-length `kid` like a definite one. 2.1.0
-  refused those labels, keys and `alg` values, and ignored those content-type,
-  `typ` and `kid` values.
-  The signing APIs emit the same wire format.
+  Strict decoding also rejects invalid CBOR simple-value encodings.
   Replace or reissue affected external documents with valid CBOR.
+  [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
+
+- A CWT claims set that repeats a claim key fails verification with
+  `MalformedClaims`, and `Cwt.DecodeClaims` throws `CoseException`. Keys are
+  compared by value, as COSE header labels already are. `1` and `0x18 0x01`
+  are the same key, and so are chunked and definite text with the same
+  content. 2.1.0 accepted such claims sets.
+  [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
+
+- Indefinite-length text is now read like definite-length text as a header
+  label, a `crit` label, a CWT claim key and an `alg`, content-type or `typ`
+  value. An indefinite-length `kid` is now read like a definite one. In 2.1.0,
+  chunked labels and claim keys were refused, and a chunked `alg` or `crit`
+  label failed with a different error than its definite form. Chunked
+  content-type, `typ` and `kid` values were ignored. Valid noncanonical
+  encodings remain accepted where supported, and the signing APIs emit the
+  same wire format.
   [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
 
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity

@@ -93,6 +93,7 @@ public sealed class CborDecodingConformanceTests
 
         result.Verified.Should().BeFalse(field);
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
+        result.Failure.Message.Should().Contain("UTF-8", field);
         Cwt.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
             .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
         VcCose.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
@@ -136,6 +137,37 @@ public sealed class CborDecodingConformanceTests
 
         result.Verified.Should().BeFalse(field);
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedClaims, field);
+    }
+
+    // RFC 8949 §5.6.1: integer keys compare by value and text keys by content, whatever the encoding.
+    public static TheoryData<string, byte[]> DuplicateClaimKeys => new()
+    {
+        { "iss in two integer encodings", [0xA2, 0x01, 0x61, 0x61, 0x18, 0x01, 0x61, 0x62] },
+        { "text key, definite and chunked", [0xA2, 0x61, 0x61, 0x01, 0x7F, 0x61, 0x61, 0xFF, 0x02] },
+        { "text key in two chunkings", [0xA2, 0x7F, 0x61, 0x61, 0xFF, 0x01, 0x7F, 0x60, 0x61, 0x61, 0xFF, 0x02] },
+        { "empty text key, chunked and definite", [0xA2, 0x7F, 0xFF, 0x01, 0x60, 0x02] },
+    };
+
+    [Theory]
+    [MemberData(nameof(DuplicateClaimKeys))]
+    public async Task CwtClaimKeysMustBeUniqueByValue(string field, byte[] claims)
+    {
+        Action decode = () => Cwt.DecodeClaims(claims);
+        decode.Should().Throw<CoseException>(field).WithMessage("Duplicate CWT claim key*");
+
+        KeyPair keyPair = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
+        CwtVerificationResult result = Cwt.Verify(await SignClaimsAsync(claims, keyPair), KeyType.Ed25519, keyPair.PublicKey);
+        result.Verified.Should().BeFalse(field);
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedClaims, field);
+    }
+
+    [Fact]
+    public void CwtIntegerAndTextClaimKeysAreDistinct()
+    {
+        // {1: "https://issuer.example", "1": null}: RFC 8949 §5.6.1 keeps integer and text keys apart.
+        byte[] claims = [0xA2, 0x01, 0x76, .. "https://issuer.example"u8, 0x61, 0x31, 0xF6];
+
+        Cwt.DecodeClaims(claims).Issuer.Should().Be("https://issuer.example");
     }
 
     [Fact]
@@ -315,6 +347,138 @@ public sealed class CborDecodingConformanceTests
         VcCose.Verify(encoded, KeyType.Ed25519, keyPair.PublicKey).Verified.Should().BeTrue();
     }
 
+    public static TheoryData<string, bool, bool> DuplicateTextLabels => new()
+    {
+        // field, chunked in the protected bucket, chunked in the unprotected bucket
+        { "definite in both buckets", false, false },
+        { "chunked protected, definite unprotected", true, false },
+        { "definite protected, chunked unprotected", false, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(DuplicateTextLabels))]
+    public void HeaderTextLabelsMustBeUniqueByValue(string field, bool chunkedProtected, bool chunkedUnprotected)
+    {
+        byte[] encoded = TestCose.BuildSign1(
+            writer =>
+            {
+                writer.WriteStartMap(2);
+                writer.WriteInt64(1);
+                writer.WriteInt64(-8);
+                WriteLabel(writer, chunkedProtected);
+                writer.WriteNull();
+                writer.WriteEndMap();
+            },
+            writer =>
+            {
+                writer.WriteStartMap(1);
+                WriteLabel(writer, chunkedUnprotected);
+                writer.WriteNull();
+                writer.WriteEndMap();
+            },
+            [],
+            []);
+
+        CoseSign1.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
+            .Failure!.Message.Should().Contain("Duplicate COSE header label", field);
+
+        static void WriteLabel(CborWriter writer, bool chunked)
+        {
+            if (chunked)
+            {
+                WriteChunkedText(writer, "x-", "label");
+            }
+            else
+            {
+                writer.WriteTextString("x-label");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HeaderIntegerLabelsMustBeUniqueByValue(bool sameBucket)
+    {
+        // alg (1) written as 01 and again as 18 01, a non-shortest encoding of the same label.
+        void WriteAlgTwice(CborWriter writer)
+        {
+            writer.WriteStartMap(2);
+            writer.WriteInt64(1);
+            writer.WriteInt64(-8);
+            writer.WriteEncodedValue([0x18, 0x01]);
+            writer.WriteInt64(-8);
+            writer.WriteEndMap();
+        }
+
+        byte[] encoded = sameBucket
+            ? TestCose.BuildSign1(WriteAlgTwice, null, [], [])
+            : TestCose.BuildSign1(TestCose.ProtectedAlg(-8), writer =>
+                {
+                    writer.WriteStartMap(1);
+                    writer.WriteEncodedValue([0x18, 0x01]);
+                    writer.WriteInt64(-8);
+                    writer.WriteEndMap();
+                }, [], []);
+
+        CoseSign1.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
+            .Failure!.Message.Should().Contain("Duplicate COSE header label 1");
+    }
+
+    [Fact]
+    public void ChunkedAndDefiniteTextLabelsInOneBucketAreDuplicates()
+    {
+        byte[] encoded = TestCose.BuildSign1(
+            TestCose.ProtectedAlg(-8),
+            writer =>
+            {
+                writer.WriteStartMap(2);
+                writer.WriteTextString("x-label");
+                writer.WriteNull();
+                WriteChunkedText(writer, "x-", "label");
+                writer.WriteNull();
+                writer.WriteEndMap();
+            },
+            [],
+            []);
+
+        CoseSign1.Verify(encoded, KeyType.Ed25519, PublicKeyFixture.PublicKey)
+            .Failure!.Message.Should().Contain("Duplicate COSE header label");
+    }
+
+    [Theory]
+    [InlineData(16, CoseVerificationErrorCode.InvalidType)]
+    [InlineData(3, CoseVerificationErrorCode.InvalidContentType)]
+    public async Task VcCoseRefusesChunkedTypOrContentTypeInTheUnprotectedBucket(long label, CoseVerificationErrorCode expected)
+    {
+        KeyPair keyPair = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
+        byte[] encoded = await TestCose.SignSign1Async(
+            new KeyPairSigner(keyPair, TestCose.Crypto),
+            writer =>
+            {
+                writer.WriteStartMap(2);
+                writer.WriteInt64(1);
+                writer.WriteInt64(-8);
+                // The other header, protected and definite, so only the chunked one can fail.
+                writer.WriteInt64(label == 16 ? 3 : 16);
+                writer.WriteTextString(label == 16 ? "application/vc" : "application/vc+cose");
+                writer.WriteEndMap();
+            },
+            writer =>
+            {
+                writer.WriteStartMap(1);
+                writer.WriteInt64(label);
+                WriteChunkedText(writer, "application/", label == 16 ? "vc+cose" : "vc");
+                writer.WriteEndMap();
+            },
+            "{}"u8.ToArray());
+
+        CoseSign1VerificationResult result = VcCose.Verify(encoded, KeyType.Ed25519, keyPair.PublicKey);
+
+        result.Failure!.Code.Should().Be(expected);
+        result.Failure.Message.Should().Contain("unprotected bucket");
+    }
+
     public static TheoryData<string, Action<CborWriter, Action<CborWriter>>> TextPositions => new()
     {
         { "alg text", (writer, writeText) =>
@@ -349,6 +513,8 @@ public sealed class CborDecodingConformanceTests
         CoseVerificationFailure expected = CoseSign1.Verify(definite, KeyType.Ed25519, PublicKeyFixture.PublicKey).Failure!;
         CoseVerificationFailure actual = CoseSign1.Verify(chunked, KeyType.Ed25519, PublicKeyFixture.PublicKey).Failure!;
 
+        expected.Code.Should().BeOneOf(CoseVerificationErrorCode.UnsupportedAlgorithm, CoseVerificationErrorCode.UnknownCriticalHeader);
+        expected.Message.Should().Contain("\"x-text\"", position);
         actual.Code.Should().Be(expected.Code, position);
         actual.Message.Should().Be(expected.Message, position);
     }

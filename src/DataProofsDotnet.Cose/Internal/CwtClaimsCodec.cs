@@ -76,6 +76,11 @@ internal static class CwtClaimsCodec
         string? issuer = null, subject = null, audience = null;
         DateTimeOffset? exp = null, nbf = null, iat = null;
         byte[]? cwtId = null;
+
+        // RFC 8949 §5.6.1: keys are compared by value, whatever their encoding (integer width,
+        // chunked text), so uniqueness is checked here and not left to the CBOR reader.
+        var integerKeys = new HashSet<long>();
+        var textKeys = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             var reader = new CborReader(encodedClaimsSet, CborConformanceMode.Strict);
@@ -87,6 +92,12 @@ internal static class CwtClaimsCodec
                     case CborReaderState.UnsignedInteger:
                     case CborReaderState.NegativeInteger:
                         long key = reader.ReadInt64();
+                        if (!integerKeys.Add(key))
+                        {
+                            error = $"Duplicate CWT claim key {key} (RFC 8949 §5.6.1).";
+                            return false;
+                        }
+
                         switch (key)
                         {
                             case IssKey:
@@ -119,7 +130,12 @@ internal static class CwtClaimsCodec
 
                     case CborReaderState.TextString:
                     case CborReaderState.StartIndefiniteLengthTextString:
-                        reader.ReadTextString();
+                        if (!textKeys.Add(reader.ReadTextString()))
+                        {
+                            error = "Duplicate CWT claim key: a text key appears twice (RFC 8949 §5.6.1).";
+                            return false;
+                        }
+
                         reader.SkipValue(); // text claim keys (RFC 8392 §3) are not modeled in v1
                         break;
 
