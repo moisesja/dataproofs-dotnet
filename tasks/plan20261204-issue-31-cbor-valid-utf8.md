@@ -178,7 +178,7 @@ passed under each. For finding 6 I probed head and base: both gave the same resu
 | 3 | The chunk-split row had no valid chunked control. Refusing every indefinite-length `iss` passed every test. | P3 | Yes (test gap) | Fixed in `7fc919d` |
 | 4 | The §3.3 test comments misstated the rule for simple values 24 to 31. | P3 | Yes | Already fixed in `25d848f` |
 | 5 | Header invalid UTF-8 was untested through `Cwt.Verify` and `VcCose.Verify`. Duplicate keys inside a skipped header value were untested. The header simple-value test checked `Verify` only. | P3 | Yes (test gap) | The first two already fixed in `25d848f`; the `Decode` assertion added in `7fc919d` |
-| 6 | "Valid noncanonical encodings remain accepted where supported" leaves an exception unstated. Indefinite-length text is refused as a header label or claim key and ignored as a `typ` value. A chunked `iss` decodes. | P3 | No (same on base) | Owner's call |
+| 6 | "Valid noncanonical encodings remain accepted where supported" leaves an exception unstated. Indefinite-length text is refused as a header label or claim key and ignored as a `typ` value. A chunked `iss` decodes. | P3 | No (same on base) | Fixed in `84a74c0` at the owner's request (below) |
 | 7 | In `HeaderTextMustBeValidUtf8`, `Verified.Should().BeFalse` cannot fail, because every header row has an empty signature. The failure code and `Decode` assertions are the ones that discriminate. | P3 nit | Yes | Kept; the test name claims no more |
 
 Fix: `7fc919d` adds the two protected-bucket rows. It runs the ignored-header-value theory in both
@@ -197,12 +197,102 @@ valid chunks. With those tests, each of the six mutants fails its target:
 Local gate on `7fc919d`: Release build with warnings as errors, 0 warnings. 5,252 tests passed,
 0 failed, 0 skipped (COSE 167). `git diff origin/main...HEAD --check` was clean.
 
+#### Chunked strings (pass 2 finding 6, fixed at the owner's request on 2026-12-08)
+
+I swept for every type check that accepted only a definite-length string. Seven sites read text or
+a byte string only in definite-length form. `ParseHeaderMap` text labels, `ReadCriticalHeaders`
+text labels and `CwtClaimsCodec` text claim keys refused chunked strings. The `alg` text branch
+reported them as an invalid value. The content-type, `typ` and `kid` branches ignored them. The
+outer protected bytes, payload and signature already use `ReadByteString`, which joins chunks.
+Neither codec file changed between `v2.1.0` and `origin/main`.
+
+Tests first, on the decoder before the fix (`d6fcfc2`), six tests failed for the stated reason:
+
+- `CoseAcceptsChunkedTextAndByteStringsInHeaders`: chunked header labels refused.
+- `VcCoseVerifiesChunkedTypAndContentType`: a validly signed envelope with chunked `typ` and
+  content type returned `InvalidType`.
+- `ChunkedHeaderTextIsReadLikeDefiniteText`:
+  - for `alg`, a different failure message ("neither an integer nor a text string");
+  - for `crit`, `MalformedMessage` instead of `UnknownCriticalHeader`.
+- `CwtAcceptsValidNoncanonicalMapWithRichUtf8`: a chunked claim key refused.
+- The new claims row with a chunked key split inside a scalar: a shape error instead of a
+  malformed-claims error.
+
+Fix: `84a74c0` adds the indefinite-length state to each of the seven checks. Each check then calls
+the same `ReadTextString` or `ReadByteString`. `d6fcfc2` first moves the hand-signed COSE_Sign1
+helper into `TestCose`, as a separate refactor commit that passes alone.
+
+Mutants on `84a74c0`. Each reverts one site:
+
+| Reverted site | Tests that fail |
+| --- | --- |
+| Header text label | chunked header acceptance; `crit` equivalence |
+| `alg` text | `alg` equivalence |
+| Content type | chunked header acceptance; signed VC-COSE |
+| `kid` | chunked header acceptance |
+| `typ` | chunked header acceptance; signed VC-COSE |
+| `crit` text label | `crit` equivalence |
+| Claim key | the claims acceptance control (the tests-first run above) |
+| Claim key read through an unchecked skip | the claim-key UTF-8 rows, decode-only and signed |
+
+All 17 UTF-8 call-site mutants still fail at their new line numbers.
+
+Local gate on `84a74c0`:
+
+- Release build with warnings as errors: 0 warnings, 0 errors.
+- Solution tests: 5,260 passed, 0 failed, 0 skipped (COSE 175).
+- AC-6, AC-7 and AC-9 exited 0, and so did all 16 samples. `git diff origin/main...HEAD --check`
+  was clean.
+- Not run locally: AC-1, AC-8, AC-10 and AC-12. The decoder change adds no dependency or
+  reflection. Hosted CI runs those jobs.
+
+#### Adversarial pass 3 (over `84a74c0`, the chunked-string commit)
+
+It found no bypass, no exception escape and no unbounded cost introduced by the chunked reads.
+All seven revert mutants fail; a chunked read of 8M one-byte chunks costs about 1.2 times
+the same input as definite labels. I reproduced findings 1 and 2 through the public API on the
+head, the parent and `main`; findings 3 by the mutants below.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | CWT claim keys were left to the CBOR reader to deduplicate, and it compares encodings. Repeated claim keys still decoded in some shapes, so the CHANGELOG sentence "Strict decoding also rejects duplicate encoded map keys" overstated it. 2.1.0 accepted every repeated claim key. | P2 | No | Fixed in `c635a81` at the owner's request (2026-12-08): claim keys are compared by value; the sentence is replaced |
+| 2 | Chunked claim keys let `{"a": 1, (_ "a"): 2}` decode. | P3 | Yes (`84a74c0`) | Fixed in `c635a81` |
+| 3 | Four mutants passed every test: chunked text labels compared unequal to definite ones; a chunked `typ` always marked protected; every text `alg` reported as an invalid value; text-label deduplication removed (that gap predates this PR). The chunk-split header rows asserted only the failure code. | P3 | Yes (test gaps) | Fixed in `c635a81` |
+| 4 | The fix commit's message said a chunked `alg` had been ignored, and "2.1.0 refused those labels" read as if chunked `crit` labels now pass. | P3 | Yes | Message corrected before the push; CHANGELOG reworded |
+| 5 | CWT integer claim keys were compared by encoding, so `1` and `18 01` were two keys. | P3 | No | Fixed in `c635a81` with finding 1 |
+
+Fix: `c635a81` keeps a set of integer keys and a set of text keys (ordinal) in `CwtClaimsCodec`.
+A repeated key returns `Duplicate CWT claim key …`, which `Cwt.Verify` reports as
+`MalformedClaims`. This mirrors `HeaderBag.TryClaimLabel` for header labels. New tests:
+
+- `CwtClaimKeysMustBeUniqueByValue`: four rows, through `DecodeClaims` and a signed
+  `Cwt.Verify`. `CwtIntegerAndTextClaimKeysAreDistinct` is the control: `1` and `"1"` are two
+  keys.
+- `HeaderIntegerLabelsMustBeUniqueByValue` and `HeaderTextLabelsMustBeUniqueByValue`, with
+  `ChunkedAndDefiniteTextLabelsInOneBucketAreDuplicates`.
+- `VcCoseRefusesChunkedTypOrContentTypeInTheUnprotectedBucket`.
+- `ChunkedHeaderTextIsReadLikeDefiniteText` now also pins the definite outcome, and every
+  invalid-UTF-8 header row asserts a UTF-8 reason.
+
+| Mutant on `c635a81` | Tests that fail |
+| --- | --- |
+| Integer claim-key check removed | iss in two integer encodings |
+| Text claim-key check removed | the three text-key rows |
+| Integer and text keys pooled as strings | the integer-versus-text control |
+| Chunked text labels compare unequal | the three chunked duplicate-label tests |
+| Chunked `typ` always protected | the unprotected-bucket VC-COSE test (and an existing VC-COSE test) |
+| Every text `alg` is an invalid value | the `alg` row of the equivalence theory |
+| Text-label deduplication removed | the four duplicate-text-label tests |
+| Integer-label deduplication removed | both integer-label rows and an existing cross-bucket test |
+
+Local gate on `c635a81`: Release build with warnings as errors, 0 warnings; 5,273 tests passed,
+0 failed, 0 skipped (COSE 188). AC-6, AC-7, AC-9 and all 16 samples exited 0 on the same
+production code, before an amend removed two test rows. `git diff origin/main...HEAD --check`
+was clean.
+
 #### Not folded in (owner's call)
 
 - Finding 1, the Strict pre-signature cost. On 2026-12-08 the owner chose to keep the Strict
   readers and record the cost as P3. For comparison, a 13.9 MB JSON object with 1M members parsed
   with `AllowDuplicateProperties = false`, as the JOSE headers are, allocated 32.6 MB in 136 ms.
   The library has no COSE size cap, so callers bound input size.
-- Pass 2 finding 6, indefinite-length text as a header label, claim key or `typ` value. It is
-  pre-existing, and the docs say "where supported". The owner chooses between naming the exception
-  in FR-19 and the CHANGELOG, and a follow-up issue.
