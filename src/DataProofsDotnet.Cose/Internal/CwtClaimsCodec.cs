@@ -123,7 +123,7 @@ internal static class CwtClaimsCodec
                                 cwtId = reader.ReadByteString();
                                 break;
                             default:
-                                reader.SkipValue(); // unregistered integer claim key: ignored in v1
+                                CborSkip.SkipValidated(reader); // unregistered integer claim key: ignored in v1
                                 break;
                         }
 
@@ -137,7 +137,7 @@ internal static class CwtClaimsCodec
                             return false;
                         }
 
-                        reader.SkipValue(); // text claim keys (RFC 8392 §3) are not modeled in v1
+                        CborSkip.SkipValidated(reader); // text claim keys (RFC 8392 §3) are not modeled in v1
                         break;
 
                     default:

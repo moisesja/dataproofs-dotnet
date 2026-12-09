@@ -236,7 +236,7 @@ internal static class CoseSign1Codec
                         bag.NoteProtectedLabel(textLabel);
                     }
 
-                    reader.SkipValue(); // unknown application-defined text label: ignored unless listed in crit
+                    CborSkip.SkipValidated(reader); // unknown application-defined text label: ignored unless listed in crit
                     break;
 
                 default:
@@ -264,7 +264,7 @@ internal static class CoseSign1Codec
                         break;
                     default:
                         bag.AlgorithmValueInvalid = true;
-                        reader.SkipValue();
+                        CborSkip.SkipValidated(reader);
                         break;
                 }
 
@@ -292,7 +292,7 @@ internal static class CoseSign1Codec
                         bag.ContentTypeIsProtected = isProtected;
                         break;
                     default:
-                        reader.SkipValue(); // invalid content-type value shape: leave unmodeled
+                        CborSkip.SkipValidated(reader); // invalid content-type value shape: leave unmodeled
                         break;
                 }
 
@@ -305,7 +305,7 @@ internal static class CoseSign1Codec
                 }
                 else
                 {
-                    reader.SkipValue();
+                    CborSkip.SkipValidated(reader);
                 }
 
                 break;
@@ -318,13 +318,13 @@ internal static class CoseSign1Codec
                 }
                 else
                 {
-                    reader.SkipValue(); // RFC 9596 also allows uint typ values; not modeled in v1
+                    CborSkip.SkipValidated(reader); // RFC 9596 also allows uint typ values; not modeled in v1
                 }
 
                 break;
 
             default:
-                reader.SkipValue(); // unknown non-critical header: ignored
+                CborSkip.SkipValidated(reader); // unknown non-critical header: ignored
                 break;
         }
     }

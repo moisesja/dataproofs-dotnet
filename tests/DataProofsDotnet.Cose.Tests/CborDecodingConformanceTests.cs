@@ -115,6 +115,9 @@ public sealed class CborDecodingConformanceTests
         { "ignored value of a text claim key", [0xA1, 0x61, 0x78, .. IncompleteUtf8Text] },
         // RFC 8949 §3.3: 0xF8 followed by a byte below 0x20 is not well-formed.
         { "simple value 0 in the two-byte encoding", [0xA1, 0x18, 0x2A, 0xF8, 0x00] },
+        { "false in the two-byte encoding", [0xA1, 0x18, 0x2A, 0xF8, 0x14] },
+        { "invalid text under a tag in an ignored claim", [0xA1, 0x18, 0x2A, 0xC0, .. IncompleteUtf8Text] },
+        { "ignored claim split inside a scalar across chunks", [0xA1, 0x18, 0x2A, .. SplitScalarChunks] },
     };
 
     [Theory]
@@ -233,9 +236,12 @@ public sealed class CborDecodingConformanceTests
     // RFC 8949 §3.3: 0xF8 followed by a byte below 0x20 is not well-formed.
     [InlineData("simple value 0 in the two-byte encoding", false, new byte[] { 0xF8, 0x00 })]
     [InlineData("simple value 0 in the two-byte encoding", true, new byte[] { 0xF8, 0x00 })]
-    // {0: null, 0: null} inside an ignored extension header.
-    [InlineData("duplicate encoded keys in a nested map", false, new byte[] { 0xA2, 0x00, 0xF6, 0x00, 0xF6 })]
-    [InlineData("duplicate encoded keys in a nested map", true, new byte[] { 0xA2, 0x00, 0xF6, 0x00, 0xF6 })]
+    [InlineData("false in the two-byte encoding", false, new byte[] { 0xF8, 0x14 })]
+    // Invalid text under a tag, and as a key of a nested map.
+    [InlineData("invalid text under a tag", false, new byte[] { 0xC0, 0x61, 0xC2 })]
+    [InlineData("invalid text as a nested map key", true, new byte[] { 0xA1, 0x61, 0xC2, 0xF6 })]
+    // RFC 8949 §3.2.3: a scalar split across the chunks of an ignored text string.
+    [InlineData("text split inside a scalar across chunks", false, new byte[] { 0x7F, 0x61, 0xC3, 0x61, 0xA9, 0xFF })]
     public void IgnoredHeaderValuesMustBeStrictCbor(string field, bool isProtected, byte[] value)
     {
         byte[] encoded = BuildWithHeaderEntry(isProtected, writer =>
@@ -248,6 +254,30 @@ public sealed class CborDecodingConformanceTests
             .Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage, field);
         Action decode = () => CoseSign1.Decode(encoded);
         decode.Should().Throw<CoseException>(field);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DuplicateKeysInsideAnIgnoredHeaderValueAreIgnoredWithIt(bool isProtected)
+    {
+        // {42: {0: null, 0: null}}: the value is not modeled, so its keys are not checked for uniqueness.
+        byte[] encoded = BuildWithHeaderEntry(isProtected, writer =>
+        {
+            writer.WriteInt64(42);
+            writer.WriteEncodedValue([0xA2, 0x00, 0xF6, 0x00, 0xF6]);
+        });
+
+        CoseSign1.Decode(encoded).Algorithm.Should().Be(CoseAlgorithm.EdDsa);
+    }
+
+    [Fact]
+    public void DuplicateKeysInsideAnIgnoredClaimAreIgnoredWithIt()
+    {
+        // {42: {0: null, 0: null}, 1: "https://issuer.example"}
+        byte[] claims = [0xA2, 0x18, 0x2A, 0xA2, 0x00, 0xF6, 0x00, 0xF6, 0x01, 0x76, .. "https://issuer.example"u8];
+
+        Cwt.DecodeClaims(claims).Issuer.Should().Be("https://issuer.example");
     }
 
     private static Task<byte[]> SignClaimsAsync(byte[] claims, KeyPair keyPair) =>
