@@ -13,7 +13,8 @@ namespace DataProofsDotnet;
 /// Byte conventions match NetCrypto/NetCid: raw 32 bytes for Ed25519/X25519, SEC1
 /// compressed points for the NIST and secp256k1 curves (33/49/67 bytes), and compressed
 /// G1/G2 points for BLS12-381. Raw and Multikey imports require canonical key
-/// lengths. NetCrypto validates NIST and secp256k1 points on their curves and
+/// lengths, and JWK import requires an Ed25519 or X25519 <c>x</c> of exactly 32 bytes.
+/// NetCrypto validates NIST and secp256k1 points on their curves and
 /// validates compressed BLS12-381 points through all three import factories.
 /// Instances are immutable and thread-safe.
 /// </remarks>
@@ -78,6 +79,7 @@ public sealed class PublicKeyMaterial
     /// <summary>
     /// Creates key material from a public <see cref="JsonWebKey"/> (the single
     /// Microsoft.IdentityModel.Tokens type admitted by this library's API surface).
+    /// Ed25519 and X25519 public keys must decode to exactly 32 bytes.
     /// EC coordinates are validated on-curve and normalized to compressed SEC1 form.
     /// BLS public keys are validated as canonical compressed points in the prime-order subgroup,
     /// with the identity excluded.
@@ -102,6 +104,11 @@ public sealed class PublicKeyMaterial
         try
         {
             var (keyType, publicKey) = JwkConverter.ExtractPublicKey(jwk);
+            if (keyType is KeyType.Ed25519 or KeyType.X25519)
+            {
+                ValidateCanonicalKeyLength(keyType, publicKey.Length, nameof(publicKeyJwk));
+            }
+
             return new PublicKeyMaterial(keyType, publicKey);
         }
         catch (Exception ex) when (isBls && IsBlsValidatorUnavailable(ex))
@@ -119,11 +126,7 @@ public sealed class PublicKeyMaterial
     private static PublicKeyMaterial FromCanonicalKey(KeyType keyType, ReadOnlySpan<byte> keyBytes, string parameterName)
     {
         // Reject the wrong length before NetCrypto copies the supplied buffer.
-        if (!keyType.IsValidKeyLength(keyBytes.Length))
-        {
-            throw new ArgumentException(
-                $"Invalid public key length {keyBytes.Length} for key type {keyType}.", parameterName);
-        }
+        ValidateCanonicalKeyLength(keyType, keyBytes.Length, parameterName);
 
         try
         {
@@ -154,5 +157,14 @@ public sealed class PublicKeyMaterial
         return exception is DllNotFoundException or EntryPointNotFoundException
             or BadImageFormatException or PlatformNotSupportedException
             || (initializationFailed && exception is InvalidOperationException);
+    }
+
+    private static void ValidateCanonicalKeyLength(KeyType keyType, int length, string parameterName)
+    {
+        if (!keyType.IsValidKeyLength(length))
+        {
+            throw new ArgumentException(
+                $"Invalid public key length {length} for key type {keyType}.", parameterName);
+        }
     }
 }
