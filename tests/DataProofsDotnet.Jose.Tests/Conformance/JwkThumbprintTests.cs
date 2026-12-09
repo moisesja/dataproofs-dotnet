@@ -79,6 +79,7 @@ public sealed class JwkThumbprintTests
     [InlineData(KeyType.X25519)]
     [InlineData(KeyType.P256)]
     [InlineData(KeyType.P384)]
+    [InlineData(KeyType.P521)]
     [InlineData(KeyType.Secp256k1)]
     public void Thumbprint_is_stable_across_multikey_jwk_round_trips(KeyType keyType)
     {
@@ -88,11 +89,15 @@ public sealed class JwkThumbprintTests
         var original = JwkThumbprint.ComputeBase64Url(jwk);
 
         var multikey = JwkConversion.ToMultikey(jwk);
-        var roundTripped = JwkConversion.FromMultikey(multikey);
+        const string kid = "did:example:alice#public-key";
+        var roundTripped = JwkConversion.FromMultikey(multikey, kid);
         var afterRoundTrip = JwkThumbprint.ComputeBase64Url(roundTripped);
 
         afterRoundTrip.Should().Be(original,
             because: "AC-3 step 2: a Multikey↔JWK round-trip must not change the RFC 7638 thumbprint.");
+        roundTripped.Kid.Should().Be(kid);
+        roundTripped.D.Should().BeNull();
+        JwkConversion.FromMultikey(multikey).Kid.Should().BeNull();
 
         // Second hop for stability.
         JwkConversion.ToMultikey(roundTripped).Should().Be(multikey);

@@ -104,6 +104,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from valid keys carry a 32-byte `x` and remain accepted.
   [Issue #94](https://github.com/moisesja/dataproofs-dotnet/issues/94)
 
+- JOSE `JwkConversion.FromMultikey` and `JwkConversion.ToMultikey` report an invalid EC
+  point as `MalformedJoseException`. When NetCrypto's conversion refuses the point, its
+  error is the inner exception. Both methods threw `CryptographicException` for an
+  off-curve NIST point. For an off-curve secp256k1 point, `FromMultikey` threw a bare
+  `ArgumentException` and `ToMultikey` threw `CryptographicException`.
+  [Issue #93](https://github.com/moisesja/dataproofs-dotnet/issues/93)
+
 - `bbs-2023` verification now propagates caller cancellation, as the other Data Integrity
   suites do. The built-in RDFC canonicalizer preserves a cancellation that the context loader
   throws itself, unless its `InnerException` is a `TimeoutException`, the shape of an
@@ -225,6 +232,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
 
 ### Changed
+
+- JOSE `JwkConversion.FromMultikey` refuses BLS12-381 G1 and G2 Multikeys with
+  `MalformedJoseException`. Earlier versions returned an unvalidated JOSE `Jwk` for them,
+  the identity point included, which `ToMultikey` and `ExtractPublicKey` then refused.
+  For G2 this is an accept-set narrowing of spec-valid input. W3C Controlled Identifiers
+  1.0 §2.2.2 defines the G2 Multikey header, and Example 1 of the W3C BBS cryptosuite
+  specification is such a key. That section defines no G1 header. This library's own
+  output is among the refused input: Core `PublicKeyMaterial.ToMultikey()` emits BLS
+  Multikeys. For validated conversion, use Core
+  `PublicKeyMaterial.FromMultikey(value).ToJsonWebKey()`, which returns a `JsonWebKey`.
+  [Issue #93](https://github.com/moisesja/dataproofs-dotnet/issues/93)
 
 - A built-in `bbs-2023` language-map pointer discloses the requested translation.
   Earlier selectors could also copy a sibling language key such as `id`. If that

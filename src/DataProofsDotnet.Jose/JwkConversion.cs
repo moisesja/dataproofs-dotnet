@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.IdentityModel.Tokens;
 using NetCid;
 using NetCrypto;
@@ -105,7 +106,10 @@ public static class JwkConversion
     /// via NetCid (PRD FR-15).
     /// </summary>
     /// <param name="jwk">A JWK whose public material to encode. Private members are ignored.</param>
-    /// <exception cref="MalformedJoseException">When the JWK is malformed or its key type has no multicodec mapping.</exception>
+    /// <exception cref="ArgumentNullException">When <paramref name="jwk"/> is null.</exception>
+    /// <exception cref="MalformedJoseException">When no public key can be read from the JWK (an unsupported
+    /// or missing key type or curve, an undecodable coordinate, or an OKP <c>x</c> that is not 32 bytes), or
+    /// when its EC point is invalid.</exception>
     public static string ToMultikey(Jwk jwk)
     {
         ArgumentNullException.ThrowIfNull(jwk);
@@ -115,7 +119,7 @@ public static class JwkConversion
         {
             (keyType, raw) = ExtractPublicKey(jwk);
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
             throw new MalformedJoseException("JWK cannot be converted to Multikey: unsupported or malformed key.", ex);
         }
@@ -127,9 +131,17 @@ public static class JwkConversion
     /// <see cref="Jwk"/> via NetCid (PRD FR-15). EC points are decompressed to JWK
     /// <c>x</c>/<c>y</c> coordinates by NetCrypto.
     /// </summary>
+    /// <remarks>
+    /// Supports Ed25519, X25519, P-256, P-384, P-521, and secp256k1. For validated
+    /// BLS12-381 conversion, call <see cref="PublicKeyMaterial.FromMultikey"/> and then
+    /// <see cref="PublicKeyMaterial.ToJsonWebKey"/> to obtain a <see cref="JsonWebKey"/>.
+    /// </remarks>
     /// <param name="publicKeyMultibase">The <c>z</c>-prefixed base58-btc Multikey string.</param>
     /// <param name="kid">Optional key identifier to carry on the resulting JWK.</param>
-    /// <exception cref="MalformedJoseException">When the value is not a valid Multikey or carries an unsupported key type.</exception>
+    /// <exception cref="ArgumentNullException">When <paramref name="publicKeyMultibase"/> is null.</exception>
+    /// <exception cref="ArgumentException">When <paramref name="publicKeyMultibase"/> is empty.</exception>
+    /// <exception cref="MalformedJoseException">When the value is malformed, has an invalid EC point,
+    /// or uses an unsupported key type such as BLS12-381.</exception>
     public static Jwk FromMultikey(string publicKeyMultibase, string? kid = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(publicKeyMultibase);
@@ -146,7 +158,18 @@ public static class JwkConversion
             throw new MalformedJoseException($"Multikey codec 0x{codec:X} has no NetCrypto key-type mapping.", ex);
         }
 
-        return ToPublicJwk(keyType, raw, kid);
+        if (keyType is KeyType.Bls12381G1 or KeyType.Bls12381G2)
+            throw new MalformedJoseException(
+                "JOSE Multikey conversion does not support BLS12-381 keys. Use Core PublicKeyMaterial.FromMultikey instead.");
+
+        try
+        {
+            return ToPublicJwk(keyType, raw, kid);
+        }
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
+        {
+            throw new MalformedJoseException("Multikey cannot be converted to a JWK: invalid public key.", ex);
+        }
     }
 
     private static bool IsValid32ByteKey(string? x)
