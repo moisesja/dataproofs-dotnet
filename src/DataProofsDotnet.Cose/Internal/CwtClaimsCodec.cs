@@ -78,8 +78,9 @@ internal static class CwtClaimsCodec
         byte[]? cwtId = null;
 
         // RFC 8949 §5.6.1: keys are compared by value, whatever their encoding (integer width,
-        // chunked text), so uniqueness is checked here and not left to the CBOR reader.
-        var integerKeys = new HashSet<long>();
+        // chunked text), so uniqueness is checked here and not left to the CBOR reader. Integer keys
+        // go in a sorted set: distinct longs can share a hash code, which makes a hash set quadratic.
+        var integerKeys = new SortedSet<long>();
         var textKeys = new HashSet<string>(StringComparer.Ordinal);
         try
         {

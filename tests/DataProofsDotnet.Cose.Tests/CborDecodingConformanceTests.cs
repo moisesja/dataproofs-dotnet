@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Formats.Cbor;
 using DataProofsDotnet.Cose.Tests.TestSupport;
 using FluentAssertions;
@@ -159,6 +160,51 @@ public sealed class CborDecodingConformanceTests
         CwtVerificationResult result = Cwt.Verify(await SignClaimsAsync(claims, keyPair), KeyType.Ed25519, keyPair.PublicKey);
         result.Verified.Should().BeFalse(field);
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedClaims, field);
+    }
+
+    // A long's hash code folds its two 32-bit halves together, so every (k << 32) | k shares hash code 0.
+    // A hash set walks one collision chain per insert for these keys: quadratic in the key count.
+    private const int CollidingKeyCount = 200_000;
+
+    private static byte[] CollidingIntegerKeyMap()
+    {
+        var writer = new CborWriter(CborConformanceMode.Lax);
+        writer.WriteStartMap(CollidingKeyCount);
+        for (long k = 1; k <= CollidingKeyCount; k++)
+        {
+            writer.WriteInt64((k << 32) | k);
+            writer.WriteNull();
+        }
+
+        writer.WriteEndMap();
+        return writer.Encode();
+    }
+
+    [Fact]
+    public void CwtClaimKeysWithCollidingHashCodesDecodeInBoundedTime()
+    {
+        byte[] claims = CollidingIntegerKeyMap();
+
+        var stopwatch = Stopwatch.StartNew();
+        Cwt.DecodeClaims(claims);
+        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HeaderLabelsWithCollidingHashCodesDecodeInBoundedTime(bool isProtected)
+    {
+        byte[] labels = CollidingIntegerKeyMap();
+        byte[] encoded = TestCose.BuildSign1(
+            isProtected ? writer => writer.WriteEncodedValue(labels) : TestCose.ProtectedAlg(-8),
+            isProtected ? null : writer => writer.WriteEncodedValue(labels),
+            [],
+            []);
+
+        var stopwatch = Stopwatch.StartNew();
+        CoseSign1.Decode(encoded);
+        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

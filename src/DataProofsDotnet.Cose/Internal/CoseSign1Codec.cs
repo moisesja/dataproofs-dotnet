@@ -475,9 +475,12 @@ internal static class CoseSign1Codec
 /// <summary>Mutable parse-time header accumulator; never escapes the codec/message internals.</summary>
 internal sealed class HeaderBag
 {
-    private readonly HashSet<long> _intLabels = [];
+    // Integer labels are attacker-chosen and read before the signature check. A long's hash code folds
+    // its two halves together, so distinct labels can share one and make a hash set quadratic; a sorted
+    // set costs O(log n) per label whatever the values.
+    private readonly SortedSet<long> _intLabels = [];
     private readonly HashSet<string> _textLabels = [];
-    private readonly HashSet<long> _protectedIntLabels = [];
+    private readonly SortedSet<long> _protectedIntLabels = [];
     private readonly HashSet<string> _protectedTextLabels = [];
 
     internal long? AlgorithmId { get; set; }

@@ -81,7 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MalformedClaims`, and `Cwt.DecodeClaims` throws `CoseException`. Keys are
   compared by value, as COSE header labels already are. `1` and `0x18 0x01`
   are the same key, and so are chunked and definite text with the same
-  content. 2.1.0 accepted such claims sets.
+  content. 2.1.0 accepted repeated integer keys and repeated definite-length
+  text keys. It refused any chunked text key, as the entry below explains.
   [Issue #31](https://github.com/moisesja/dataproofs-dotnet/issues/31)
 
 - Indefinite-length text is now read like definite-length text as a header
@@ -242,6 +243,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
 ### Security
+
+- **COSE integer header labels no longer make decoding quadratic.** 2.1.0 tracked integer
+  header labels in a hash set while decoding the headers, before the signature check.
+  Distinct labels can share a hash code, and each such label walked the whole collision chain.
+  On a macOS arm64 test machine, 40,000 such labels in the unprotected bucket (400 KB) took
+  about 1.5 s to decode. Integer header labels and the new check on integer CWT claim keys
+  now use sorted sets, so the cost of a label does not depend on its hash code. On the same
+  machine, 200,000 such labels now decode in under 0.25 s.
+  [PR #91](https://github.com/moisesja/dataproofs-dotnet/pull/91)
 
 - **Upgraded NetCrypto to 1.9.1.** The BBS verification defects fixed in NetCrypto 1.8.0 could
   cause verifiers to accept invalid derived proofs. Default restores of every published
