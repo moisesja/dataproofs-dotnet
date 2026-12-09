@@ -71,3 +71,27 @@ records both.
 
 **Not folded in (owner's call):** EC JWK coordinate widths (row 2). Refusing them would narrow RFC-invalid input, but
 I have not measured which producers emit trimmed coordinates. Proposed home: a follow-up issue.
+
+### PR #95 review, round 1 (review 6253264843 on `16e58cf`, 2026-12-09T02:43:11Z)
+
+**Finding:** the branch conflicted with `main` in `CHANGELOG.md` once #91 merged as `b2e9825`. Both sides added
+entries after #31's invalid-UTF-8 note under Unreleased → Fixed. The reviewer asked to keep all three entries and
+rerun CI. The review found the code change ready.
+
+**Reproduction:** `git merge origin/main` on `16e58cf` stopped with a conflict in `CHANGELOG.md` only.
+
+**Fix:** merge commit `f9b9663` brings `main` in by merge, with no rewrite of pushed history. The resolution keeps
+#31's duplicate CWT claim-key entry and its indefinite-length text entry, then #94's entry. Over `origin/main`, the
+merged tree adds exactly the lines that `e06aa49..16e58cf` adds, in all six files.
+
+**Gate on `f9b9663`** (macOS arm64):
+
+- Release build `--no-incremental` `/warnaserror`: 0 warnings, 0 errors.
+- Tests: 5,316 passed, 0 failed, 0 skipped. ApiSurface 8, DI 11, Cose 221, Jose 2,071, Core 806, Legacy 617,
+  Rdfc 1,582.
+- ac-6, ac-7 and ac-9 exit 0. All 16 samples exit 0.
+- `git diff origin/main...HEAD --check` is clean.
+- Not run locally: ac-1, ac-8, ac-10 and ac-12. The merge changes no source line beyond the reviewed diff, so hosted
+  CI on the pushed head covers them.
+
+No adversarial pass ran over the merge. It adds no source change, and its only new text is the conflict resolution.
