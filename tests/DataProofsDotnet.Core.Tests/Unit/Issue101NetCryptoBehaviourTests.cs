@@ -2,6 +2,7 @@ using System.Text.Json;
 using DataProofsDotnet.Core.Tests.TestSupport;
 using DataProofsDotnet.DataIntegrity;
 using FluentAssertions;
+using Microsoft.IdentityModel.Tokens;
 using NetCrypto;
 using Xunit;
 
@@ -32,6 +33,41 @@ public class Issue101NetCryptoBehaviourTests
         var act = () => new DataIntegrityProofPipeline().AddProofAsync(document, options, signer, new CancellationToken(canceled: true));
 
         await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void FromJsonWebKey_ReportsAnUnsupportedCurveWithoutRepeatingIt()
+    {
+        // NetCrypto 2.0.0 names its parameter and lists the supported curves; 1.9.1 named none
+        // and repeated the JWK's curve text in the message.
+        var jwk = new JsonWebKey { Kty = "OKP", Crv = "Ed448", X = Base64UrlEncoder.Encode(new byte[57]) };
+
+        var thrown = FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(jwk))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("jwk").Which;
+        thrown.Message.Should().NotContain("Ed448");
+    }
+
+    public static TheoryData<string, string?> UnreadableOkpKeys() => new()
+    {
+        { "Ed25519", Base64UrlEncoder.Encode(new byte[31]) },
+        { "X25519", Base64UrlEncoder.Encode(new byte[33]) },
+        { "Ed25519", "" },
+        { "X25519", null },
+        { "Ed25519", "!!!!" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnreadableOkpKeys))]
+    public void FromJsonWebKey_NamesPublicKeyJwk_ForAnUnreadableEd25519OrX25519Key(string curve, string? x)
+    {
+        // NetCrypto 2.0.0 refuses these keys itself under its own parameter name, jwk. FromJsonWebKey
+        // reports each against its own parameter (issue #94's contract), with NetCrypto's exception inside.
+        var jwk = new JsonWebKey { Kty = "OKP", Crv = curve, X = x };
+
+        FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(jwk))
+            .Should().ThrowExactly<ArgumentException>().WithParameterName("publicKeyJwk")
+            .WithMessage($"The {curve} JWK is not a valid public key.*")
+            .WithInnerExceptionExactly<ArgumentException>();
     }
 
     [Fact]

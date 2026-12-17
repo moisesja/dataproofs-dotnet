@@ -39,8 +39,8 @@ them on .NET runtime 10.0.16 or later. Advisory
 service when validating crafted JSON or CBOR) covers the .NET 10.0.0–10.0.15 runtimes as well as
 the `System.Text.Json` and `System.Formats.Cbor` packages. This library uses the `System.Text.Json` that ships in the runtime (no package in its
 dependency graph provides one), so that half is fixed by updating the runtime. Self-contained and
-native-AOT applications take the runtime from the SDK that publishes them, so publish them with SDK
-10.0.405, 10.0.116 or later.
+native-AOT applications take the runtime, by default, from the SDK that publishes them, so publish them
+with SDK 10.0.405, 10.0.116 or later.
 
 ## RDFC canonicalization fails closed on data loss
 

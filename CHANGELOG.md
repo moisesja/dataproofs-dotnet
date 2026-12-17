@@ -254,7 +254,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CreateSignerAsync(alias)` and the rest). It also makes `StoredKeyInfo.InstanceId` a non-nullable
   `KeyInstanceId`, and it adds `SignDigestAsync(KeySignDigestRequest)`,
   `CreateSignerAsync(alias, instanceId, algorithm)` and `ListKeysAsync()` to `ICapableKeyStore`. Code
-  that uses any of these stops compiling. Migrate with the table in
+  that calls a removed member, or passes `info.InstanceId!.Value` (now the identifier's string) where
+  a `KeyInstanceId` is expected, stops compiling, and so does an `ICapableKeyStore` implementation
+  until it adds the three members. Migrate with the table in
   [NetCrypto's 2.0.0 changelog](https://github.com/OpaqAI/crypto-dotnet/blob/v2.0.0/CHANGELOG.md):
   generate with `GenerateAsync(new KeyGenerateRequest(operationId, alias, keyType))` and read the key
   from the result's `Info`; import through `TransferableKeyMaterial.FromKeyPair` and
@@ -272,19 +274,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a `KeyInstanceId`.
   [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
 
-- **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the five changes below has a
+- **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the seven changes below has a
   test that fails on NetCrypto 1.9.1, the previous floor.
   [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
   - An EC JWK whose `x` or `y` is not the curve's full coordinate width is refused (RFC 7518
     §6.2.1.2–3: they "MUST be the full size of a coordinate for the curve"). NetCrypto 1.9.1 read a
     coordinate written without its leading zero bytes as the same value. Core
-    `PublicKeyMaterial.FromJsonWebKey` and Jose `JwkConversion.ExtractPublicKey`, which every Jose API
-    that reads a public JWK calls, now throw `ArgumentException` for such a key; Jose
+    `PublicKeyMaterial.FromJsonWebKey` and Jose `JwkConversion.ExtractPublicKey` now throw
+    `ArgumentException` for such a key. Jose converts a public JWK to key bytes only through
+    `ExtractPublicKey`, so its APIs refuse the key under their own error contracts: for example,
     `JwkConversion.ToMultikey` throws `MalformedJoseException`, and a JWS whose resolved key is such a
     JWK does not verify. NetCrypto's changelog estimates that an encoder which drops leading zero bytes
-    affects about 1 key in 128 on P-256, P-384 and secp256k1 and about 3 P-521 keys in 4. This
-    library's own JWK output (`PublicKeyMaterial.ToJsonWebKey`, `JwkConversion.ToPublicJwk`) already
-    wrote full-width coordinates, so it is not refused. An empty coordinate is now an
+    affects about 1 key in 128 on P-256, P-384 and secp256k1 and about 3 P-521 keys in 4. With
+    NetCrypto 1.9.1, this library's own JWK output (`PublicKeyMaterial.ToJsonWebKey`,
+    `JwkConversion.ToPublicJwk`) already wrote full-width coordinates (checked for P-256 keys whose `x`
+    or `y` starts with a zero byte), so it is not refused. An empty coordinate is now an
     `ArgumentException` as well (NetCrypto 1.9.1: `CryptographicException`).
   - Signing through NetCrypto's `KeyPairSigner` with a cancellation token that is already cancelled
     throws `OperationCanceledException`, for example from `DataIntegrityProofPipeline.AddProofAsync`
@@ -294,13 +298,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     inputs of `CoseSign1.Verify` and `JoseCryptoProvider.Verify` do not include, no longer verifies.
     NetCrypto 1.9.1 verified a signature under it as under the compressed or uncompressed key.
   - Jose `JwkConversion.ToPublicJwk` refuses a key whose length is wrong for its key type with an
-    `ArgumentException`, where NetCrypto 1.9.1 serialized the bytes as given.
+    `ArgumentException`, where NetCrypto 1.9.1 returned a JWK.
   - Core `PublicKeyMaterial.FromRaw` with a `KeyType` value outside the enum still throws
     `ArgumentException`, now naming `keyType` instead of `keyBytes`.
+  - Core `PublicKeyMaterial.FromJsonWebKey` with an unsupported `kty` or `crv` still throws
+    `ArgumentException`, now naming `jwk` (NetCrypto 1.9.1 named no parameter), and its message lists
+    the supported values instead of repeating the JWK's text.
+  - Core `PublicKeyMaterial.FromJsonWebKey` reports every Ed25519 or X25519 JWK it cannot read (an `x`
+    of the wrong length, empty, missing or not base64url) as an `ArgumentException` naming
+    `publicKeyJwk`, with the message "The Ed25519 JWK is not a valid public key." (or X25519) and
+    NetCrypto's exception as `InnerException`. NetCrypto 2.0.0 now refuses these keys itself under its
+    own parameter name, `jwk`; this library rewraps them to keep issue #94's contract. With NetCrypto
+    1.9.1, a wrong-length or empty `x` gave "Invalid public key length …" naming `publicKeyJwk` with
+    no inner exception, and a missing or undecodable `x` an `ArgumentException` naming `jwk`.
 
-  Unchanged: Core `PublicKeyMaterial.FromJsonWebKey` still reports a wrong-length Ed25519 or X25519
-  `x` as an `ArgumentException` naming `publicKeyJwk` (issue #94), although NetCrypto 2.0.0 now refuses
-  it first. NetCrypto 2.0.0's BBS `DeriveProof` requires strictly ascending disclosed message indexes;
+  Unchanged: NetCrypto 2.0.0's BBS `DeriveProof` requires strictly ascending disclosed message indexes;
   `bbs-2023` derivation passes them in ascending order whatever the order of the holder's selective
   pointers, duplicates included. NetCrypto 2.0.0 also refuses a BBS signature whose scalar `e` is
   zero, which only the issuer can produce (NetCrypto #52); `bbs-2023` base-proof verification and
@@ -369,8 +381,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Run on .NET runtime 10.0.16 or later.** The same advisory covers the .NET 10.0.0 to 10.0.15
     runtimes and the `System.Text.Json` package. This library uses the `System.Text.Json` in the runtime
     (no package in its dependency graph provides one), so that half is fixed by updating the runtime.
-    Self-contained and native-AOT applications get the runtime from the SDK that publishes them, and
-    NuGet's audit does not check it: a native-AOT publish of `tasks/aot-smoke` with SDK 10.0.404 used the
+    Self-contained and native-AOT applications get the runtime, by default, from the SDK that publishes
+    them, and NuGet's audit does not check it: a native-AOT publish of `tasks/aot-smoke` with SDK 10.0.404 used the
     10.0.15 runtime packs without a warning. Republish them with SDK 10.0.405, 10.0.116 or later. This
     repository now requires SDK 10.0.405 (`global.json`).
   - **Before 2.2.0 is available**, add
