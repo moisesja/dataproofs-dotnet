@@ -450,22 +450,99 @@ budget check with a per-feature message count.
 ## Checklist
 
 - [x] Owner's yes on Decisions 0–11 and the API sketch (2026-12-17)
-- [ ] Copy of the approved plan committed; tests first (fail on `45a2578`)
-- [ ] Layout table, verify dispatch and L check; issuance (raw, key store); base verification; derivation
-- [ ] Core result, option and reasons; pipeline policy
-- [ ] Docs, sample, PublicAPI, CHANGELOG, fixtures and provenance
-- [ ] Interop script (after approval); AOT smoke
-- [ ] `dataproofs-verify`, `test-proof`, `adversarial-review` (two passes), `claim-audit`
-- [ ] PR (carries #103 at `45a2578`)
+- [x] Copy of the approved plan committed; tests first (they do not compile on `45a2578`: the API is new)
+- [x] Layout table, verify dispatch and L check; issuance (raw, key store); base verification; derivation
+- [x] Core result, option and reasons; pipeline policy
+- [x] Docs, sample, PublicAPI, CHANGELOG, fixtures and provenance
+- [x] Interop script (approved and run); AOT smoke
+- [x] `dataproofs-verify`, `test-proof`, `adversarial-review` (two passes), `claim-audit`
+- [x] Merged #103's new head `f1ef6e7` (merge, PRD conflict resolved)
+- [ ] PR (carries #103 at `f1ef6e7`)
 
 ## Verification
 
-(to be filled)
+Local gate on osx-arm64; the final numbers are recorded in the PR body for its head.
+
+- At `935ce55`: Release build of the solution with `/warnaserror --no-incremental`, 0 warnings, 0 errors; full test
+  run 5,662 passed, 0 failed, 0 skipped (ApiSurface 9, DI 11, COSE 228, JOSE 2,156, Legacy 633, RDFC 1,682, Core 943).
+  The feature's own tests are `Bbs2023HolderBindingTests` (68) and `HolderBindingPipelineTests` (5); the whole branch
+  diff passes `git diff --check`.
+- At `935ce55`: ac-6 dependency hygiene, ac-7 API surface scan and ac-9 samples coverage exit 0 (665 public members, 662 covered,
+  3 allowlisted); all 16 samples run to exit 0, the BBS sample's holder-binding section included.
+- ac-1 interop at `ab6acbd`, run from a scratchpad copy with its own `node_modules` and `--repo <worktree>`: the
+  existing check verifies 4 .NET disclosures; `holder-binding.mjs` verifies 2 .NET holder-binding reveals with Grotto
+  and refuses each with a changed claim or `lengthBBSMessages` one less, and the .NET peer verifies a Grotto draft-05
+  reveal with holder binding required and refuses it with a changed claim. `npm ci --ignore-scripts` installed the
+  Grotto git pin with SSH disabled (`GIT_SSH_COMMAND=false`, empty cache).
+- ac-12 at `ab6acbd` (osx-arm64 for linux-x64): the four emits (59 checks each, the holder-binding round trip among
+  them), the BLS resolver legs, compare (29 deterministic values identical across 4 reports), the four cross-verifies
+  (35 checks each, the holder-binding reveal among them) and the IL scan with its self-test passed.
+- Revert proof: the new test files do not compile against `45a2578`, where the API does not exist. Each pass-1 fix's
+  tests failed on `3e99dd7` (4 failures) and passed after it.
+- Mutation sweep at `ab6acbd`, each guard removed alone in a scratch worktree, targeted tests run: 23 of 23 mutants
+  killed (the frame check, the `lengthBBSMessages` equality, the selective-index bound, the verify dispatch, the
+  `HolderBindingProven` flag, the pipeline policy, the derive-time signature check, the key-store commitment pre-check,
+  the commitment length, the `UNEXPECTED_BBS_FEATURE` reason, the derive feature message, per-feature base selection,
+  both capability guards, the baseline exemptions from the cap at base and derived verification, the cap bound, the
+  issuance cap, the store signature length, the holder-state fault wrapper, the holder base signature check, and the
+  derived parser's feature). The six-component count check is partly redundant with the CBOR reader, which also refuses
+  a five- or seven-element array; it was not mutated alone.
 
 ## Adversarial review
 
-(to be filled)
+Two passes by fresh sub-agents with the diff, the spec sections and the attack list, not my conclusions. Every finding
+below was re-run by me on head; base behaviour was re-run on `45a2578` where it matters.
+
+Pass 1 (on `3e99dd7`): no forgery, policy bypass or unbounded work found. Fixed in `01e59bb`:
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | A `0xd95d05` proof made `VerifyProof` and the pipeline throw `BbsUnavailableException` on a provider without holder binding (base: `UNSUPPORTED_BBS_FEATURE` result) | P2 (contract) | yes | Fixed: `UNSUPPORTED_BBS_FEATURE` result when the library is present without holder binding; tests on NetCrypto's provider shape |
+| 2 | Holder base verification over 4,096 statements reported "failed unexpectedly (ArgumentOutOfRangeException)"; a configured limit above 4,096 reported `CRYPTOGRAPHIC_VERIFICATION_FAILED` | P3 | yes | Fixed: the cap is reported, and bounds the configured limit for holder-binding proofs |
+| 3 | `TryGetProofMetadata` XML said "baseline" only | P3 | yes | Fixed |
+| 4 | PRD said only bbs-2023 sets `HolderBindingProven` (a third-party suite can) | P3 | yes | Narrowed |
+| 5 | README opening absolute ignored replay | P3 | yes | Narrowed to "only a holder who knows the secret can derive" |
+| 6 | "cannot be imported as bytes" (custody records can carry them) | P3 | yes | Narrowed |
+| 7 | Disposed handle "throws from both base verifiers" (only at the signature check) | P3 | yes | Narrowed |
+
+Pass 2 (on the fixes, `ec288c7`): no P1 or P2. Fixed in `ab6acbd`: four test gaps (the no-library guard, NetCrypto's
+own provider shape, and that the cap limits neither baseline base nor baseline derived verification; each now killed by
+a test, see the sweep); doc corrections on when `UNSUPPORTED_BBS_FEATURE` stands for a host capability, the cap's scope
+(derived-proof verification), `int.MaxValue` and the holder-binding cap, `IsHolderBindingAvailable`, the `VerifyProof`
+summary, derivation's input faults before the signature check, and `TryGetProofMetadata`'s remark; the base cap check
+now yields to a host's capability error. Noted, unchanged: on a host whose library lacks holder binding, a holder-binding
+reveal that canonicalization would refuse for data loss reports `UNSUPPORTED_BBS_FEATURE` instead, since the capability
+check runs first, as for the unimplemented `0x06`–`0x09` headers.
+
+Decisions that moved with the evidence (Decision 3's checks, tie-breaker: refuse earlier with the parser's message):
+the published W3C draft-02 derived proof and a holder-binding proof rewritten to `0x03` as is fail as malformed proof
+values (no 8-byte frame, or a length that is not a baseline proof's), not with `CRYPTOGRAPHIC_VERIFICATION_FAILED`;
+framed as draft-05 frames it, or with the frame removed, they reach the verifier and fail there. The pinned derived
+fixture is Grotto's, not this implementation's (stronger: it is the other direction of the cross-check). Public API
+shapes are as sketched; nothing public changed shape during implementation.
+
+## Claim audit
+
+An independent falsifier checked about 150 added or edited sentences at `ab6acbd` against code, probes, the specs,
+`gh api` and the NetCrypto package. Nine did not hold and were corrected in `935ce55`:
+
+| Claim | File | Kind | Evidence | Verdict |
+| --- | --- | --- | --- | --- |
+| Grotto's fixtures "equal draft-05 §10.1" | interop README, fixture PROVENANCE, script, PRD | citation | Grotto's proof001 challenge `4c6123f6…` vs the draft's `269fee12…`; commitments and signatures equal; Grotto `ef7907b` (2026-11-02) changed the challenge | narrowed: §10.1.1–10.1.4 equal, proofs follow Grotto's correction, NetCrypto agrees with Grotto both ways |
+| "the last commit before its move to -06/-07" | interop README | citation | `gh api commits?path=lib/BlindBBS.js`: `98bcb8f`, then `0cc8971` | narrowed to the last commit changing `lib/BlindBBS.js` |
+| VDL contexts loaded "only" by the test | vdl PROVENANCE | absolute | the peer and the script load them too | narrowed |
+| `RequireHolderBinding` refuses "any other proof" with that reason | README | absolute | a failing proof keeps its own result (`HolderBindingVerification`) | narrowed to proofs that verify |
+| "Only the holder's secret and blind verify" a blind signature | README, XML, sample README | mechanism | draft-05 §5.2/§4.3.3: the commitment point suffices mathematically | scoped to NetCrypto 2.0.0 |
+| `HolderBindingProven` "false for every other result" | XML | absolute | `HolderBindingPipelineTests` third-party suite | narrowed |
+| Node 20.6 or later | interop README | platform | lockfile engines up to `>=22` | Node 22 or later |
+| RELEASING: "members it added to non-experimental types"; profile accepted by "`VerifyProof` and the pipeline" | RELEASING | scope | `Bbs2023Feature` is a new type; `VerifyProofWithPresentationHeader` too | corrected |
+
+The remaining claims held, among them: the six `[Experimental("DPD0001")]` members; the byte-exact W3C base; the
+CRD's §3.2.1 "six elements" and the editor's draft correction (`9b1f7510`); draft-05's 144-byte commitment and 8-byte
+frame; drafts -06 and -07 dates; NetCrypto's 4,096 cap and its missing commitment check, issuer-side check and raw
+import; all five shipped native libraries exporting the holder-binding symbols; the fixture hashes; and the commitment
+pre-check cost (2.6–3.1 ms measured on osx-arm64).
 
 ## Review
 
-(to be filled per PR review round)
+(one sub-heading per PR review round)
