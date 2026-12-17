@@ -180,7 +180,7 @@ Check(zSender.AsSpan().SequenceEqual(zRecipient), "DeriveSharedSecret yields the
 
 // ----------------------------------------------------------- 7. Opaque ECDH keys (HSM / KMS) — async
 // Issue #13: IEcdhKey lets the key-agreement step run on a private key whose scalar NEVER enters
-// this process — an HSM, cloud KMS, OS keychain, or NetCrypto IKeyStore. The handle carries only a
+// this process — an HSM, cloud KMS, OS keychain, or a NetCrypto ICapableKeyStore. The handle carries only a
 // curve and a derive callback, so DataProofsDotnet.Jose stays DID-agnostic. Everything after the
 // raw Z (Concat KDF, key-wrap, AEAD) runs on public/derived data and needs no private key at all.
 Console.WriteLine("--- IEcdhKey: opaque (HSM / KMS / keychain) private keys, async JWE ---");
@@ -271,9 +271,10 @@ internal sealed class DictionarySenderResolver : IJweSenderKeyResolver
 
 /// <summary>
 /// Stands in for a device-backed <see cref="IEcdhKey"/> — an HSM, cloud KMS, OS keychain, or a
-/// NetCrypto <c>IKeyStore</c>. A production implementation forwards the derive to the device (e.g.
-/// <c>IKeyStore.DeriveSharedSecretAsync</c>, which returns the raw Z) and the private scalar never
-/// enters managed memory; this sample holds the bytes only because it has no real device to call.
+/// NetCrypto <c>ICapableKeyStore</c>. A production implementation forwards the derive to the device (e.g.
+/// <c>ICapableKeyStore.DeriveSharedSecretAsync(KeyAgreementRequest)</c>, which returns the raw Z) and the
+/// private scalar never enters managed memory; this sample holds the bytes only because it has no real
+/// device to call.
 /// </summary>
 internal sealed class SimulatedHsmEcdhKey : IEcdhKey
 {

@@ -57,8 +57,11 @@ public sealed class Issue101NetCryptoBehaviourTests
     [Theory]
     [InlineData(KeyType.Ed25519, 31)]
     [InlineData(KeyType.X25519, 33)]
+    [InlineData(KeyType.Bls12381G1, 47)]
+    [InlineData(KeyType.Bls12381G2, 95)]
     public void ToPublicJwk_RefusesAWrongLengthKey(KeyType keyType, int length)
-        // NetCrypto 1.9.1 serialized the bytes as given; 2.0.0 refuses them.
+        // NetCrypto 1.9.1 returned a JWK for these; 2.0.0 refuses them. Wrong-length EC keys were
+        // refused by both.
         => FluentActions.Invoking(() => JwkConversion.ToPublicJwk(keyType, new byte[length]))
             .Should().Throw<ArgumentException>();
 }

@@ -10,8 +10,10 @@ namespace DataProofsDotnet.Core.Tests.Unit;
 /// <summary>
 /// Issue #101: NetCrypto 2.0.0 requires each EC JWK coordinate to be the curve's full width
 /// (RFC 7518 §6.2.1.2–3: <c>x</c> and <c>y</c> "MUST be the full size of a coordinate for the
-/// curve"). NetCrypto 1.9.1 read a coordinate written without its leading zero bytes as the
-/// same value, so such a JWK imported; these tests fail on 1.9.1 and pass on 2.0.0.
+/// curve"). NetCrypto 1.9.1 read a coordinate written without its leading zero bytes, and a
+/// <c>y</c> with an extra leading zero byte, as the same value, so such a JWK imported. The refusal
+/// tests fail on 1.9.1 and pass on 2.0.0, except <see cref="AnXWithAnExtraLeadingZeroByte_IsRefused"/>,
+/// which 1.9.1 refused too; the import tests are positive controls.
 /// </summary>
 public class EcJwkCoordinateWidthTests
 {
@@ -62,7 +64,12 @@ public class EcJwkCoordinateWidthTests
             .Should().ThrowExactly<ArgumentException>();
 
     [Fact]
-    public void ACoordinateWithAnExtraLeadingZeroByte_IsRefused()
+    public void AYWithAnExtraLeadingZeroByte_IsRefused()
+        => FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(P256(LeadingZeroYKeyX, Padded(LeadingZeroY))))
+            .Should().ThrowExactly<ArgumentException>();
+
+    [Fact]
+    public void AnXWithAnExtraLeadingZeroByte_IsRefused()
         => FluentActions.Invoking(() => PublicKeyMaterial.FromJsonWebKey(P256(Padded(LeadingZeroYKeyX), LeadingZeroY)))
             .Should().ThrowExactly<ArgumentException>();
 

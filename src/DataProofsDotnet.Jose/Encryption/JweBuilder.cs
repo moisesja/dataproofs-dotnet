@@ -30,6 +30,10 @@ public static class JweBuilder
     /// <param name="contentEncryption">JWE <c>enc</c> (<c>A256CBC-HS512</c>, <c>A256GCM</c>, or <c>XC20P</c>).</param>
     /// <param name="cryptoProvider">The JOSE crypto provider (NetCrypto-backed).</param>
     /// <param name="typ">Optional <c>typ</c> protected-header value.</param>
+    /// <exception cref="ArgumentException">
+    /// When a recipient EC JWK's <c>x</c> or <c>y</c> is not the curve's full coordinate width (RFC 7518
+    /// §6.2.1.2–3), which <see cref="JwkConversion.ExtractPublicKey"/> refuses since NetCrypto 2.0.0.
+    /// </exception>
     public static string BuildEcdhEsA256Kw(
         ReadOnlySpan<byte> plaintext,
         IReadOnlyList<Jwk> recipients,
