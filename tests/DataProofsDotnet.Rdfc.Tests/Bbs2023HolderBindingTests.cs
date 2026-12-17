@@ -696,6 +696,77 @@ public sealed class Bbs2023HolderBindingTests
     }
 
     [BbsFact]
+    public async Task AProviderReportingHolderBindingUnavailableFailsTheProofOnEveryEntryPoint()
+    {
+        // NetCrypto's own shape on a native library without the holder-binding exports (adversarial pass 2).
+        var provider = new FakeHolderBindingProvider(available: true, holderBinding: false);
+        var verifier = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), provider);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(verifier);
+        var pipeline = new DataIntegrityProofPipeline(registry);
+        var fixture = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(fixture);
+
+        verifier.IsHolderBindingAvailable.Should().BeFalse();
+        foreach (var result in new[]
+        {
+            verifier.VerifyProof(unsecured, proof, IssuerKey()),
+            verifier.VerifyProofWithPresentationHeader(unsecured, proof, IssuerKey(), PresentationHeader),
+            pipeline.Verify(fixture, IssuerKey()).ProofResults.Single(),
+            (await pipeline.VerifyAsync(fixture, IssuerResolver())).ProofResults.Single(),
+        })
+        {
+            AssertReason(result, ProofProblemCodes.UnsupportedBbsFeature,
+                "This host's BBS library does not provide Blind BBS holder binding, so the derived proof cannot be verified here.");
+        }
+
+        provider.HolderBindingCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public void WithoutAnyBbsLibraryAHolderBindingProofStillThrowsTheCapabilityException()
+    {
+        var absent = new FakeHolderBindingProvider(available: false, holderBinding: false);
+        var verifier = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), absent);
+        var (proof, unsecured) = Split(Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json"));
+
+        var act = () => verifier.VerifyProof(unsecured, proof, IssuerKey());
+
+        act.Should().Throw<BbsUnavailableException>();
+    }
+
+    [BbsFact]
+    public async Task TheProfileCapDoesNotLimitBaselineProofs()
+    {
+        // Baseline derived proofs keep the configured limit; the 4,096 cap is the holder-binding profile's alone.
+        var (proof, unsecured) = Split(Vector("derivedRevealDocument.json"));
+        var derived = Derived.Decode(proof.ProofValue!);
+        var shaped = derived with { BbsProof = new byte[272 + 32 * (5_000 - derived.Selective.Length)] };
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(10_000);
+
+        var result = suite.VerifyProof(unsecured, proof with { ProofValue = shaped.Encode() }, BaselineKey(proof));
+
+        result.Verified.Should().BeFalse();
+        result.Problems.Single().Message.Should().NotContain("exceeding the verification limit");
+
+        // Baseline base verification has no cap: a base proof over 4,097 non-mandatory statements verifies.
+        var document = new JsonObject
+        {
+            ["@context"] = new JsonArray(LicenseContext()[0]!.DeepClone(), LicenseContext()[1]!.DeepClone(),
+                new JsonObject { ["@vocab"] = "https://example.org/" }),
+        };
+        for (var i = 0; i <= Bbs2023Cryptosuite.HolderBindingMaxMessages; i++)
+        {
+            document["p" + i] = "v";
+        }
+
+        var unsigned = JsonSerializer.SerializeToElement(document);
+        var (sk, hmac) = KeyMaterial();
+        var baseProof = await new Bbs2023Cryptosuite().CreateBaseProofAsync(unsigned, LicenseOptions(), sk, hmac, []);
+        new Bbs2023Cryptosuite().VerifyBaseProof(Embed(unsigned, baseProof), IssuerKey()).Verified.Should().BeTrue();
+    }
+
+    [BbsFact]
     public void HolderBindingIsAvailableWithTheNativeLibrary() => new Bbs2023Cryptosuite().IsHolderBindingAvailable.Should().BeTrue();
 
     [Fact]
@@ -946,6 +1017,56 @@ public sealed class Bbs2023HolderBindingTests
             }
 
             writer.WriteEndArray();
+        }
+    }
+
+    // A provider with NetCrypto's interfaces whose native capabilities are switched off: every operation throws the
+    // capability exception, as NetCrypto's does, and counts the holder-binding calls.
+    private sealed class FakeHolderBindingProvider(bool available, bool holderBinding) : IBbsHolderBindingProvider
+    {
+        public int HolderBindingCalls { get; private set; }
+
+        public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
+
+        public bool IsAvailable => available;
+
+        public bool IsHolderBindingAvailable => holderBinding;
+
+        public byte[] Sign(ReadOnlySpan<byte> privateKey, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default) => throw Absent();
+
+        public bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default)
+            => throw Absent();
+
+        public byte[] DeriveProof(ReadOnlySpan<byte> publicKey, byte[] signature, IReadOnlyList<byte[]> messages, IReadOnlyList<int> revealedIndices,
+            ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default) => throw Absent();
+
+        public bool VerifyProof(ReadOnlySpan<byte> publicKey, byte[] proof, IReadOnlyList<byte[]> revealedMessages, IReadOnlyList<int> revealedIndices,
+            ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default) => throw Absent();
+
+        public IBbsHolderBindingSecret CreateHolderBindingSecret() => throw HolderAbsent();
+
+        public IBbsHolderBindingCommitment CreateHolderBindingCommitment(IBbsHolderBindingSecret secret) => throw HolderAbsent();
+
+        public byte[] SignHolderBinding(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> commitmentWithProof, IReadOnlyList<byte[]> messages,
+            ReadOnlySpan<byte> header = default) => throw HolderAbsent();
+
+        public bool VerifyHolderBindingSignature(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IBbsHolderBindingCommitment commitment,
+            IReadOnlyList<byte[]> messages, ReadOnlySpan<byte> header = default) => throw HolderAbsent();
+
+        public byte[] DeriveHolderBindingProof(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> signature, IBbsHolderBindingCommitment commitment,
+            IReadOnlyList<byte[]> messages, IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default,
+            ReadOnlySpan<byte> header = default) => throw HolderAbsent();
+
+        public bool VerifyHolderBindingProof(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> proof, IReadOnlyList<byte[]> revealedMessages,
+            IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
+            => throw HolderAbsent();
+
+        private static BbsUnavailableException Absent() => new("The fake BBS library is absent.");
+
+        private BbsUnavailableException HolderAbsent()
+        {
+            HolderBindingCalls++;
+            return new("The fake BBS library has no holder binding.");
         }
     }
 

@@ -151,7 +151,8 @@ N-Quads in an issued credential in your profile. Those N-Quads are the BBS messa
 the messages a presentation reveals and those it withholds. The default suite uses a limit of
 4,096. The budget applies to native verification of each derived proof. Bound the number of
 proofs separately when accepting proof sets. Zero permits only proofs covering zero BBS messages.
-Use `int.MaxValue` to disable the message-count budget. The 1 MiB `proofValue` character limit
+Use `int.MaxValue` to disable the message-count budget. The experimental holder-binding profile keeps NetCrypto's
+cap of 4,096 whatever the limit (see the next section). The 1 MiB `proofValue` character limit
 still applies, along with any separate canonicalization and application admission limits.
 
 ```csharp
@@ -226,11 +227,13 @@ Limitations of NetCrypto 2.0.0 that callers see:
   `BbsHolderStateCustody`; NetCrypto 2.0.0 has no method that takes a secret and blinding factor as bytes. Keep the
   handle undisposed until each call returns.
 - **4,096 non-mandatory statements at most**, at issuance, derivation and verification, whatever
-  `CreateWithProofMessageLimit` allows; a holder-binding proof is checked against the lower of the two limits, which
-  count the same issuer statements.
-- **A host's BBS library may lack holder binding** (`IsHolderBindingAvailable` is false): there, verification reports
-  a holder-binding proof with the reason `UNSUPPORTED_BBS_FEATURE`, and the holder-binding methods throw
-  `BbsUnavailableException`. NetCrypto 2.0.0's own native libraries include it.
+  `CreateWithProofMessageLimit` allows. Derived-proof verification checks a holder-binding proof against the lower of
+  that cap and the configured limit, which count the same issuer statements, and reports the one that applies.
+- **A BBS library may lack holder binding.** Where the library is present without NetCrypto's holder-binding
+  operations (`IsAvailable` true, `IsHolderBindingAvailable` false), derived-proof verification reports a well-formed
+  holder-binding proof with the reason `UNSUPPORTED_BBS_FEATURE`, and the holder-binding methods throw
+  `BbsUnavailableException` when they reach a BBS operation. Without any BBS library, verification throws, as for every
+  `bbs-2023` proof. NetCrypto 2.0.0's own native libraries include holder binding.
 - **Draft-05 only.**
 
 Derivation verifies the base signature with the holder's state first, so another holder's state or another

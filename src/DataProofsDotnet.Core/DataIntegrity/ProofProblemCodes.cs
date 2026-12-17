@@ -51,7 +51,9 @@ public static class ProofProblemCodes
     public const string UnexpectedProofKind = "UNEXPECTED_PROOF_KIND";
 
     /// <summary>
-    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies an unimplemented feature.
+    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies a feature this library
+    /// does not implement, or that this host's BBS library does not provide (a <c>bbs-2023</c> holder-binding proof on
+    /// a host without NetCrypto's holder-binding operations).
     /// </summary>
     public const string UnsupportedBbsFeature = "UNSUPPORTED_BBS_FEATURE";
 

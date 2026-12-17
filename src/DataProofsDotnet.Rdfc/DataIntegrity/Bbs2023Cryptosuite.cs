@@ -149,7 +149,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// The 1 MiB <c>proofValue</c> character limit and any separate document-processing or application
     /// admission limits still apply. With an available BBS provider, an over-limit result reports the
     /// total message count and the configured limit before calling the verifier. If the provider is
-    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates.
+    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates. A holder-binding derived proof
+    /// (experimental) is also bound by NetCrypto 2.0.0's cap of 4,096 issuer messages for that profile: a larger limit,
+    /// <see cref="int.MaxValue"/> included, still refuses more, and the result then reports 4,096.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
     public static Bbs2023Cryptosuite CreateWithProofMessageLimit(
@@ -189,8 +191,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Whether this host can use anonymous holder binding: the BBS native library is present and provides NetCrypto's
     /// Blind BBS draft-05 holder-binding operations. When <see langword="false"/>, the holder-binding methods throw
-    /// <see cref="BbsUnavailableException"/>, and so does verification of a holder-binding derived proof that reaches
-    /// the BBS verifier.
+    /// <see cref="BbsUnavailableException"/> when they reach a BBS operation. Derived-proof verification of a
+    /// well-formed holder-binding proof returns the reason <see cref="ProofProblemCodes.UnsupportedBbsFeature"/> when the
+    /// library is present without these operations, and throws <see cref="BbsUnavailableException"/>, as for any
+    /// <c>bbs-2023</c> proof, when there is no library.
     /// </summary>
     [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
     public bool IsHolderBindingAvailable => HolderBindingSupported;
@@ -1007,7 +1011,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <remarks>
     /// The mandatory pointers are listed in the order the proof value gives them. A proof value carrying a pointer
     /// that RFC 6901 does not allow is not parsed. After <see cref="VerifyBaseProof"/> or
-    /// <see cref="VerifyBaseProofAsync"/> succeeds, the pointers select, in the verified document, exactly the
+    /// <see cref="VerifyBaseProofAsync"/> succeeds, or for a holder-binding base proof
+    /// <see cref="VerifyHolderBindingBaseProof"/> or <see cref="VerifyHolderBindingBaseProofAsync"/>, the pointers select, in the verified document, exactly the
     /// mandatory statements the issuer signed. The signature covers those statements, not the pointer strings or
     /// their order, so a different list that selects the same statements also verifies.
     /// </remarks>
@@ -1129,8 +1134,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 return failure;
             }
 
-            // NetCrypto refuses the profile's over-cap message lists with an exception; report the cap instead.
-            if (holder is not null && input.Messages.Count > HolderBindingMaxMessages)
+            // NetCrypto refuses the profile's over-cap message lists with an exception; report the cap instead. A host
+            // without holder binding reports its capability error below, as derived verification does.
+            if (holder is not null && HolderBindingSupported && input.Messages.Count > HolderBindingMaxMessages)
             {
                 return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, FormattableString.Invariant(
                     $"Anonymous holder binding supports at most {HolderBindingMaxMessages} non-mandatory statements; the document has {input.Messages.Count}."), proof);
@@ -1303,9 +1309,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <exception cref="ArgumentNullException"><paramref name="selectivePointers"/> or
     /// <paramref name="holderCommitment"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="holderCommitment"/> comes from another implementation than
-    /// NetCrypto's default provider.</exception>
+    /// NetCrypto's default provider, and derivation reached the signature check.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="holderCommitment"/>, or the holder secret it uses, has
-    /// been disposed.</exception>
+    /// been disposed, and derivation reached the signature check; an input fault found earlier is a
+    /// <see cref="ProofGenerationException"/>.</exception>
     /// <exception cref="ProofGenerationException">The base document or pointers are invalid, no unique holder-binding
     /// base proof can be selected (a baseline base proof is refused, naming <see cref="DeriveProof"/>), the base
     /// signature does not verify with <paramref name="holderCommitment"/>, the document has more than 4,096
@@ -1412,8 +1419,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.3.5), baseline or with anonymous holder
     /// binding (see <see cref="DeriveHolderBindingProof"/>). The pipeline calls this for any <c>bbs-2023</c> proof. Base
-    /// proofs and invalid derived proofs return a failed result. On a host whose BBS library lacks the holder-binding
-    /// operations, a holder-binding proof fails with the reason <see cref="ProofProblemCodes.UnsupportedBbsFeature"/>. The reveal document, then the proof, are copied before either is read, so a
+    /// proofs and invalid derived proofs return a failed result. On a host whose BBS library is present but lacks the
+    /// holder-binding operations, a holder-binding proof that passes the type, cryptosuite, timestamp, key-type and
+    /// proof-value checks fails with the reason <see cref="ProofProblemCodes.UnsupportedBbsFeature"/> before the document
+    /// is canonicalized. The reveal document, then the proof, are copied before either is read, so a
     /// canonicalizer of the caller's, or a document disposed during the call, cannot change what is verified; a result
     /// reached after the copy carries the proof copy (PR #62).
     /// </summary>
