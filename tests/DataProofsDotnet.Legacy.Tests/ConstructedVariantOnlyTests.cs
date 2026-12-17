@@ -241,7 +241,7 @@ public class ConstructedVariantOnlyTests
     }
 
     [Fact]
-    public async Task Rdfc_DoesNotReportAJsonNullContextThatWasNotUsed()
+    public async Task Rdfc_JsonNullProofContext_IsRefused_DirectlyAndThroughThePipeline()
     {
         const string legacyType = Ed25519Signature2020Cryptosuite.ProofType;
         var document = Document(legacyType);
@@ -254,10 +254,11 @@ public class ConstructedVariantOnlyTests
         direct.Verified.Should().BeFalse();
         direct.Problems.Should().ContainSingle().Which.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
 
-        // The pipeline deserializes JSON null as no value for the nullable Context property.
+        // The pipeline refuses a proof member that is JSON null (issue #100). Before, it read the null as absent and
+        // verified the proof as if it carried no @context.
         var throughPipeline = VerifyThroughPipeline(suite, document, proof, publicKey);
-        throughPipeline.Verified.Should().BeTrue();
-        throughPipeline.Proof!.Context.Should().BeNull();
+        throughPipeline.Verified.Should().BeFalse();
+        throughPipeline.Problems.Should().ContainSingle().Which.Message.Should().Be("The proof member '@context' is null.");
     }
 
     [Fact]
