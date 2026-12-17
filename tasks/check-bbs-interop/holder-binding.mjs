@@ -1,8 +1,8 @@
 // bbs-2023 anonymous holder binding cross-check (issue #73), on the Blind BBS draft-05 profile.
 //
 // The second implementation is Grotto's Blind BBS (lib/BlindBBS.js) pinned to commit
-// 98bcb8f195fe07ec3b46f26ce4d53df1e317a6fd, the last before its move to the Sigma-proof drafts -06/-07; its
-// fixtures at that commit equal draft-05 §10.1. The bbs-2023 steps around it use the pinned
+// 98bcb8f195fe07ec3b46f26ce4d53df1e317a6fd, the last commit to change lib/BlindBBS.js before its move to the
+// Sigma-proof drafts; its commitment, generator and signature fixtures equal draft-05 §10.1.1-10.1.4 (README.md). The bbs-2023 steps around it use the pinned
 // @digitalbazaar/di-sd-primitives 3.3.0, and this script reads and writes the 0xd95d05 proof value itself.
 //
 //   node holder-binding.mjs [--repo <checkout>] [--grotto <dir containing lib/BlindBBS.js>] [--write-fixture <path>]

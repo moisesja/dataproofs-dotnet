@@ -212,14 +212,15 @@ var result = pipeline.Verify(reveal, trustedIssuerKey,
 ```
 
 `ProofVerificationResult.HolderBindingProven` reports a verified holder-binding proof. With `RequireHolderBinding`,
-the pipeline refuses any other proof, a baseline `bbs-2023` proof included, with the reason
-`HOLDER_BINDING_REQUIRED`. Holder binding proves knowledge of the secret bound at issuance. It does not identify the
+the pipeline refuses any other proof that verifies, a baseline `bbs-2023` proof included, with the reason
+`HOLDER_BINDING_REQUIRED`; a proof that fails keeps its own result. Holder binding proves knowledge of the secret bound at issuance. It does not identify the
 holder, and a presentation can be replayed unless the verifier also requires a fresh presentation header.
 
 Limitations of NetCrypto 2.0.0 that callers see:
 
-- **The issuer cannot check a blind signature.** Only the holder's secret and blinding factor verify it. The key-store
-  overload therefore checks the length of the signature the store returns, not its validity, and the holder must
+- **The issuer cannot check a blind signature.** NetCrypto 2.0.0 verifies one only with the holder's secret and
+  blinding factor and exposes no check against the commitment the issuer holds. The key-store overload therefore checks
+  the length of the signature the store returns, not its validity, and the holder must
   verify the credential on receipt with `VerifyHolderBindingBaseProof` or `VerifyHolderBindingBaseProofAsync`.
 - **Checking a commitment needs a signing key.** The key-store overload checks the holder's commitment before calling
   the store by signing nothing under a throwaway key, which took about 3 ms on the development host (osx-arm64).

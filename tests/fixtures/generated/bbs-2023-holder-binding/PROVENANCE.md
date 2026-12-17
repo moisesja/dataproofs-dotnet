@@ -8,7 +8,8 @@ the published ones.
 
 - **Generator:** `tasks/check-bbs-interop/holder-binding.mjs --write-fixture <path>`, Grotto's Blind BBS
   (`lib/BlindBBS.js`, `Wind4Greg/grotto-bbs-signatures` at `98bcb8f195fe07ec3b46f26ce4d53df1e317a6fd`, whose
-  fixtures equal draft-05 §10.1), `BlindProofGen` over the published blind signature
+  commitment, generator and signature fixtures equal draft-05 §10.1.1–10.1.4; its proofs follow its 2026-11-02
+  challenge correction, not the printed §10.1.5 vectors, see `tasks/check-bbs-interop/README.md`), `BlindProofGen` over the published blind signature
   (`HolderBinding/addRawBaseSignatureInfo.json`), the 23 published non-mandatory N-Quads
   (`HolderBinding/addBaseTransform.json`), the published holder secret (`FeatureInputs/holderSecret.json`) and
   prover blind (`HolderBinding/commitmentInfo.json`). The script first checks that Grotto verifies the published

@@ -1,8 +1,9 @@
 # Provenance — `tests/fixtures/w3c-ccg/vdl-vocab/`
 
 The two JSON-LD contexts the W3C `bbs-2023` license credential (`tests/fixtures/w3c/vc-di-bbs/TestVectors/FeatureInputs/license.json`,
-used by the `HolderBinding/` vectors) names besides the core contexts. They are loaded only by a test document loader
-in `Bbs2023HolderBindingTests` (issue #73); the offline loader does not bundle them.
+used by the `HolderBinding/` vectors) names besides the core contexts. They are loaded by test document loaders in
+`Bbs2023HolderBindingTests` (issue #73) and in the cross-check `tasks/check-bbs-interop/` (`HolderBindingPeer` and
+`holder-binding.mjs`); the offline loader does not bundle them.
 
 - **Retrieval date:** 2026-12-17, `curl -sSL -H 'Accept: application/ld+json'`, following redirects; saved byte-exact as
   served.

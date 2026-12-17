@@ -860,8 +860,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <summary>
     /// Verifies a secured <c>bbs-2023</c> base document with anonymous holder binding, as the holder receives it from the
     /// issuer, using the public key already trusted for its verification method and the holder's own state for this
-    /// issuance. A blind signature verifies only with the holder's secret and blinding factor, so only the holder can
-    /// run this check; it is how a holder detects a wrong signature, including one a key store returned to the issuer.
+    /// issuance. NetCrypto 2.0.0 verifies a blind signature only with the holder's secret and blinding factor, so with
+    /// this library only the holder can run this check; it is how a holder detects a wrong signature, including one a
+    /// key store returned to the issuer.
     /// </summary>
     /// <remarks>
     /// Proof-option checks, the key match, the single-proof rule and the failure classification are as for

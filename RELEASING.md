@@ -126,10 +126,10 @@ CHANGELOG and state what a consumer has to do about it.
 produces or accepts, including where a non-experimental member accepts it: such a member, and that profile, can change
 or go away in a minor release. The CHANGELOG names every such change and what a consumer has to do. Today this covers
 diagnostic `DPD0001`, `bbs-2023` anonymous holder binding: the `Bbs2023Cryptosuite` holder-binding members and the
-holder-binding proof values (headers `0xd95d04` and `0xd95d05`) that they emit and that `VerifyProof` and the pipeline
-accept. The profile follows a W3C optional feature that the specification marks at risk, over Blind BBS draft-05, which
+holder-binding proof values (headers `0xd95d04` and `0xd95d05`) that they emit and that `VerifyProof`,
+`VerifyProofWithPresentationHeader` and the pipeline accept. The profile follows a W3C optional feature that the specification marks at risk, over Blind BBS draft-05, which
 drafts -06 and -07 already replaced; moving to a later draft changes the emitted bytes and refuses draft-05 proofs,
-which these rules would otherwise make a major. The members it added to non-experimental types
+which these rules would otherwise make a major. The type and members it added outside the experimental API
 (`ProofVerificationResult.HolderBindingProven`, `ProofVerificationOptions.RequireHolderBinding`, `Bbs2023Feature`,
 `Bbs2023ProofMetadata.Feature` and the two reason constants) follow the ordinary rules.
 
