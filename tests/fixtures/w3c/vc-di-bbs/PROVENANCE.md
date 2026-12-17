@@ -77,7 +77,13 @@ Optional-feature vector sets (same file naming scheme per directory; spec
 The September draft assigns `0xd95d06` / `0xd95d07` to pseudonym in §4.4. The unchanged
 `Pseudonym/` vectors use the holder-binding pseudonym headers and omit `nym_domain` from the derived
 encoding. W3C tracks these differences in [#216](https://github.com/w3c/vc-di-bbs/issues/216) and
-[#217](https://github.com/w3c/vc-di-bbs/issues/217). The optional modes are outside the baseline tests.
+[#217](https://github.com/w3c/vc-di-bbs/issues/217). The pseudonym modes are outside the tests.
+
+`HolderBinding/` and its `FeatureInputs/` are used by `Bbs2023HolderBindingTests` (issue #73) on the Blind BBS draft-05
+profile. The base proof, `addSignedSDBase.json`, is reproduced byte for byte. The derived proof,
+`derivedRevealDocument.json`, is a draft-02 proof (the CRD cites `draft-irtf-cfrg-bbs-blind-signatures-02`) and is
+refused; its other components are asserted. The license credential's two vocabulary contexts are in
+`tests/fixtures/w3c-ccg/vdl-vocab/`.
 
 Key-material cross-check (performed 2026-06-11, recorded here, no file
 modified): the worked vectors' `verificationMethod`

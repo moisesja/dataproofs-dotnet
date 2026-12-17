@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Experimental: `bbs-2023` anonymous holder binding** (diagnostic `DPD0001`), the W3C optional feature that binds a
+  credential to a secret only the holder knows, on the Blind BBS draft-05 profile
+  (`draft-irtf-cfrg-bbs-blind-signatures-05`, BLS12-381-SHA-256, `BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_`)
+  that NetCrypto 2.0.0 implements. The W3C specification marks the feature at risk and cites draft-02, and drafts -06
+  and -07 changed the proof format, so this API and its wire profile can change in a minor release (RELEASING.md).
+  `Bbs2023Cryptosuite.CreateHolderBindingBaseProofAsync` issues over the holder's commitment, with a raw key or a key
+  that stays in a key store; `VerifyHolderBindingBaseProof(Async)` lets the holder check the credential with its own
+  NetCrypto state; `DeriveHolderBindingProof` presents it; `IsHolderBindingAvailable` reports the capability. Issuance
+  from the W3C HolderBinding inputs reproduces the published base proof byte for byte. Limitations from NetCrypto 2.0.0:
+  the issuer cannot verify a blind signature, so the key-store overload checks only the returned signature's length and
+  the holder verifies the credential on receipt; at most 4,096 non-mandatory statements; holder state is a NetCrypto
+  handle, not bytes. A cross-check against Grotto's Blind BBS draft-05 implementation runs in `ac-1`.
+  [Issue #73](https://github.com/moisesja/dataproofs-dotnet/issues/73)
+
+- Data Integrity verification can require holder binding: `ProofVerificationOptions.RequireHolderBinding` makes both
+  pipeline entry points refuse a proof that verifies without `ProofVerificationResult.HolderBindingProven`, a baseline
+  `bbs-2023` proof or another suite's included, with the reason `HOLDER_BINDING_REQUIRED`. `bbs-2023` verification
+  accepts holder-binding derived proofs (header `0xd95d05`) through `VerifyProof` and the pipeline, sets
+  `HolderBindingProven` for them, and refuses the published W3C HolderBinding derived proof, a draft-02 proof, as a
+  malformed proof value. `TryGetProofMetadata` reports a proof value's feature (`Bbs2023ProofMetadata.Feature`).
+  The base verifiers report the other supported feature's base proof with the new reason `UNEXPECTED_BBS_FEATURE`,
+  and the derived verifier reports a holder-binding base proof (`0xd95d04`) as `UNEXPECTED_PROOF_KIND`; before this
+  change, unreleased with the reasons of #71, both headers `0xd95d04` and `0xd95d05` reported `UNSUPPORTED_BBS_FEATURE`.
+  [Issue #73](https://github.com/moisesja/dataproofs-dotnet/issues/73)
+
 - BBS holders can derive from an independent proof set, including a singleton array or a
   set with a conventional signature alongside the BBS base proof. Call `DeriveProofById` to
   select a base proof by its exact ID when more than one is present. It has its own name, so

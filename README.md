@@ -171,6 +171,70 @@ stage with an unavailable provider, `BbsUnavailableException` propagates. For re
 processing limits, see the
 [BBS service admission example](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/README.md).
 
+### Bind a BBS credential to its holder
+
+**Experimental (diagnostic `DPD0001`).** `bbs-2023` anonymous holder binding binds a credential to a secret only the
+holder knows, so a derived proof verifies only when its presenter knows that secret
+([BBS §4.1](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260910/#anonymous-holder-binding)). The W3C specification
+marks its optional features **at risk**, and the IETF drafts they rest on are still changing, so this API and its
+wire profile can change in a minor release ([RELEASING.md](RELEASING.md)). Suppress `DPD0001` to use it.
+
+**Profile.** Blind BBS
+[draft-irtf-cfrg-bbs-blind-signatures-05](https://www.ietf.org/archive/id/draft-irtf-cfrg-bbs-blind-signatures-05.html)
+with BLS12-381-SHA-256, interface identifier `BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_`, and the holder
+secret as one hashed committed message that every presentation keeps hidden, as NetCrypto 2.0.0 implements it. The
+proof values use the W3C headers, `0xd95d04` for the base proof and `0xd95d05` for a derived proof, whose sixth
+component, `lengthBBSMessages`, must equal the number of non-mandatory statements its BBS proof covers. The W3C
+Candidate Recommendation Draft of 10 September 2026 cites draft-02, whose derived proofs differ (draft-05 frames the
+proof with its 8-byte length and computes another challenge), so the published W3C HolderBinding derived proof does
+not verify here; its base proof is reproduced byte for byte. Drafts -06 and -07 changed the proof format again.
+
+```csharp
+// Holder: a long-lived secret and one commitment per issuance, kept in NetCrypto handles
+// (or in BbsHolderStateCustody, to survive restarts).
+IBbsHolderBindingProvider bbs = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+using var secret = bbs.CreateHolderBindingSecret();
+using var issuance = bbs.CreateHolderBindingCommitment(secret);
+// send issuance.CommitmentWithProof (144 bytes) to the issuer
+
+// Issuer: as CreateBaseProofAsync, plus the commitment; a key-store overload keeps the key in the store.
+var proof = await suite.CreateHolderBindingBaseProofAsync(document, options, issuerKey, hmacKey, mandatory,
+    issuance.CommitmentWithProof);
+
+// Holder: check the received credential with its own state, then present.
+var check = suite.VerifyHolderBindingBaseProof(credential, trustedIssuerKey, issuance);
+var reveal = suite.DeriveHolderBindingProof(credential, selective, challenge, issuance);
+
+// Verifier: require holder binding and a fresh presentation header.
+var result = pipeline.Verify(reveal, trustedIssuerKey,
+    new ProofVerificationOptions { RequireHolderBinding = true, ExpectedPresentationHeader = challenge });
+```
+
+`ProofVerificationResult.HolderBindingProven` reports a verified holder-binding proof. With `RequireHolderBinding`,
+the pipeline refuses any other proof, a baseline `bbs-2023` proof included, with the reason
+`HOLDER_BINDING_REQUIRED`. Holder binding proves knowledge of the secret bound at issuance. It does not identify the
+holder, and a presentation can be replayed unless the verifier also requires a fresh presentation header.
+
+Limitations of NetCrypto 2.0.0 that callers see:
+
+- **The issuer cannot check a blind signature.** Only the holder's secret and blinding factor verify it. The key-store
+  overload therefore checks the length of the signature the store returns, not its validity, and the holder must
+  verify the credential on receipt with `VerifyHolderBindingBaseProof` or `VerifyHolderBindingBaseProofAsync`.
+- **Checking a commitment needs a signing key.** The key-store overload checks the holder's commitment before calling
+  the store by signing nothing under a throwaway key, which costs about 3 ms.
+- **Holder state is a NetCrypto handle.** A secret and blinding factor cannot be imported as bytes. Keep the handle
+  undisposed until each call returns, or reopen it through `BbsHolderStateCustody`.
+- **4,096 non-mandatory statements at most**, at issuance, derivation and verification, whatever
+  `CreateWithProofMessageLimit` allows. The configured limit counts the same issuer statements.
+- **Draft-05 only.**
+
+Derivation verifies the base signature with the holder's state first, so another holder's state or another
+issuance's state is a `ProofGenerationException`, and no proof is produced. `DeriveHolderBindingProof` takes an
+optional proof `id` and selects among holder-binding base proofs only; `DeriveProof` and `VerifyBaseProof` refuse a
+holder-binding base proof, the latter with the reason `UNEXPECTED_BBS_FEATURE`. `TryGetProofMetadata` reports the
+feature. The pinned cross-check in `tasks/check-bbs-interop` verifies .NET presentations with an independent Blind
+BBS draft-05 implementation, and a presentation from that implementation here.
+
 ## Native AOT and trimming
 
 All six packages declare `IsAotCompatible`: they build with zero trim, single-file and AOT analyzer

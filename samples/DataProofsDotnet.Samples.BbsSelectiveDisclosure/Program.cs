@@ -128,7 +128,8 @@ try
     Check(suite.VerifyBaseProof(securedBase, issuerPublicKey, holderPolicy).Verified,
         "the holder can also use an independently trusted issuer key");
     Check(Bbs2023Cryptosuite.TryGetProofMetadata(baseProofValue, out Bbs2023ProofMetadata? original)
-        && original.Kind == Bbs2023ProofKind.Base && original.MandatoryPointers.SequenceEqual(mandatoryPointers),
+        && original.Kind == Bbs2023ProofKind.Base && original.Feature == Bbs2023Feature.Baseline
+        && original.MandatoryPointers.SequenceEqual(mandatoryPointers),
         "the base proof provides the issuer's mandatory pointers");
 
     // --- 2. HOLDER: derive a proof revealing gpa but withholding favoriteColor ---
@@ -285,6 +286,84 @@ try
     CryptographicOperations.ZeroMemory(fixtureScalar);
     Check(fromBytes.ProofValue == fromStore.ProofValue, "the raw-key and key-store overloads give the same proofValue for the same key");
     Console.WriteLine("  a key held as bytes (a test fixture) gives the same base proof through the raw-key overload");
+
+    // --- 4. Anonymous holder binding (issue #73; experimental, DPD0001) ---
+    // The credential is bound to a secret only the holder knows: the issuer blind-signs the holder's commitment, and
+    // every derived proof proves knowledge of the secret without revealing it. The profile is Blind BBS draft-05 as
+    // NetCrypto 2.0.0 implements it; the W3C feature is at risk and later IETF drafts changed the proof format, so the
+    // API is experimental and its wire profile can change in a minor release.
+    Console.WriteLine();
+    Console.WriteLine("=== anonymous holder binding (experimental) ===");
+#pragma warning disable DPD0001
+    if (suite.IsHolderBindingAvailable)
+    {
+        // HOLDER: a long-lived secret, and one commitment per issuance; both stay in NetCrypto handles. A wallet that
+        // must survive restarts keeps them with BbsHolderStateCustody instead.
+        IBbsHolderBindingProvider holderBinding = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+        using IBbsHolderBindingSecret holderSecret = holderBinding.CreateHolderBindingSecret();
+        using IBbsHolderBindingCommitment issuance = holderBinding.CreateHolderBindingCommitment(holderSecret);
+
+        // ISSUER: signs over the holder's public commitment, with the key in the store. The store's blind signature
+        // cannot be checked by the issuer (NetCrypto 2.0.0), so the holder checks it on receipt, below.
+        DataIntegrityProof boundBase = await suite.CreateHolderBindingBaseProofAsync(
+            Unsigned(), baseOptions, keyStore, issuerAlias, issuerKey.InstanceId, RandomNumberGenerator.GetBytes(32),
+            mandatoryPointers, issuance.CommitmentWithProof);
+        JsonElement boundCredential = Embed(Unsigned(), boundBase);
+        Check(Bbs2023Cryptosuite.TryGetProofMetadata(boundBase.ProofValue, out var boundMetadata)
+            && boundMetadata.Kind == Bbs2023ProofKind.Base && boundMetadata.Feature == Bbs2023Feature.HolderBinding,
+            "the base proof's header selects anonymous holder binding (u2V0E)");
+
+        // HOLDER: only the holder can verify a blind signature, with its own state.
+        Check((await suite.VerifyHolderBindingBaseProofAsync(boundCredential, resolver, issuance, holderPolicy)).Verified
+            && suite.VerifyHolderBindingBaseProof(boundCredential, issuerPublicKey, issuance).Verified,
+            "the holder verifies the bound credential with its own state");
+        JsonElement boundReveal = suite.DeriveHolderBindingProof(
+            boundCredential, ["/credentialSubject/gpa"], presentationHeader, issuance);
+
+        // VERIFIER: requires holder binding, and a fresh presentation header, since holder binding alone proves
+        // knowledge of the secret, not freshness.
+        var bindingPipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        var bindingPolicy = new ProofVerificationOptions { RequireHolderBinding = true, ExpectedPresentationHeader = presentationHeader };
+        DocumentVerificationResult bound = bindingPipeline.Verify(boundReveal, issuerPublicKey, bindingPolicy);
+        Check(bound.Verified && bound.ProofResults.Single().HolderBindingProven, "a holder-bound presentation verifies and proves holder binding");
+        DocumentVerificationResult unbound = bindingPipeline.Verify(reveal, issuerPublicKey, bindingPolicy);
+        Check(unbound.ProofResults.Single().Problems.Single().Reason == ProofProblemCodes.HolderBindingRequired,
+            "a baseline presentation fails when holder binding is required");
+
+        // A baseline holder API refuses the other feature's proofs, and says so.
+        Check(suite.VerifyBaseProof(boundCredential, issuerPublicKey).ProofResults.Single().Problems.Single().Reason
+            == ProofProblemCodes.UnexpectedBbsFeature, "the baseline base verifier reports the holder-binding base proof's feature");
+
+        // Another holder's state cannot use the credential.
+        using IBbsHolderBindingSecret thief = holderBinding.CreateHolderBindingSecret();
+        using IBbsHolderBindingCommitment thiefState = holderBinding.CreateHolderBindingCommitment(thief);
+        bool refused;
+        try
+        {
+            suite.DeriveHolderBindingProof(boundCredential, [], presentationHeader, thiefState);
+            refused = false;
+        }
+        catch (ProofGenerationException)
+        {
+            refused = true;
+        }
+
+        Check(refused, "another holder's state cannot derive from the bound credential");
+
+        // The raw-key overload, for a key held as bytes (a test fixture), with another holder commitment.
+        using KeyPair boundFixtureKey = keyGen.Generate(KeyType.Bls12381G2);
+        byte[] boundFixtureScalar = boundFixtureKey.PrivateKey;
+        DataIntegrityProof boundFromBytes = await suite.CreateHolderBindingBaseProofAsync(
+            Unsigned(), baseOptions, boundFixtureScalar, hmacKey, mandatoryPointers, issuance.CommitmentWithProof);
+        CryptographicOperations.ZeroMemory(boundFixtureScalar);
+        Check(boundFromBytes.ProofValue!.StartsWith("u2V0E", StringComparison.Ordinal), "the raw-key overload issues a holder-binding base proof");
+        Console.WriteLine("  holder-bound credential: issued over a commitment, verified by its holder, presented with holder binding required");
+    }
+    else
+    {
+        Console.WriteLine("  NOTE: this native BBS library has no Blind BBS holder binding; skipping.");
+    }
+#pragma warning restore DPD0001
 }
 catch (BbsUnavailableException)
 {
