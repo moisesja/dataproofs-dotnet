@@ -6,11 +6,11 @@ namespace DataProofsDotnet.Cose;
 /// <summary>
 /// COSE_Sign1 signing and verification per RFC 9052 (FR-19). Signing is asynchronous over a
 /// NetCrypto <see cref="ISigner"/> — a signer backed by a non-exporting <c>ICapableKeyStore</c> is
-/// sufficient when the Sig_structure it signs (the payload plus its framing, RFC 9052 §4.4) is within
-/// the <c>MaxInputBytes</c> its store advertises for the key's Sign capability; over that bound the
-/// signer's <see cref="ArgumentException"/> naming <c>data</c> reaches the caller unchanged. No raw
-/// private-key bytes appear in any API. Verification is synchronous (no I/O, NFR-3) over a raw public
-/// key. Stateless and thread-safe.
+/// sufficient when the Sig_structure it signs (RFC 9052 §4.4: the protected header, the external AAD
+/// and the payload, with their CBOR framing) is within the <c>MaxInputBytes</c> its store advertises
+/// for the key's Sign capability; over that bound the signer's <see cref="ArgumentException"/> naming
+/// <c>data</c> reaches the caller unchanged. No raw private-key bytes appear in any API. Verification
+/// is synchronous (no I/O, NFR-3) over a raw public key. Stateless and thread-safe.
 /// </summary>
 public static class CoseSign1
 {

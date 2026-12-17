@@ -72,8 +72,9 @@ try
     // result (Replayed is true) instead of creating a second key. A new id would be a new mutation,
     // not a retry. The result's Info carries the key instance id that every later request names,
     // so a request made after the alias was deleted and re-created fails instead of using the new key.
+    var generateIssuerKey = new KeyOperationId(Guid.NewGuid().ToString());
     KeyMutationResult generated = await keyStore.GenerateAsync(
-        new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), issuerAlias, KeyType.Bls12381G2));
+        new KeyGenerateRequest(generateIssuerKey, issuerAlias, KeyType.Bls12381G2));
     StoredKeyInfo issuerKey = generated.Info;
 
     // The HMAC key is not signing-key material: the holder receives it inside the base proof.
@@ -268,9 +269,14 @@ try
     StoredKeyInfo importedFixture;
     using (var material = TransferableKeyMaterial.FromKeyPair(fixtureKey))
     {
-        // The store keeps its own copy of the key; fixtureKey stays ours to dispose.
+        // Import is a mutation too, with its own operation id, reused only for this import. If its
+        // outcome is unknown (KeyStoreException with KeyStoreError.OutcomeUnknown), ask
+        // GetMutationOutcomeAsync(KeyMutationKind.Import, importFixtureKey) whether the store took the
+        // key, rather than sending the private key again. The store keeps its own copy of the key;
+        // fixtureKey stays ours to dispose.
+        var importFixtureKey = new KeyOperationId(Guid.NewGuid().ToString());
         importedFixture = (await keyStore.ImportAsync(
-            new KeyImportRequest(new KeyOperationId(Guid.NewGuid().ToString()), "bbs-fixture", material))).Info;
+            new KeyImportRequest(importFixtureKey, "bbs-fixture", material))).Info;
     }
     DataIntegrityProof fromBytes = await suite.CreateBaseProofAsync(
         Unsigned(), baseOptions, fixtureScalar, hmacKey, mandatoryPointers);

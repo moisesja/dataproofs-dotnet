@@ -284,20 +284,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CapableInMemoryKeyStore.CreateSignerAsync` returns refuses signing input longer than the
   `MaxInputBytes` its store advertises for the key's Sign capability. Read the bound with
   `(await store.GetCapabilitiesAsync()).Find(keyType, KeyStoreOperation.Sign, algorithm)`, then the
-  capability's `MaxInputBytes`, as the KeyStoreSigning sample does. `CapableInMemoryKeyStore` advertises 1,048,576 bytes for each of its
-  Sign capabilities; that is this store's bound, not one of this library's, and another store can
-  advertise another. The bound applies to the encoded signing input. For a JWS that is
-  `BASE64URL(header).BASE64URL(payload)`, about 4/3 of the payload plus the header, so a 786,432-byte
-  payload gives a signing input over 1,048,576 bytes. For a COSE_Sign1 it is the Sig_structure, the
-  payload plus its framing, so a 1,048,576-byte payload is over that bound. Over the bound, the signer's `ArgumentException`
-  (`ParamName` `data`) reaches the caller unchanged from `JwsBuilder.BuildCompactAsync` and
-  `BuildJsonAsync`, `JwtHandler.SignAsync`, `SdJwtIssuer.IssueAsync`, the KB-JWT of
+  capability's `MaxInputBytes`, as the KeyStoreSigning sample does. `CapableInMemoryKeyStore`
+  advertises 1,048,576 bytes for each of its Sign capabilities; that is this store's bound, not one
+  of this library's, and another store can advertise another. The bound applies to the encoded
+  signing input. For a JWS that is `BASE64URL(header).BASE64URL(payload)`, about 4/3 of the payload
+  plus the header, so a 786,432-byte payload gives a signing input over 1,048,576 bytes. For a
+  COSE_Sign1 it is the Sig_structure of RFC 9052 §4.4: the protected header, the external AAD
+  (`CoseSign1SignOptions.ExternalData`) and the payload, with their CBOR framing. A 1,048,576-byte
+  payload is over that bound, and the external AAD counts against it as the payload does. Over the
+  bound, the signer's `ArgumentException` (`ParamName` `data`) reaches the caller unchanged from
+  each JOSE and COSE signing API: `JwsBuilder.BuildCompactAsync` and `BuildJsonAsync`,
+  `JwtHandler.SignAsync`, `SdJwtIssuer.IssueAsync`, `SdJwtVcIssuer.IssueAsync` and
+  `IssueWithTypeMetadataAsync`, `KeyBindingJwt.IssueAsync`,
   `SdJwtHolder.CreatePresentationWithKeyBindingAsync`, `VcJose.EnvelopeCredentialAsync`,
   `CoseSign1.SignAsync`, `Cwt.SignAsync` and `VcCose.EnvelopeCredentialAsync`. NetCrypto 1.9.1's
   `KeyStoreSigner` over `InMemoryKeyStore` had no such bound: through it, each of these APIs signed an
-  input longer than 1,048,576 bytes. The Data Integrity suites that take an `ISigner` (all but
-  `bbs-2023`) sign a fixed-size pair of hashes, 64 or 96 bytes, not the document, so a bound of at
-  least that size does not limit the documents they sign.
+  input longer than 1,048,576 bytes. Among the Data Integrity suites, `eddsa-jcs-2022`,
+  `ecdsa-jcs-2019`, `eddsa-rdfc-2022`, `ecdsa-rdfc-2019` and the RDFC variant of the legacy
+  `Ed25519Signature2020` and `EcdsaSecp256r1Signature2019` suites sign a fixed-size pair of hashes,
+  64 or 96 bytes, not the document, so a bound of at least that size does not limit the documents
+  they sign. The legacy suites' default JCS variant signs the canonical document with its proof
+  nested, so the bound limits the document: over it, the suite's `CreateProofAsync` and
+  `DataIntegrityProofPipeline.AddProofAsync` throw the signer's `ArgumentException` (`ParamName`
+  `data`) unchanged. `CapableInMemoryKeyStore`'s bound is not reached that way: NetCid refuses to
+  JCS-canonicalize more than 1,048,576 bytes, and the suite reports that as a
+  `ProofGenerationException` before it calls the signer.
   [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
 
 - **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the first seven changes below

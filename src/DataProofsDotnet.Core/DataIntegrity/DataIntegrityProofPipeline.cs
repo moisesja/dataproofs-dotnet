@@ -10,7 +10,11 @@ namespace DataProofsDotnet.DataIntegrity;
 /// (FR-2/FR-3), including proof sets and proof chains (FR-6). Suite-specific steps are
 /// delegated to the cryptosuites registered in the <see cref="CryptosuiteRegistry"/>;
 /// signing goes through a NetCrypto <see cref="ISigner"/>, so a non-exporting
-/// key-store-backed signer is sufficient for every suite.
+/// key-store-backed signer is sufficient for every suite that signs through one, when the suite's
+/// signing input is within the <c>MaxInputBytes</c> the signer's store advertises. The 2022/2019
+/// suites sign a 64- or 96-byte pair of hashes; the legacy suites' JCS variant signs the canonical
+/// document, and over the bound the signer's <see cref="ArgumentException"/> naming <c>data</c>
+/// reaches the caller unchanged.
 /// </summary>
 /// <remarks>
 /// <para>

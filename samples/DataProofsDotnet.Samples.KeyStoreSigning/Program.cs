@@ -40,20 +40,23 @@ ICapableKeyStore store = keyStore;
 // true) instead of creating a second key. A new id would be a new mutation, not a retry. The
 // result's Info carries the key instance id that every later request names.
 const string alias = "issuer-key";
-KeyMutationResult generated = await store.GenerateAsync(
-    new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), alias, KeyType.Ed25519));
+var generateIssuerKey = new KeyOperationId(Guid.NewGuid().ToString());
+var generateIssuerKeyRequest = new KeyGenerateRequest(generateIssuerKey, alias, KeyType.Ed25519);
+KeyMutationResult generated = await store.GenerateAsync(generateIssuerKeyRequest);
 StoredKeyInfo info = generated.Info;
 ISigner signer = await store.CreateSignerAsync(alias, info.InstanceId, KeyStoreAlgorithms.Ed25519);
 
 // ----------------------------------------------------------- 0. The signer's input bound
 // A store signer refuses signing input longer than the MaxInputBytes its store advertises for the
-// key's Sign capability, with ArgumentException (ParamName "data"); the JWS, JWT, SD-JWT, VC-JOSE,
-// COSE_Sign1, CWT and VC-COSE signing APIs let it reach the caller unchanged. The bound is the
-// store's (CapableInMemoryKeyStore advertises 1 MiB; another store can advertise another), and it
-// applies to the encoded signing input: for a JWS, BASE64URL(header) "." BASE64URL(payload), about
-// 4/3 of the payload plus the header; for a COSE_Sign1, the Sig_structure, the payload plus its
-// framing. The Data Integrity suites that take an ISigner sign a fixed-size pair of hashes, so the
-// document's size does not count against it.
+// key's Sign capability, with ArgumentException (ParamName "data"). The JWS, JWT, SD-JWT (issuer JWT
+// and KB-JWT), SD-JWT VC, VC-JOSE, COSE_Sign1, CWT and VC-COSE signing APIs let it reach the caller
+// unchanged. The bound is the store's (CapableInMemoryKeyStore advertises 1 MiB; another store can
+// advertise another), and it applies to the encoded signing input: for a JWS, BASE64URL(header) "."
+// BASE64URL(payload), about 4/3 of the payload plus the header; for a COSE_Sign1, the Sig_structure,
+// the protected header, external AAD and payload with their CBOR framing. The 2022/2019 Data
+// Integrity suites, used in step 1, and the legacy suites' RDFC variant sign a fixed-size pair of
+// hashes, so the document's size does not count against it; the legacy suites' JCS variant signs
+// the canonical document, so it does.
 KeyStoreCapability signCapability = (await store.GetCapabilitiesAsync())
     .Find(info.KeyType, KeyStoreOperation.Sign, KeyStoreAlgorithms.Ed25519)
     ?? throw new InvalidOperationException("The store does not advertise Ed25519 signing.");
@@ -104,17 +107,30 @@ Jwk publicJwk = JwkConversion.ToPublicJwk(info.KeyType, info.PublicKey, vm);
 byte[] jwsPayload = Encoding.UTF8.GetBytes("""{"hello":"jws"}""");
 string compactJws = await JwsBuilder.BuildCompactAsync(jwsPayload, jwsSigner);
 JwsParseResult jwsResult = JwsParser.ParseCompact(compactJws, _ => publicJwk, joseCrypto);
-// The signing input is everything before the signature, the last '.'-separated segment.
-int jwsSigningInput = compactJws.LastIndexOf('.');
-Console.WriteLine($"  [2] Compact JWS           verified: alg={jwsResult.SignatureAlgorithm}, kid={jwsResult.SignerKid[..16]}..., signing input {jwsSigningInput} of {maxSigningInput} bytes");
-Check(jwsSigningInput <= maxSigningInput, "the JWS signing input is within the signer's bound");
+Console.WriteLine($"  [2] Compact JWS           verified: alg={jwsResult.SignatureAlgorithm}, kid={jwsResult.SignerKid[..16]}...");
 Check(jwsResult.SignatureAlgorithm == JoseAlgorithms.EdDSA, "store-signed JWS reports EdDSA");
 Check(jwsResult.PayloadBytes.AsSpan().SequenceEqual(jwsPayload), "store-signed JWS round-trips the payload");
 
+// A payload of 3/4 of the bound is itself within it, but its base64url encoding alone fills the
+// bound, so with the header the signing input is over it, and the signer refuses it.
+byte[] oversizePayload = new byte[maxSigningInput / 4 * 3];
+bool refused = false;
+try
+{
+    await JwsBuilder.BuildCompactAsync(oversizePayload, jwsSigner);
+}
+catch (ArgumentException ex) when (ex.ParamName == "data")
+{
+    refused = true;
+}
+Console.WriteLine($"  [2] a {oversizePayload.Length}-byte JWS payload refused by the signer: {refused}");
+Check(refused, "a JWS whose signing input is over the signer's bound is refused with ArgumentException naming data");
+
 // ----------------------------------------------------------- 3. SD-JWT with Key Binding
 // Both the issuer JWT and the holder's KB-JWT are signed through store-backed signers.
+var generateHolderKey = new KeyOperationId(Guid.NewGuid().ToString());
 StoredKeyInfo holderInfo = (await store.GenerateAsync(
-    new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), "holder-key", KeyType.Ed25519))).Info;
+    new KeyGenerateRequest(generateHolderKey, "holder-key", KeyType.Ed25519))).Info;
 ISigner holderSigner = await store.CreateSignerAsync("holder-key", holderInfo.InstanceId, KeyStoreAlgorithms.Ed25519);
 var holderJwsSigner = new JwsSigner(holderSigner, "did:example:holder#kb");
 Jwk holderPublicJwk = JwkConversion.ToPublicJwk(KeyType.Ed25519, holderInfo.PublicKey, "did:example:holder#kb");

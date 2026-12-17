@@ -12,9 +12,9 @@ namespace DataProofsDotnet.Cose.Tests;
 /// Issue #101: a NetCrypto 2.0.0 store signer refuses signing input longer than the
 /// <see cref="KeyStoreCapability.MaxInputBytes"/> its store advertises for the key's Sign capability,
 /// with <see cref="ArgumentException"/> naming <c>data</c>. For COSE_Sign1 the signing input is the
-/// Sig_structure (RFC 9052 §4.4): the payload plus its framing. Each signing API below signs a
-/// Sig_structure of exactly the bound and is refused one payload byte later, with the signer's
-/// exception unchanged. NetCrypto 1.9.1's <c>KeyStoreSigner</c> over <c>InMemoryKeyStore</c> had no
+/// Sig_structure (RFC 9052 §4.4): the protected header, the external AAD and the payload, with their
+/// CBOR framing. Each test below signs a Sig_structure of exactly the bound and is refused one payload
+/// (or external AAD) byte later, with the signer's exception unchanged. NetCrypto 1.9.1's <c>KeyStoreSigner</c> over <c>InMemoryKeyStore</c> had no
 /// such bound; these tests use the 2.0.0 key-store API and do not compile against 1.9.1.
 /// </summary>
 public sealed class KeyStoreSignerInputBoundTests
@@ -31,6 +31,31 @@ public sealed class KeyStoreSignerInputBoundTests
         // The framing counts: a payload of exactly the bound is refused.
         var exact = () => CoseSign1.SignAsync(new byte[bound], signer, options);
         (await exact.Should().ThrowExactlyAsync<ArgumentException>()).Which.ParamName.Should().Be("data");
+    }
+
+    [Fact]
+    public async Task CoseSign1SignAsync_CountsTheExternalAadAgainstAStoreSignersInputBound()
+    {
+        // The external AAD is in the Sig_structure, so a 10-byte payload reaches the bound when the
+        // external AAD is long enough.
+        using var store = NewStore();
+        var (signer, publicKey, bound) = await StoreSignerAsync(store, "cose-key");
+        byte[] payload = Filler(10);
+        Task<byte[]> SignWithAad(int aadLength) => CoseSign1.SignAsync(
+            payload, signer, new CoseSign1SignOptions { Algorithm = CoseAlgorithm.EdDsa, ExternalData = Filler(aadLength) });
+
+        // A probe measures the framing; above 65,535 bytes the AAD's CBOR length header is 5 bytes.
+        const int probeAad = 70_000;
+        int framing = SigStructureLength(CoseSign1.Decode(await SignWithAad(probeAad)), Filler(probeAad)) - probeAad;
+
+        byte[] fitting = await SignWithAad(bound - framing);
+        SigStructureLength(CoseSign1.Decode(fitting), Filler(bound - framing)).Should().Be(bound);
+        CoseSign1.Verify(
+            fitting, KeyType.Ed25519, publicKey, new CoseSign1VerifyOptions { ExternalData = Filler(bound - framing) })
+            .Verified.Should().BeTrue();
+
+        var act = () => SignWithAad(bound - framing + 1);
+        (await act.Should().ThrowExactlyAsync<ArgumentException>()).Which.ParamName.Should().Be("data");
     }
 
     [Fact]
@@ -103,15 +128,14 @@ public sealed class KeyStoreSignerInputBoundTests
         (await act.Should().ThrowExactlyAsync<ArgumentException>()).Which.ParamName.Should().Be("data");
     }
 
-    // RFC 9052 §4.4: Sig_structure = ["Signature1", body_protected, external_aad, payload], with an
-    // empty external_aad here.
-    private static int SigStructureLength(CoseSign1Message message)
+    // RFC 9052 §4.4: Sig_structure = ["Signature1", body_protected, external_aad, payload].
+    private static int SigStructureLength(CoseSign1Message message, byte[]? externalAad = null)
     {
         var writer = new CborWriter();
         writer.WriteStartArray(4);
         writer.WriteTextString("Signature1");
         writer.WriteByteString(message.EncodedProtectedHeaders.Span);
-        writer.WriteByteString([]);
+        writer.WriteByteString(externalAad ?? []);
         writer.WriteByteString(message.Payload!.Value.Span);
         writer.WriteEndArray();
         return writer.BytesWritten;

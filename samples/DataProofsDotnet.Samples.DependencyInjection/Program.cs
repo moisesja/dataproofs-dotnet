@@ -88,10 +88,10 @@ using (var material = TransferableKeyMaterial.FromKeyPair(issuerKey))
 {
     // Import is a mutation. Mint one operation id for it and reuse it only for this import. If the
     // outcome is unknown (KeyStoreException with KeyStoreError.OutcomeUnknown), ask
-    // GetMutationOutcomeAsync(KeyMutationKind.Import, operationId) whether the store took the key,
+    // GetMutationOutcomeAsync(KeyMutationKind.Import, importIssuerKey) whether the store took the key,
     // rather than sending the private key again. The store keeps its own copy.
-    info = (await store.ImportAsync(
-        new KeyImportRequest(new KeyOperationId(Guid.NewGuid().ToString()), "issuer", material))).Info;
+    var importIssuerKey = new KeyOperationId(Guid.NewGuid().ToString());
+    info = (await store.ImportAsync(new KeyImportRequest(importIssuerKey, "issuer", material))).Info;
 }
 ISigner signer = await store.CreateSignerAsync("issuer", info.InstanceId, KeyStoreAlgorithms.Ed25519);
 

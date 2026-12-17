@@ -68,13 +68,14 @@ public class KeyStoreSigningTests
     [InlineData(EddsaJcs2022Cryptosuite.CryptosuiteName, KeyType.Ed25519, "ed25519", 64)]
     [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P256, "es256-p1363", 64)]
     [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P384, "es384-p1363", 96)]
-    public async Task ADocumentFarLongerThanAStoreSignersInputBound_SignsAndVerifies(
+    public async Task TheSuitesSignExactlyAHashPair_SoAStoreSignerBoundedToItSignsAFarLongerDocument(
         string cryptosuite, KeyType keyType, string algorithm, int hashPairLength)
     {
         // A NetCrypto 2.0.0 store signer refuses data longer than the MaxInputBytes of the Sign
-        // capability it was created with (issue #101). This one is created as for a store that
-        // advertises only the hash pair's length, and it still signs a proof over a document a
-        // thousand times longer, because the suite hands the signer the hashes, not the document.
+        // capability it was created with (issue #101). These are created as for a store that
+        // advertises the hash pair's length, or one byte less: the first signs a proof over a
+        // document a thousand times longer, because the suite hands the signer the hashes, not the
+        // document, and the second refuses it, with its exception unchanged.
         // (A document cannot exceed CapableInMemoryKeyStore's own 1 MiB bound here: NetCid refuses
         // to JCS-canonicalize more than 1 MiB.)
         using var store = RecordingKeyStore.InMemory();
@@ -83,26 +84,25 @@ public class KeyStoreSigningTests
         var advertised = (await store.GetCapabilitiesAsync())
             .Find(keyType, KeyStoreOperation.Sign, new KeyStoreAlgorithmId(algorithm));
         advertised.Should().NotBeNull();
-        var signer = new KeyInstanceSigner(store, info, advertised! with { MaxInputBytes = hashPairLength });
-        var overBound = () => signer.SignAsync(new byte[hashPairLength + 1]);
-        (await overBound.Should().ThrowExactlyAsync<ArgumentException>()).Which.ParamName.Should().Be("data");
-
         var document = Fx.Mutate(
             UnsignedDocument(), node => node["credentialSubject"]!["note"] = new string('a', hashPairLength * 1000));
+        var options = new DataIntegrityProof
+        {
+            Cryptosuite = cryptosuite,
+            Created = "2026-01-02T00:00:00Z",
+            VerificationMethod = "did:example:store#signing-key",
+            ProofPurpose = ProofPurposes.AssertionMethod,
+        };
         store.ClearCalls();
-        var secured = await Pipeline.AddProofAsync(
-            document,
-            new DataIntegrityProof
-            {
-                Cryptosuite = cryptosuite,
-                Created = "2026-01-02T00:00:00Z",
-                VerificationMethod = "did:example:store#signing-key",
-                ProofPurpose = ProofPurposes.AssertionMethod,
-            },
-            signer);
 
+        var secured = await Pipeline.AddProofAsync(
+            document, options, new KeyInstanceSigner(store, info, advertised! with { MaxInputBytes = hashPairLength }));
         store.Calls.Should().Contain(nameof(ICapableKeyStore.SignAsync));
         Pipeline.Verify(secured, PublicKeyMaterial.FromRaw(keyType, info.PublicKey)).Verified.Should().BeTrue();
+
+        var oneShort = () => Pipeline.AddProofAsync(
+            document, options, new KeyInstanceSigner(store, info, advertised with { MaxInputBytes = hashPairLength - 1 }));
+        (await oneShort.Should().ThrowExactlyAsync<ArgumentException>()).Which.ParamName.Should().Be("data");
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DataProofsDotnet.Jose.Jwt;
 using DataProofsDotnet.Jose.SdJwt;
+using DataProofsDotnet.Jose.SdJwt.Vc;
 using DataProofsDotnet.Jose.Signing;
 using FluentAssertions;
 using NetCrypto;
@@ -181,6 +182,50 @@ public sealed class Issue101NetCryptoBehaviourTests
         });
     }
 
+    [Fact]
+    public async Task KeyBindingJwtIssueAsync_IsRefusedByAStoreSignerOverItsInputBound()
+    {
+        using var store = NewStore();
+        var (issuerSigner, _, _) = await StoreSignerAsync(store, "issuer-key");
+        var (holderSigner, holderJwk, bound) = await StoreSignerAsync(store, "holder-key");
+        var issued = await SdJwtIssuer.IssueAsync(
+            new JsonObject { ["iss"] = "did:example:issuer", ["given_name"] = "Alice" },
+            new DisclosureFrame().Disclose("given_name"),
+            issuerSigner,
+            new SdJwtIssuerOptions { HolderConfirmationKey = holderJwk });
+
+        // The nonce carries the filler; iat and sd_hash have a fixed size.
+        await AssertSigningInputBoundAsync(bound, holderJwk, filler => KeyBindingJwt.IssueAsync(
+            issued.Issuance,
+            SdHashAlgorithm.Sha256,
+            Filler(filler),
+            "https://verifier.example.org",
+            KeyBindingIssuedAt,
+            holderSigner));
+    }
+
+    [Fact]
+    public async Task SdJwtVcIssuerIssueAsync_IsRefusedByAStoreSignerOverItsInputBound()
+    {
+        using var store = NewStore();
+        var (signer, publicJwk, bound) = await StoreSignerAsync(store, "issuer-key");
+
+        await AssertSigningInputBoundAsync(bound, publicJwk, async filler => (await SdJwtVcIssuer.IssueAsync(
+            SdJwtVcClaims(filler), new DisclosureFrame().Disclose("given_name"), signer)).IssuerJwt);
+    }
+
+    [Fact]
+    public async Task SdJwtVcIssuerIssueWithTypeMetadataAsync_IsRefusedByAStoreSignerOverItsInputBound()
+    {
+        using var store = NewStore();
+        var (signer, publicJwk, bound) = await StoreSignerAsync(store, "issuer-key");
+        var typeMetadata = new TypeMetadataProcessingOptions(new LocalCacheTypeMetadataDocumentResolver(
+            new Dictionary<string, byte[]> { [SdJwtVcType] = Encoding.UTF8.GetBytes($$"""{"vct":"{{SdJwtVcType}}"}""") }));
+
+        await AssertSigningInputBoundAsync(bound, publicJwk, async filler => (await SdJwtVcIssuer.IssueWithTypeMetadataAsync(
+            SdJwtVcClaims(filler), new DisclosureFrame().Disclose("given_name"), signer, typeMetadata)).IssuerJwt);
+    }
+
     [Theory]
     [InlineData(KeyType.Ed25519, 31)]
     [InlineData(KeyType.X25519, 33)]
@@ -285,4 +330,15 @@ public sealed class Issue101NetCryptoBehaviourTests
     private static int Base64UrlLength(int byteCount) => (byteCount * 4 + 2) / 3;
 
     private static string Filler(int length) => new('a', length);
+
+    private const string SdJwtVcType = "https://example.com/vc/bound";
+
+    // An SD-JWT VC claims set; the note stays in the issuer JWT's payload.
+    private static JsonObject SdJwtVcClaims(int fillerLength) => new()
+    {
+        ["vct"] = SdJwtVcType,
+        ["iss"] = "did:example:issuer",
+        ["given_name"] = "Alice",
+        ["note"] = Filler(fillerLength),
+    };
 }
