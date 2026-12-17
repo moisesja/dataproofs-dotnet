@@ -11,8 +11,8 @@ namespace DataProofsDotnet.Legacy.Tests;
 
 /// <summary>
 /// Issue #100 for the legacy suites. The pipeline refuses a proof whose modeled member is JSON <c>null</c> for every
-/// suite, these included, and a legacy suite never emits one: the JCS variant wrote a caller's <c>Context</c> holding a
-/// JSON null element as <c>"@context":null</c>, a proof the pipeline now refuses.
+/// suite, these included, and a legacy suite never emits one: the JCS variant wrote a caller's <c>Context</c> whose
+/// value is JSON null as <c>"@context":null</c>, a proof the pipeline now refuses.
 /// </summary>
 public class Issue100NullProofMemberTests
 {

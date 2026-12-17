@@ -251,9 +251,36 @@ public class Issue100ReceivedProofTests
             proof["note"] = null;
             proof["Expires"] = null;
             proof["ID"] = null;
+            proof["AdditionalProperties"] = null; // the extension bag's own name in the model's metadata
         });
 
         Pipeline.Verify(secured, PublicKey(keyType)).Verified.Should().BeTrue();
+    }
+
+    [Theory]
+    [MemberData(nameof(Suites))]
+    public void ExtensionNamedLikeProofValueInAnotherCase_IsHashed(string suite, KeyType keyType)
+    {
+        // Only the member named exactly proofValue is removed before hashing.
+        var signed = SignOverReceivedBytes(suite, keyType, member: null, extra: proof => proof["ProofValue"] = "x");
+        Pipeline.Verify(signed, PublicKey(keyType)).Verified.Should().BeTrue("the signer signed the extension");
+
+        var plain = SignOverReceivedBytes(suite, keyType, member: null);
+        var injected = Fx.Mutate(plain, node => node["proof"]!["PROOFVALUE"] = "x");
+        SingleProblem(Pipeline.Verify(injected, PublicKey(keyType))).Reason
+            .Should().Be(ProofProblemCodes.CryptographicVerificationFailed, "an extension added without the key is hashed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Suites))]
+    public void NullMember_IsRefusedBeforePreviousProofsAreMatched(string suite, KeyType keyType)
+    {
+        // The proof references a predecessor the document lacks; the malformed member is what is reported.
+        var secured = SignOverReceivedBytes(suite, keyType, member: "nonce", extra: proof => proof["previousProof"] = "urn:uuid:absent");
+
+        SingleProblem(Pipeline.Verify(secured, PublicKey(keyType))).Message.Should().Be(NullMember("nonce"));
+        SingleProblem(Pipeline.Verify(Fx.Mutate(secured, node => node["proof"]!.AsObject().Remove("nonce")), PublicKey(keyType)))
+            .Message.Should().Be("previousProof references 'urn:uuid:absent', which matches no proof id in the document.");
     }
 
     // ------------------------------------------------------------------ fix 1: the received proof is hashed

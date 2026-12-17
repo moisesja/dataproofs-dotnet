@@ -261,7 +261,7 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
         }
 
         // The pipeline refuses a proof member that is JSON null (issue #100). The JCS variant emits the caller's @context
-        // as given, so a Context holding a JSON null element would be written as "@context":null. Its signing input
+        // as given, so a Context whose value is JSON null would be written as "@context":null. Its signing input
         // strips null members, which is why nothing else noticed.
         if (JsonInputCheck.NullProofMember(
             JsonSerializer.SerializeToElement(wireProof, LegacyJson.ProofTypeInfo), LegacyJson.ProofTypeInfo) is { } nullMember)

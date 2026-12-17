@@ -306,6 +306,9 @@ static JsonElement Embed(JsonElement unsecured, DataIntegrityProof proof)
     return JsonSerializer.SerializeToElement(node, DataProofsJsonOptions.Default);
 }
 
+// Calls the suite directly, to show its API. A verifier that receives a presentation as JSON verifies it through
+// DataIntegrityProofPipeline, as VerificationAdmission does: the pipeline checks the proof object as received, which
+// the model passed here no longer shows (issue #100).
 static ProofVerificationResult VerifyReveal(Bbs2023Cryptosuite suite, JsonElement reveal, DataIntegrityProof proof,
     PublicKeyMaterial pk, byte[]? expectedPresentationHeader = null)
 {

@@ -6,8 +6,9 @@ namespace DataProofsDotnet.DataIntegrity;
 /// A suite that verifies a proof as the secured document carries it, not as the model read from it writes it back
 /// (issue #100). <see cref="DataIntegrityProofPipeline"/> calls this instead of
 /// <see cref="ICryptosuite.VerifyProof"/> for a suite that implements it; the JCS suites do. Their Verify Proof
-/// algorithms hash "a copy of securedDocument.proof with proofValue removed" (VC DI EdDSA and ECDSA Cryptosuites v1.0,
-/// §3.3.2 step 2), and the model cannot reproduce it: it writes no member whose value is null.
+/// algorithms take the proof options as "a copy of securedDocument.proof with proofValue removed" (VC DI EdDSA and
+/// ECDSA Cryptosuites v1.0, §3.3.2 step 2) and hash that copy's JCS form (§3.3.5 steps 1 and 4). The model cannot
+/// reproduce it: it writes no member whose value is null.
 /// </summary>
 internal interface IReceivedProofVerifier
 {

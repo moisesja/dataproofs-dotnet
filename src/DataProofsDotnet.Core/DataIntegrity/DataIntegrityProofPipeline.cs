@@ -48,9 +48,9 @@ namespace DataProofsDotnet.DataIntegrity;
 /// proof, a null value, and <see cref="DataIntegrityProof"/> reads the member as absent, where the JCS suites' Verify
 /// Proof step 4 reads a null <c>@context</c> as present. Its verification method is not resolved. A check that refuses
 /// the proof earlier (a missing <c>type</c>, <c>verificationMethod</c> or <c>proofPurpose</c>, an expectation it does
-/// not meet, a malformed or reached <c>expires</c>, an unsupported suite) keeps its own result. Extension members may be null. The JCS suites are handed the proof as
-/// the secured document carries it, and hash that, without its <c>proofValue</c>, rather than the model read from
-/// it (issue #100).
+/// not meet, a malformed or reached <c>expires</c>, an unsupported suite) keeps its own result. Extension members may
+/// be null. The JCS suites are handed the proof as the secured document carries it, and hash that, without its
+/// <c>proofValue</c>, rather than the model read from it (issue #100).
 /// </para>
 /// </remarks>
 public sealed class DataIntegrityProofPipeline
@@ -565,9 +565,10 @@ public sealed class DataIntegrityProofPipeline
         }
 
         // A modeled member whose value is JSON null is malformed: VC Data Integrity 1.0 §2.1 gives none of them but
-        // @context (not defined for a proof there) a null value, and the model reads it as absent, so it would be checked as absent while the received proof carries it
-        // (issue #100). Refused even when the signer signed it, before the resolver is called. The checks above keep
-        // their own codes for what they refuse first.
+        // @context (not defined for a proof there) a null value, and the model reads it as absent, so it would be
+        // checked as absent while the received proof carries it (issue #100). Refused even when the signer signed it,
+        // before previous-proof matching and the resolver. The checks above keep their own codes for what they refuse
+        // first.
         if (JsonInputCheck.NullProofMember(proofElement, DataProofsJsonOptions.ProofTypeInfo) is { } nullMember)
         {
             return ProofVerificationResult.Failure(
