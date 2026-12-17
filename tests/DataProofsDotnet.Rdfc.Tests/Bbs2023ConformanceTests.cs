@@ -1146,24 +1146,12 @@ public sealed class Bbs2023ConformanceTests
             "The proofValue is not a valid bbs-2023 derived proof.");
     }
 
-    [BbsFact]
-    public void VerificationRecognizesThePublishedHolderBindingFeature()
-    {
-        var document = Fx.Json("w3c", "vc-di-bbs", Vectors, "HolderBinding", "derivedRevealDocument.json");
-        var (proof, unsecured) = Split(document);
-        var key = VectorPublicKey(proof.VerificationMethod!);
-        var suite = new Bbs2023Cryptosuite();
-        var pipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
-
-        AssertReason(suite.VerifyProof(unsecured, proof, key), "UNSUPPORTED_BBS_FEATURE",
-            "The proofValue is not a valid bbs-2023 derived proof.");
-        AssertReason(pipeline.Verify(document, key).ProofResults.Single(), "UNSUPPORTED_BBS_FEATURE",
-            "The proofValue is not a valid bbs-2023 derived proof.");
-    }
-
     [BbsTheory]
-    [InlineData(0x04, "UNSUPPORTED_BBS_FEATURE")]
-    [InlineData(0x05, "UNSUPPORTED_BBS_FEATURE")]
+    // Issue #73: 0x04 is a holder-binding base proof, the other kind; 0x05 is a supported derived header whose
+    // placeholder payload is malformed, so it has no reason. The published HolderBinding vector is in
+    // Bbs2023HolderBindingTests.
+    [InlineData(0x04, "UNEXPECTED_PROOF_KIND")]
+    [InlineData(0x05, null)]
     [InlineData(0x06, "UNSUPPORTED_BBS_FEATURE")]
     [InlineData(0x07, "UNSUPPORTED_BBS_FEATURE")]
     [InlineData(0x08, "UNSUPPORTED_BBS_FEATURE")]

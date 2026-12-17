@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Formats.Cbor;
 using System.Globalization;
@@ -18,36 +19,53 @@ namespace DataProofsDotnet.Rdfc.Internal;
 /// <para>
 /// A <c>bbs-2023</c> base or derived proof packs several byte/array components into one
 /// <c>proofValue</c>. The wire form is <c>"u"</c> (multibase base64url-no-pad) followed by a
-/// three-byte header (<c>0xd9 0x5d 0x02</c> base / <c>0xd9 0x5d 0x03</c> derived) and a
-/// definite-length CBOR array of the components, with no CBOR tags on the components
-/// themselves (spec §3.2.1). The header is carried as raw bytes — it is not a CBOR tag —
-/// so encoding writes only the array after the literal header bytes.
+/// three-byte header (<c>0xd9 0x5d 0x02</c> base / <c>0xd9 0x5d 0x03</c> derived; <c>0x04</c> / <c>0x05</c> with
+/// anonymous holder binding, issue #73) and a definite-length CBOR array of the components, with no CBOR tags on the
+/// components themselves (spec §3.2.1). The header is carried as raw bytes — it is not a CBOR tag —
+/// so encoding writes only the array after the literal header bytes. A holder-binding base proof has the baseline's
+/// five components (§3.2.1 step 3); a holder-binding derived proof adds <c>lengthBBSMessages</c> as a sixth (§3.2.3
+/// step 2.2), and its <c>bbsProof</c> is a Blind BBS draft-05 proof, framed by an 8-byte length.
 /// </para>
 /// <para>Stateless; each call uses a fresh writer/reader.</para>
 /// </remarks>
 internal static class Bbs2023ProofValue
 {
-    // Three-byte proofValue headers (baseline feature). These are literal prefix bytes that
-    // happen to read as a CBOR tag (0xd95d02 / 0xd95d03) but are written/parsed as raw bytes.
+    // Three-byte proofValue headers. These are literal prefix bytes that happen to read as a CBOR tag
+    // (0xd95d02 / 0xd95d03 baseline, 0xd95d04 / 0xd95d05 anonymous holder binding) but are written/parsed as raw bytes.
     private static readonly byte[] BaseHeader = [0xd9, 0x5d, 0x02];
     private static readonly byte[] DerivedHeader = [0xd9, 0x5d, 0x03];
+    private static readonly byte[] HolderBindingBaseHeader = [0xd9, 0x5d, 0x04];
+    private static readonly byte[] HolderBindingDerivedHeader = [0xd9, 0x5d, 0x05];
     private static readonly string EncodedBaseHeader = Multibase.Encode(BaseHeader, MultibaseEncoding.Base64Url);
     private static readonly byte[] EncodedBaseHeaderUtf8 = Encoding.ASCII.GetBytes(EncodedBaseHeader);
+    private static readonly string EncodedHolderBindingBaseHeader =
+        Multibase.Encode(HolderBindingBaseHeader, MultibaseEncoding.Base64Url);
+    private static readonly byte[] EncodedHolderBindingBaseHeaderUtf8 = Encoding.ASCII.GetBytes(EncodedHolderBindingBaseHeader);
+
+    private static byte[] BaseHeaderOf(Bbs2023Feature feature)
+        => feature == Bbs2023Feature.HolderBinding ? HolderBindingBaseHeader : BaseHeader;
+
+    private static byte[] DerivedHeaderOf(Bbs2023Feature feature)
+        => feature == Bbs2023Feature.HolderBinding ? HolderBindingDerivedHeader : DerivedHeader;
 
     // Three header bytes form a complete base64url group, so a base proof value starts with these five characters.
     // An unescaped prefix is compared in the raw UTF-8 token without copying the value (PR #90 review 2). A prefix
     // holding an escape is compared in the decoded string, which copies the whole value, so every JSON spelling of a
     // value compares the same (PR #90 review 3). A matching candidate still goes through the bounded decoder and the
     // base parser. The element must be a JSON string.
-    internal static bool HasBaseHeader(JsonElement proofValue)
+    internal static bool HasBaseHeader(JsonElement proofValue, Bbs2023Feature feature = Bbs2023Feature.Baseline)
     {
+        var (encoded, encodedUtf8) = feature == Bbs2023Feature.HolderBinding
+            ? (EncodedHolderBindingBaseHeader, EncodedHolderBindingBaseHeaderUtf8)
+            : (EncodedBaseHeader, EncodedBaseHeaderUtf8);
+
         // The raw token of a string includes its quotes. Before the first escape, the decoded characters are the
         // raw bytes, so an escape-free prefix that differs from the header's ASCII bytes cannot decode to it.
         var token = JsonMarshal.GetRawUtf8Value(proofValue);
-        var prefix = token[1..Math.Min(token.Length, EncodedBaseHeaderUtf8.Length + 1)];
+        var prefix = token[1..Math.Min(token.Length, encodedUtf8.Length + 1)];
         return prefix.IndexOf((byte)'\\') < 0
-            ? prefix.SequenceEqual(EncodedBaseHeaderUtf8)
-            : proofValue.GetString()!.StartsWith(EncodedBaseHeader, StringComparison.Ordinal);
+            ? prefix.SequenceEqual(encodedUtf8)
+            : proofValue.GetString()!.StartsWith(encoded, StringComparison.Ordinal);
     }
 
     /// <summary>The decoded components of a <c>bbs-2023</c> base proof.</summary>
@@ -56,26 +74,37 @@ internal static class Bbs2023ProofValue
         byte[] BbsHeader,
         byte[] PublicKey,
         byte[] HmacKey,
-        IReadOnlyList<string> MandatoryPointers);
+        IReadOnlyList<string> MandatoryPointers,
+        Bbs2023Feature Feature = Bbs2023Feature.Baseline);
 
     /// <summary>The decoded components of a <c>bbs-2023</c> derived proof.</summary>
+    /// <remarks><see cref="LengthBbsMessages"/> is the holder-binding proof's sixth component; zero for a baseline
+    /// proof, which does not carry it.</remarks>
     internal readonly record struct DerivedProofComponents(
         byte[] BbsProof,
         IReadOnlyDictionary<string, string> LabelMap,
         IReadOnlyList<int> MandatoryIndexes,
         IReadOnlyList<int> SelectiveIndexes,
-        byte[] PresentationHeader)
+        byte[] PresentationHeader,
+        Bbs2023Feature Feature = Bbs2023Feature.Baseline,
+        int LengthBbsMessages = 0)
     {
-        internal int UndisclosedMessageCount => (BbsProof.Length - BbsProofBaseLength) / BbsProofScalarLength;
+        // The issuer's undisclosed BBS messages: a holder-binding proof also hides the prover's blind and the holder
+        // secret, which are not issuer messages, and NetCrypto counts issuer messages against its limit.
+        internal int UndisclosedMessageCount => Feature == Bbs2023Feature.HolderBinding
+            ? (BbsProof.Length - HolderBindingProofBaseLength) / BbsProofScalarLength
+            : (BbsProof.Length - BbsProofBaseLength) / BbsProofScalarLength;
     }
 
-    /// <summary>Serializes a base proof to its <c>u2V0C…</c> multibase <c>proofValue</c> (§3.2.1).</summary>
+    /// <summary>Serializes a base proof to its <c>u2V0C…</c> (or holder-binding <c>u2V0E…</c>) multibase
+    /// <c>proofValue</c> (§3.2.1).</summary>
     public static string SerializeBaseProof(
         ReadOnlySpan<byte> bbsSignature,
         ReadOnlySpan<byte> bbsHeader,
         ReadOnlySpan<byte> publicKey,
         ReadOnlySpan<byte> hmacKey,
-        IReadOnlyList<string> mandatoryPointers)
+        IReadOnlyList<string> mandatoryPointers,
+        Bbs2023Feature feature = Bbs2023Feature.Baseline)
     {
         ArgumentNullException.ThrowIfNull(mandatoryPointers);
 
@@ -94,7 +123,7 @@ internal static class Bbs2023ProofValue
         writer.WriteEndArray();
         writer.WriteEndArray();
 
-        return Encode(BaseHeader, writer.Encode());
+        return Encode(BaseHeaderOf(feature), writer.Encode());
     }
 
     public const int BbsSignatureLength = 80;
@@ -115,12 +144,37 @@ internal static class Bbs2023ProofValue
 
     private const int BbsProofScalarLength = 32;
 
-    /// <summary>Parses a <c>u2V0C…</c> base proof <c>proofValue</c> (§3.2.2).</summary>
-    public static BaseProofComponents ParseBaseProof(string proofValue)
-        => ReadBaseProof(DecodeHeadered(proofValue, BaseHeader, "base"));
+    // A Blind BBS draft-05 holder-binding proof (§5.5.3): an 8-byte big-endian length of the core proof, then the core
+    // proof, which also hides the prover's blind and the holder secret (two more scalars), and no commitments.
+    private const int HolderBindingFrameLength = 8;
+    private const int HolderBindingProofBaseLength = HolderBindingFrameLength + BbsProofBaseLength + 2 * BbsProofScalarLength;
+
+    /// <summary>The size of a draft-05 holder-binding <c>commitment_with_proof</c> for one committed message: a G1
+    /// point and three scalars (Blind BBS draft-05 §5.5.1).</summary>
+    public const int HolderCommitmentLength = 144;
+
+    /// <summary>Parses a base proof <c>proofValue</c> of the given feature (§3.2.2).</summary>
+    public static BaseProofComponents ParseBaseProof(string proofValue, Bbs2023Feature feature = Bbs2023Feature.Baseline)
+        => ReadBaseProof(DecodeHeadered(proofValue, BaseHeaderOf(feature), "base"), feature);
+
+    /// <summary>The feature of a base proof value whose header is a supported base header, else null.</summary>
+    internal static Bbs2023Feature? BaseHeaderFeature(string? proofValue)
+    {
+        try
+        {
+            var bytes = string.IsNullOrEmpty(proofValue) ? [] : Decode(proofValue);
+            return bytes.AsSpan().StartsWith(BaseHeader) ? Bbs2023Feature.Baseline
+                : bytes.AsSpan().StartsWith(HolderBindingBaseHeader) ? Bbs2023Feature.HolderBinding
+                : null;
+        }
+        catch (Exception ex) when (IsProofValueError(ex))
+        {
+            return null;
+        }
+    }
 
     // The whole value must be the one CBOR array, at derivation as at verification (PR #89 review).
-    private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload)
+    private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload, Bbs2023Feature feature)
     {
         var reader = new CborReader(payload);
 
@@ -153,52 +207,51 @@ internal static class Bbs2023ProofValue
             throw new FormatException("A bbs-2023 base proofValue must carry a 64-byte BBS header and a 32-byte HMAC key.");
         }
 
-        return new BaseProofComponents(bbsSignature, bbsHeader, publicKey, hmacKey, mandatoryPointers);
+        return new BaseProofComponents(bbsSignature, bbsHeader, publicKey, hmacKey, mandatoryPointers, feature);
     }
 
-    /// <summary>Serializes a derived proof to its <c>u2V0D…</c> multibase <c>proofValue</c> (§3.2.3).</summary>
+    /// <summary>Serializes a derived proof to its <c>u2V0D…</c> (or holder-binding <c>u2V0F…</c>) multibase
+    /// <c>proofValue</c> (§3.2.3). A holder-binding proof carries <paramref name="lengthBbsMessages"/>, the issuer's BBS
+    /// message count, as its sixth component.</summary>
     public static string SerializeDerivedProof(
         ReadOnlySpan<byte> bbsProof,
         IReadOnlyDictionary<string, string> labelMap,
         IReadOnlyList<int> mandatoryIndexes,
         IReadOnlyList<int> selectiveIndexes,
-        ReadOnlySpan<byte> presentationHeader)
+        ReadOnlySpan<byte> presentationHeader,
+        Bbs2023Feature feature = Bbs2023Feature.Baseline,
+        int lengthBbsMessages = 0)
     {
         ArgumentNullException.ThrowIfNull(labelMap);
         ArgumentNullException.ThrowIfNull(mandatoryIndexes);
         ArgumentNullException.ThrowIfNull(selectiveIndexes);
 
+        var holderBinding = feature == Bbs2023Feature.HolderBinding;
         var writer = new CborWriter();
-        writer.WriteStartArray(5);
+        writer.WriteStartArray(holderBinding ? 6 : 5);
         writer.WriteByteString(bbsProof);
         WriteCompressedLabelMap(writer, labelMap);
         WriteIntArray(writer, mandatoryIndexes);
         WriteIntArray(writer, selectiveIndexes);
         writer.WriteByteString(presentationHeader);
+        if (holderBinding)
+        {
+            writer.WriteInt32(lengthBbsMessages);
+        }
+
         writer.WriteEndArray();
 
-        return Encode(DerivedHeader, writer.Encode());
+        return Encode(DerivedHeaderOf(feature), writer.Encode());
     }
 
     /// <summary>Parses a <c>u2V0D…</c> derived proof <c>proofValue</c> (§3.2.4).</summary>
     public static DerivedProofComponents ParseDerivedProof(string proofValue)
-        => ReadDerivedProof(DecodeHeadered(proofValue, DerivedHeader, "derived"));
+        => ReadDerivedProof(DecodeHeadered(proofValue, DerivedHeader, "derived"), Bbs2023Feature.Baseline);
 
-    // A recognized incompatible header explains a kind or feature mismatch without
-    // inspecting its unsupported payload.
+    // A base proof of the expected feature. A recognized incompatible header explains a kind or feature mismatch
+    // without inspecting its payload.
     internal static bool TryParseBaseProof(
-        string proofValue, out BaseProofComponents components, out string? reason)
-        => TryParseProof(proofValue, BaseHeader, DerivedHeader[2],
-            static payload => ReadHolderBaseProof(payload), out components, out reason);
-
-    internal static bool TryParseDerivedProof(
-        string proofValue, out DerivedProofComponents components, out string? reason)
-        => TryParseProof(proofValue, DerivedHeader, BaseHeader[2],
-            static payload => ReadDerivedProof(payload), out components, out reason);
-
-    private static bool TryParseProof<T>(
-        string proofValue, byte[] header, byte otherKind, Func<ReadOnlyMemory<byte>, T> readProof,
-        out T components, out string? reason) where T : struct
+        string proofValue, Bbs2023Feature feature, out BaseProofComponents components, out string? reason)
     {
         components = default;
         reason = null;
@@ -206,13 +259,14 @@ internal static class Bbs2023ProofValue
         try
         {
             var bytes = Decode(proofValue);
+            var header = BaseHeaderOf(feature);
             if (!bytes.AsSpan().StartsWith(header))
             {
-                reason = IncompatibleHeaderReason(bytes, header, otherKind);
+                reason = IncompatibleHeaderReason(bytes, expectBase: true, feature);
                 return false;
             }
 
-            components = readProof(bytes.AsMemory(header.Length));
+            components = ReadHolderBaseProof(bytes.AsMemory(header.Length), feature);
             return true;
         }
         catch (Exception ex) when (IsProofValueError(ex))
@@ -221,19 +275,66 @@ internal static class Bbs2023ProofValue
         }
     }
 
-    private static string? IncompatibleHeaderReason(ReadOnlySpan<byte> bytes, byte[] header, byte otherKind)
+    // A derived proof of either supported feature; the components say which.
+    internal static bool TryParseDerivedProof(
+        string proofValue, out DerivedProofComponents components, out string? reason)
     {
-        if (bytes.Length <= header.Length || bytes[0] != header[0] || bytes[1] != header[1])
+        components = default;
+        reason = null;
+
+        try
+        {
+            var bytes = Decode(proofValue);
+            if (DerivedFeatureOf(bytes) is not { } feature)
+            {
+                reason = IncompatibleHeaderReason(bytes, expectBase: false, expectedFeature: null);
+                return false;
+            }
+
+            components = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length), feature);
+            return true;
+        }
+        catch (Exception ex) when (IsProofValueError(ex))
+        {
+            return false;
+        }
+    }
+
+    private static Bbs2023Feature? DerivedFeatureOf(ReadOnlySpan<byte> bytes)
+        => bytes.StartsWith(DerivedHeader) ? Bbs2023Feature.Baseline
+            : bytes.StartsWith(HolderBindingDerivedHeader) ? Bbs2023Feature.HolderBinding
+            : null;
+
+    // The reason for a header the operation does not accept: the other kind (base or derived), the other supported
+    // feature, or an optional feature this library does not implement. A header alone, with no payload, and an
+    // unrecognized header have no reason (issue #73 Decision 8).
+    private static string? IncompatibleHeaderReason(ReadOnlySpan<byte> bytes, bool expectBase, Bbs2023Feature? expectedFeature)
+    {
+        if (bytes.Length <= BaseHeader.Length || bytes[0] != BaseHeader[0] || bytes[1] != BaseHeader[1])
         {
             return null;
         }
 
-        return bytes[2] switch
+        (bool IsBase, Bbs2023Feature Feature)? header = bytes[2] switch
         {
-            var kind when kind == otherKind => ProofProblemCodes.UnexpectedProofKind,
-            >= 0x04 and <= 0x09 => ProofProblemCodes.UnsupportedBbsFeature,
+            0x02 => (true, Bbs2023Feature.Baseline),
+            0x03 => (false, Bbs2023Feature.Baseline),
+            0x04 => (true, Bbs2023Feature.HolderBinding),
+            0x05 => (false, Bbs2023Feature.HolderBinding),
             _ => null,
         };
+
+        if (header is not { } recognized)
+        {
+            return bytes[2] is >= 0x06 and <= 0x09 ? ProofProblemCodes.UnsupportedBbsFeature : null;
+        }
+
+        if (recognized.IsBase != expectBase)
+        {
+            return ProofProblemCodes.UnexpectedProofKind;
+        }
+
+        return expectedFeature is { } feature && feature != recognized.Feature ? ProofProblemCodes.UnexpectedBbsFeature : null;
     }
 
     internal static bool TryReadMetadata(string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
@@ -247,15 +348,19 @@ internal static class Bbs2023ProofValue
         try
         {
             var bytes = Decode(proofValue);
-            if (bytes.AsSpan().StartsWith(BaseHeader))
+            foreach (var feature in (Bbs2023Feature[])[Bbs2023Feature.Baseline, Bbs2023Feature.HolderBinding])
             {
-                var components = ReadHolderBaseProof(bytes.AsMemory(BaseHeader.Length));
-                metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Base, components.MandatoryPointers);
+                if (bytes.AsSpan().StartsWith(BaseHeaderOf(feature)))
+                {
+                    var components = ReadHolderBaseProof(bytes.AsMemory(BaseHeader.Length), feature);
+                    metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Base, feature, components.MandatoryPointers);
+                }
             }
-            else if (bytes.AsSpan().StartsWith(DerivedHeader))
+
+            if (DerivedFeatureOf(bytes) is { } derived)
             {
-                _ = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length));
-                metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Derived, []);
+                _ = ReadDerivedProof(bytes.AsMemory(DerivedHeader.Length), derived);
+                metadata = new Bbs2023ProofMetadata(Bbs2023ProofKind.Derived, derived, []);
             }
 
             return metadata is not null;
@@ -268,9 +373,9 @@ internal static class Bbs2023ProofValue
 
     // A base proof as the holder APIs read it: verification and metadata refuse a proof value whose mandatory pointers
     // RFC 6901 does not allow, as the same malformed proof value (PR #89 review).
-    private static BaseProofComponents ReadHolderBaseProof(ReadOnlyMemory<byte> payload)
+    private static BaseProofComponents ReadHolderBaseProof(ReadOnlyMemory<byte> payload, Bbs2023Feature feature)
     {
-        var components = ReadBaseProof(payload);
+        var components = ReadBaseProof(payload, feature);
         foreach (var pointer in components.MandatoryPointers)
         {
             _ = JsonPointer.Parse(pointer);
@@ -293,14 +398,17 @@ internal static class Bbs2023ProofValue
         => exception is FormatException or ArgumentException or InvalidOperationException
             or OverflowException or CborContentException;
 
-    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload)
+    private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload, Bbs2023Feature feature)
     {
         var reader = new CborReader(payload);
+        var holderBinding = feature == Bbs2023Feature.HolderBinding;
 
         var count = reader.ReadStartArray();
-        if (count != 5)
+        if (count != (holderBinding ? 6 : 5))
         {
-            throw new FormatException("A bbs-2023 derived proofValue must encode a five-element array.");
+            throw new FormatException(holderBinding
+                ? "A bbs-2023 holder-binding derived proofValue must encode a six-element array."
+                : "A bbs-2023 derived proofValue must encode a five-element array.");
         }
 
         var bbsProof = reader.ReadByteString();
@@ -308,17 +416,60 @@ internal static class Bbs2023ProofValue
         var mandatoryIndexes = ReadIntArray(reader);
         var selectiveIndexes = ReadIntArray(reader);
         var presentationHeader = reader.ReadByteString();
+        var lengthBbsMessages = holderBinding ? ReadCount(reader) : 0;
         reader.ReadEndArray();
         RequireCompleteValue(reader);
 
         // A proof of another length cannot be a BBS proof; checked here so it fails as a malformed
         // proofValue rather than inside the native library.
-        if (bbsProof.Length < BbsProofBaseLength || (bbsProof.Length - BbsProofBaseLength) % BbsProofScalarLength != 0)
+        if (holderBinding)
+        {
+            RequireHolderBindingProof(bbsProof, selectiveIndexes, lengthBbsMessages);
+        }
+        else if (bbsProof.Length < BbsProofBaseLength || (bbsProof.Length - BbsProofBaseLength) % BbsProofScalarLength != 0)
         {
             throw new FormatException("A bbs-2023 derived proofValue must carry a BBS proof of 272 + 32·n bytes.");
         }
 
-        return new DerivedProofComponents(bbsProof, labelMap, mandatoryIndexes, selectiveIndexes, presentationHeader);
+        return new DerivedProofComponents(
+            bbsProof, labelMap, mandatoryIndexes, selectiveIndexes, presentationHeader, feature, lengthBbsMessages);
+    }
+
+    // A draft-05 holder-binding proof is framed by the 8-byte big-endian length of the core proof that follows
+    // (§5.5.3) and hides the prover's blind and the holder secret besides the undisclosed issuer messages. The
+    // verifier does not pass lengthBBSMessages to NetCrypto, which derives the issuer-message count from the proof:
+    // so the component must equal that count, or it would be an unauthenticated field that a holder could change
+    // without the proof failing (issue #73 Decision 3). Every selective index must address an issuer message.
+    private static void RequireHolderBindingProof(byte[] bbsProof, IReadOnlyList<int> selectiveIndexes, int lengthBbsMessages)
+    {
+        if (bbsProof.Length < HolderBindingProofBaseLength
+            || (bbsProof.Length - HolderBindingProofBaseLength) % BbsProofScalarLength != 0
+            || BinaryPrimitives.ReadUInt64BigEndian(bbsProof) != (ulong)(bbsProof.Length - HolderBindingFrameLength))
+        {
+            throw new FormatException(
+                "A bbs-2023 holder-binding derived proofValue must carry a framed Blind BBS proof of 8 + 336 + 32·n bytes.");
+        }
+
+        var undisclosed = (bbsProof.Length - HolderBindingProofBaseLength) / BbsProofScalarLength;
+        if ((long)selectiveIndexes.Count + undisclosed != lengthBbsMessages
+            || selectiveIndexes.Any(index => index < 0 || index >= lengthBbsMessages))
+        {
+            throw new FormatException(
+                "A bbs-2023 holder-binding derived proofValue's lengthBBSMessages must equal the message count its BBS proof covers.");
+        }
+    }
+
+    private static int ReadCount(CborReader reader)
+    {
+        if (reader.PeekState() != CborReaderState.UnsignedInteger)
+        {
+            throw new FormatException("A bbs-2023 lengthBBSMessages must be an unsigned integer.");
+        }
+
+        var value = reader.ReadUInt64();
+        return value <= int.MaxValue
+            ? (int)value
+            : throw new FormatException("A bbs-2023 lengthBBSMessages is out of range.");
     }
 
     // --- compression helpers (VC Data Integrity 1.1 §4.7.6 / §4.7.7) ---

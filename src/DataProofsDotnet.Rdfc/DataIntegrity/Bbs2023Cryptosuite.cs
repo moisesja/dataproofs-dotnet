@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Formats.Cbor;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -102,6 +103,21 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     private const string SingleBaseProof = "The secured base document must carry a single proof object.";
 
+    private const string InvalidHolderCommitment =
+        "The holder commitment is not a valid Blind BBS draft-05 holder-binding commitment and proof.";
+
+    // NetCrypto 2.0.0 limits the Blind BBS holder-binding profile to this many issuer messages at signing, derivation
+    // and verification, whatever MaxProofMessageCount allows.
+    internal const int HolderBindingMaxMessages = 4096;
+
+    // A throwaway issuer key: SignHolderBinding validates the holder's commitment and its proof before it signs, and
+    // that check does not depend on the key or the messages, so signing nothing under this key checks a commitment
+    // without the issuer's key. The signature is discarded (issue #73 Decision 7).
+    private static readonly byte[] CommitmentCheckKey =
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+    ];
+
     // A BLS12-381 secret scalar.
     internal const int PrivateKeyLength = 32;
 
@@ -169,6 +185,20 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// key generator use a separate native BLS binding.
     /// </summary>
     public bool IsAvailable => _bbs.IsAvailable;
+
+    /// <summary>
+    /// Whether this host can use anonymous holder binding: the BBS native library is present and provides NetCrypto's
+    /// Blind BBS draft-05 holder-binding operations. When <see langword="false"/>, the holder-binding methods throw
+    /// <see cref="BbsUnavailableException"/>, and so does verification of a holder-binding derived proof that reaches
+    /// the BBS verifier.
+    /// </summary>
+    [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
+    public bool IsHolderBindingAvailable => _bbs is IBbsHolderBindingProvider holder && holder.IsHolderBindingAvailable;
+
+    // The holder-binding operations of the configured provider; a provider without them cannot hold the feature.
+    private IBbsHolderBindingProvider HolderBindingProvider => _bbs as IBbsHolderBindingProvider
+        ?? throw new BbsUnavailableException(
+            "The configured BBS provider does not offer holder binding, so bbs-2023 anonymous holder binding cannot be used.");
 
     /// <summary>
     /// Not supported: <c>bbs-2023</c> base proofs require an ordered BBS multi-message
@@ -348,14 +378,26 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         IReadOnlyList<string> mandatoryPointers,
         CancellationToken cancellationToken = default)
     {
+        RequireStoreKey(keyStore, alias, instanceId);
+        var request = ValidateBaseProofRequest(unsecuredDocument, proofOptions, hmacKey, mandatoryPointers);
+        return await CreateBaseProofInStoreAsync(request, keyStore, alias, instanceId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void RequireStoreKey(ICapableKeyStore keyStore, string alias, KeyInstanceId instanceId)
+    {
         ArgumentNullException.ThrowIfNull(keyStore);
         ArgumentException.ThrowIfNullOrEmpty(alias);
         if (string.IsNullOrEmpty(instanceId.Value))
         {
             throw new ArgumentException("The key instance id must be the one the store returned for the key.", nameof(instanceId));
         }
+    }
 
-        var request = ValidateBaseProofRequest(unsecuredDocument, proofOptions, hmacKey, mandatoryPointers);
+    // The key-store issuance of both features, after the caller's inputs were copied and checked.
+    private async Task<DataIntegrityProof> CreateBaseProofInStoreAsync(
+        BaseProofRequest request, ICapableKeyStore keyStore, string alias, KeyInstanceId instanceId,
+        CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
         // A host without BBS could not check the store's signature; say so before asking the store to sign.
@@ -365,8 +407,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
 
         // Everything that reads the caller's inputs runs before the first await, so every input fault
-        // is reported before the store is called and nothing the caller holds is read after it.
+        // is reported before the store is called and nothing the caller holds is read after it. That includes the
+        // holder's commitment: the store would refuse an invalid one only after it is called.
         var input = PrepareBaseProof(request);
+        if (request.HolderCommitment is { } commitment)
+        {
+            RequireValidHolderCommitment(commitment);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var info = await keyStore.GetInfoAsync(alias, instanceId, cancellationToken).ConfigureAwait(false)
@@ -385,11 +433,36 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         // The store gets copies, so whatever it does with the buffers it is handed, the check below
         // runs over the messages and header this method computed.
+        var messages = input.Messages.Select(message => (ReadOnlyMemory<byte>)message.AsSpan().ToArray()).ToArray();
+        if (request.HolderCommitment is { } holderCommitment)
+        {
+            var blindRequest = new KeyBbsBlindSignRequest(
+                alias,
+                instanceId,
+                KeyStoreAlgorithms.BbsBlindBls12381Sha256,
+                messages,
+                input.BbsHeader.AsSpan().ToArray(),
+                holderCommitment.AsSpan().ToArray());
+            var blind = await keyStore.SignBbsBlindAsync(blindRequest, cancellationToken).ConfigureAwait(false);
+
+            // NetCrypto 2.0.0 verifies a blind signature only with the holder's secret and blinding factor, so the
+            // issuer can check its length and nothing more; the holder verifies it on receipt
+            // (VerifyHolderBindingBaseProof).
+            var blindSignature = blind is null ? [] : blind.AsSpan().ToArray();
+            if (blindSignature.Length != Bbs2023ProofValue.BbsSignatureLength)
+            {
+                throw new ProofGenerationException(FormattableString.Invariant(
+                    $"The key store returned a blind BBS signature of {blindSignature.Length} bytes, not {Bbs2023ProofValue.BbsSignatureLength}, so no base proof was created."));
+            }
+
+            return PackBaseProof(request, input, blindSignature, publicKey);
+        }
+
         var signRequest = new KeyBbsSignRequest(
             alias,
             instanceId,
             KeyStoreAlgorithms.BbsBls12381Sha256,
-            input.Messages.Select(message => (ReadOnlyMemory<byte>)message.AsSpan().ToArray()).ToArray(),
+            messages,
             input.BbsHeader.AsSpan().ToArray());
         var returned = await keyStore.SignBbsAsync(signRequest, cancellationToken).ConfigureAwait(false);
 
@@ -404,6 +477,176 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return PackBaseProof(request, input, bbsSignature, publicKey);
     }
 
+    /// <summary>
+    /// Creates a <c>bbs-2023</c> base proof with <b>anonymous holder binding</b> (spec §3.3.1–3.3.2,
+    /// <c>featureOption</c> <c>"anonymous_holder_binding"</c>, §4.1): the BBS signature is a Blind BBS signature over
+    /// the document's non-mandatory statements and the holder's committed secret, so only the holder who knows that
+    /// secret can derive a proof that verifies (<see cref="DeriveHolderBindingProof"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The profile is Blind BBS draft-05 (<c>draft-irtf-cfrg-bbs-blind-signatures-05</c>) with BLS12-381-SHA-256, interface
+    /// identifier <c>BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_</c>, one hashed holder message, and NetCrypto
+    /// 2.0.0's implementation. The W3C specification cites draft-02 and marks its optional features at risk, and later
+    /// drafts changed the proof format, so this API is experimental and its wire profile can change in a minor
+    /// release. The base proof's header is <c>0xd95d04</c>; it has the baseline's five components.
+    /// </para>
+    /// <para>
+    /// The holder creates the commitment with NetCrypto (<see cref="IBbsHolderBindingProvider.CreateHolderBindingCommitment"/>
+    /// or <see cref="IBbsHolderBindingCustody"/>) and sends its <see cref="IBbsHolderBindingCommitment.CommitmentWithProof"/>.
+    /// Signing validates the commitment's proof of knowledge. BBS signing is deterministic, so for the same key,
+    /// commitment and inputs both overloads produce the same <c>proofValue</c>. Other inputs, copying and the HMAC key are
+    /// as for <see cref="CreateBaseProofAsync(JsonElement, DataIntegrityProof, ReadOnlyMemory{byte}, ReadOnlyMemory{byte}, IReadOnlyList{string}, CancellationToken)"/>.
+    /// NetCrypto 2.0.0 limits the profile to 4,096 non-mandatory statements.
+    /// </para>
+    /// </remarks>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
+    /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>, cryptosuite <c>bbs-2023</c>); no
+    /// <c>proofValue</c>.</param>
+    /// <param name="bbsPrivateKey">The issuer's 32-byte BLS12-381-G2 BBS private key.</param>
+    /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the always-revealed
+    /// group.</param>
+    /// <param name="holderCommitment">The holder's 144-byte <c>commitment_with_proof</c>.</param>
+    /// <param name="cancellationToken">Cancels the signing operation.</param>
+    /// <returns>The completed base proof including its <c>u2V0E…</c> <c>proofValue</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="proofOptions"/> or <paramref name="mandatoryPointers"/>
+    /// is null.</exception>
+    /// <exception cref="ProofGenerationException">The options, document, pointers or keys are invalid for this suite;
+    /// the commitment is not 144 bytes or its proof is invalid; or the document has more than 4,096 non-mandatory
+    /// statements.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library, or its holder-binding operations, are
+    /// unavailable.</exception>
+    [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "As for CreateBaseProofAsync (issue #44): the two overloads' required parameters differ in number and type, so no call binds to both.")]
+    public Task<DataIntegrityProof> CreateHolderBindingBaseProofAsync(
+        JsonElement unsecuredDocument,
+        DataIntegrityProof proofOptions,
+        ReadOnlyMemory<byte> bbsPrivateKey,
+        ReadOnlyMemory<byte> hmacKey,
+        IReadOnlyList<string> mandatoryPointers,
+        ReadOnlyMemory<byte> holderCommitment,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(proofOptions);
+        ArgumentNullException.ThrowIfNull(mandatoryPointers);
+
+        // As in CreateBaseProofAsync: the document is copied first, then the key once; the other inputs, the
+        // commitment among them, are copied by ValidateBaseProofRequest.
+        unsecuredDocument = JsonInputCheck.Owned(unsecuredDocument, "The document to secure");
+        return WithKeyCopy(bbsPrivateKey.Span, privateKey =>
+        {
+            var request = ValidateBaseProofRequest(unsecuredDocument, proofOptions, hmacKey, mandatoryPointers, holderCommitment);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var publicKey = PublicKeyOf(privateKey, bbsPrivateKey.Length);
+            var input = PrepareBaseProof(request);
+            var bbsSignature = SignHolderBinding(privateKey, request.HolderCommitment!, input);
+
+            return Task.FromResult(PackBaseProof(request, input, bbsSignature, publicKey));
+        });
+    }
+
+    /// <summary>
+    /// Creates a <c>bbs-2023</c> base proof with anonymous holder binding, as the raw-key
+    /// <see cref="CreateHolderBindingBaseProofAsync(JsonElement, DataIntegrityProof, ReadOnlyMemory{byte}, ReadOnlyMemory{byte}, IReadOnlyList{string}, ReadOnlyMemory{byte}, CancellationToken)"/>
+    /// overload does, with a BLS12-381-G2 key that stays in <paramref name="keyStore"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every input is checked before the store is called, as in the baseline key-store overload (issue #44), and so is
+    /// the holder's commitment: its proof of knowledge is checked by signing nothing under a throwaway key, because
+    /// NetCrypto 2.0.0 offers no other check. The store is then called twice:
+    /// <see cref="ICapableKeyStore.GetInfoAsync(string, KeyInstanceId, CancellationToken)"/> for the public key, then
+    /// <see cref="ICapableKeyStore.SignBbsBlindAsync"/> under <see cref="KeyStoreAlgorithms.BbsBlindBls12381Sha256"/>
+    /// with copies of the messages, the header and the commitment.
+    /// </para>
+    /// <para>
+    /// <b>The returned signature is checked for length only.</b> Unlike the baseline overload, this one cannot verify
+    /// what the store returns: NetCrypto 2.0.0 verifies a blind signature only with the holder's secret and blinding
+    /// factor. A wrong signature yields a base proof the holder refuses on receipt with
+    /// <see cref="VerifyHolderBindingBaseProof"/>. What the store sees is as for the baseline overload, plus the
+    /// holder's public commitment.
+    /// </para>
+    /// </remarks>
+    /// <param name="unsecuredDocument">The JSON-LD object to secure. It must contain at least one RDF statement.</param>
+    /// <param name="proofOptions">The proof options (type <c>DataIntegrityProof</c>, cryptosuite <c>bbs-2023</c>); no
+    /// <c>proofValue</c>.</param>
+    /// <param name="keyStore">The store that holds the issuer's BLS12-381-G2 key.</param>
+    /// <param name="alias">The key's alias in <paramref name="keyStore"/>.</param>
+    /// <param name="instanceId">The key instance <paramref name="alias"/> must hold.</param>
+    /// <param name="hmacKey">The per-credential 32-byte HMAC key used to shuffle blank-node labels.</param>
+    /// <param name="mandatoryPointers">RFC 6901 JSON Pointers selecting whole statements for the always-revealed
+    /// group.</param>
+    /// <param name="holderCommitment">The holder's 144-byte <c>commitment_with_proof</c>.</param>
+    /// <param name="cancellationToken">Cancels the operation; passed to both store calls.</param>
+    /// <returns>The completed base proof including its <c>u2V0E…</c> <c>proofValue</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="proofOptions"/>, <paramref name="keyStore"/>,
+    /// <paramref name="alias"/> or <paramref name="mandatoryPointers"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="alias"/> is empty or <paramref name="instanceId"/> is the
+    /// default value; or the store refuses the request.</exception>
+    /// <exception cref="ProofGenerationException">The options, document, pointers or commitment are invalid, the
+    /// document has more than 4,096 non-mandatory statements, the stored key is not a BLS12-381-G2 key, or the store
+    /// returns a signature that is not 80 bytes.</exception>
+    /// <exception cref="KeyNotFoundException"><paramref name="alias"/> holds no key in the store, or a key instance
+    /// other than <paramref name="instanceId"/>.</exception>
+    /// <exception cref="KeyStoreException">The store does not offer blind BBS signing for the key, or its backend
+    /// failed.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library, or its holder-binding operations, are
+    /// unavailable on this host; raised before the store is called.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "As for CreateBaseProofAsync (issue #44): the two overloads' required parameters differ in number and type, so no call binds to both.")]
+    public async Task<DataIntegrityProof> CreateHolderBindingBaseProofAsync(
+        JsonElement unsecuredDocument,
+        DataIntegrityProof proofOptions,
+        ICapableKeyStore keyStore,
+        string alias,
+        KeyInstanceId instanceId,
+        ReadOnlyMemory<byte> hmacKey,
+        IReadOnlyList<string> mandatoryPointers,
+        ReadOnlyMemory<byte> holderCommitment,
+        CancellationToken cancellationToken = default)
+    {
+        RequireStoreKey(keyStore, alias, instanceId);
+        var request = ValidateBaseProofRequest(unsecuredDocument, proofOptions, hmacKey, mandatoryPointers, holderCommitment);
+        if (!IsHolderBindingAvailable)
+        {
+            throw new BbsUnavailableException(
+                "The BBS native library does not provide Blind BBS holder binding on this host, so the base proof cannot be created.");
+        }
+
+        return await CreateBaseProofInStoreAsync(request, keyStore, alias, instanceId, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The raw-key holder-binding signature. NetCrypto names the commitment when it refuses one.
+    private byte[] SignHolderBinding(byte[] privateKey, byte[] commitment, BaseProofInput input)
+    {
+        try
+        {
+            return HolderBindingProvider.SignHolderBinding(privateKey, commitment, input.Messages, input.BbsHeader);
+        }
+        catch (ArgumentException ex) when (ex.ParamName == "commitmentWithProof")
+        {
+            throw new ProofGenerationException(InvalidHolderCommitment, ex);
+        }
+    }
+
+    // Checks a commitment's proof of knowledge without the issuer's key (Decision 7).
+    private void RequireValidHolderCommitment(byte[] commitment)
+    {
+        try
+        {
+            _ = HolderBindingProvider.SignHolderBinding(CommitmentCheckKey, commitment, [], default);
+        }
+        catch (ArgumentException ex) when (ex.ParamName == "commitmentWithProof")
+        {
+            throw new ProofGenerationException(InvalidHolderCommitment, ex);
+        }
+    }
+
     // What both base-proof overloads take from the caller, checked, with the options, the HMAC key and
     // the pointers copied: the key-store overload awaits the store, and a caller that changes its objects
     // meanwhile must not get a proof whose packed parts differ from the ones it was computed with.
@@ -411,7 +654,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         JsonElement Document,
         DataIntegrityProof ProofOptions,
         byte[] HmacKey,
-        IReadOnlyList<string> MandatoryPointers);
+        IReadOnlyList<string> MandatoryPointers,
+        byte[]? HolderCommitment = null)
+    {
+        public Bbs2023Feature Feature => HolderCommitment is null ? Bbs2023Feature.Baseline : Bbs2023Feature.HolderBinding;
+    }
 
     // The base proof before signing: the proof configuration, the BBS messages and the BBS header.
     private readonly record struct BaseProofInput(
@@ -423,7 +670,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         JsonElement unsecuredDocument,
         DataIntegrityProof proofOptions,
         ReadOnlyMemory<byte> hmacKey,
-        IReadOnlyList<string> mandatoryPointers)
+        IReadOnlyList<string> mandatoryPointers,
+        ReadOnlyMemory<byte>? holderCommitment = null)
     {
         ArgumentNullException.ThrowIfNull(proofOptions);
         ArgumentNullException.ThrowIfNull(mandatoryPointers);
@@ -434,8 +682,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         // dictionary, the pointer collection), and that code must not change the document before it is copied.
         unsecuredDocument = JsonInputCheck.Owned(unsecuredDocument, "The document to secure");
         var hmac = hmacKey.ToArray();
+        var commitment = holderCommitment?.ToArray();
         proofOptions = JsonInputCheck.OwnedCopy(proofOptions);
         ValidateProofOptions(proofOptions);
+
+        if (commitment is not null && commitment.Length != Bbs2023ProofValue.HolderCommitmentLength)
+        {
+            throw new ProofGenerationException(FormattableString.Invariant(
+                $"The holder commitment must be {Bbs2023ProofValue.HolderCommitmentLength} bytes, a Blind BBS draft-05 holder-binding commitment and its proof."));
+        }
 
         // The base proof parser requires this length, as the reference does, so a proof issued with
         // another could never be derived from.
@@ -456,7 +711,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         var pointers = JsonInputCheck.OwnedArray(mandatoryPointers);
         RequirePointers(pointers, "A mandatory pointer is invalid.");
 
-        return new BaseProofRequest(unsecuredDocument, proofOptions, hmac, pointers);
+        return new BaseProofRequest(unsecuredDocument, proofOptions, hmac, pointers, commitment);
     }
 
     private BaseProofInput PrepareBaseProof(BaseProofRequest request)
@@ -471,7 +726,21 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException("bbs-2023 needs at least one statement.");
         }
 
+        if (request.Feature == Bbs2023Feature.HolderBinding)
+        {
+            RequireHolderBindingMessageCount(mandatory.NonMatching.Count);
+        }
+
         return ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+    }
+
+    internal static void RequireHolderBindingMessageCount(int messageCount)
+    {
+        if (messageCount > HolderBindingMaxMessages)
+        {
+            throw new ProofGenerationException(FormattableString.Invariant(
+                $"Anonymous holder binding supports at most {HolderBindingMaxMessages} non-mandatory statements; the document has {messageCount}."));
+        }
     }
 
     private BaseProofInput ComputeBaseProofInput(
@@ -491,7 +760,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         BaseProofRequest request, BaseProofInput input, byte[] bbsSignature, byte[] publicKey)
     {
         var proofValue = Bbs2023ProofValue.SerializeBaseProof(
-            bbsSignature, input.BbsHeader, publicKey, request.HmacKey, request.MandatoryPointers);
+            bbsSignature, input.BbsHeader, publicKey, request.HmacKey, request.MandatoryPointers, request.Feature);
 
         return input.ProofConfig with { ProofValue = proofValue };
     }
@@ -510,6 +779,25 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             return _bbs.Verify(publicKey, bbsSignature, input.Messages, input.BbsHeader);
         }
         catch (Exception ex) when (ex is ArgumentException or CryptographicException && ex is not BbsUnavailableException)
+        {
+            return false;
+        }
+    }
+
+    // The holder's check of a blind signature with its own state. A disposed or foreign holder handle is the caller's
+    // fault and leaves as a HolderStateFault, which the base verifiers rethrow as the original exception.
+    private bool HolderBindingSignatureVerifies(
+        byte[] publicKey, byte[] signature, IBbsHolderBindingCommitment holder, BaseProofInput input)
+    {
+        try
+        {
+            return HolderBindingProvider.VerifyHolderBindingSignature(publicKey, signature, holder, input.Messages, input.BbsHeader);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException || (ex is ArgumentException { ParamName: "commitment" }))
+        {
+            throw new HolderStateFault(ex);
+        }
+        catch (CryptographicException ex) when (ex is not BbsUnavailableException)
         {
             return false;
         }
@@ -534,7 +822,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         ArgumentNullException.ThrowIfNull(verificationMethodKey);
         var (document, refused) = SingleBaseProofDocument(securedDocument);
-        return refused ?? CreateBaseVerificationPipeline().Verify(document, verificationMethodKey, options);
+        return refused ?? CreateBaseVerificationPipeline(holder: null).Verify(document, verificationMethodKey, options);
     }
 
     /// <summary>
@@ -559,17 +847,118 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, cancellationToken);
+        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, holder: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies a secured <c>bbs-2023</c> base document with anonymous holder binding, as the holder receives it from the
+    /// issuer, using the public key already trusted for its verification method and the holder's own state for this
+    /// issuance. A blind signature verifies only with the holder's secret and blinding factor, so only the holder can
+    /// run this check; it is how a holder detects a wrong signature, including one a key store returned to the issuer.
+    /// </summary>
+    /// <remarks>
+    /// Proof-option checks, the key match, the single-proof rule and the failure classification are as for
+    /// <see cref="VerifyBaseProof"/>. A successful result sets <see cref="ProofVerificationResult.HolderBindingProven"/>.
+    /// A baseline base proof fails with the reason <see cref="ProofProblemCodes.UnexpectedBbsFeature"/>. The profile and
+    /// its experimental status are as for <see cref="DeriveHolderBindingProof"/>.
+    /// </remarks>
+    /// <param name="securedDocument">The original document carrying the holder-binding base proof.</param>
+    /// <param name="verificationMethodKey">The trusted key, obtained independently of the base proof.</param>
+    /// <param name="holderCommitment">The holder's state for this issuance: the handle whose
+    /// <see cref="IBbsHolderBindingCommitment.CommitmentWithProof"/> the issuer signed, created or reopened through
+    /// NetCrypto.</param>
+    /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
+    /// <returns>The base verification result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="verificationMethodKey"/> or
+    /// <paramref name="holderCommitment"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="holderCommitment"/> comes from another implementation than
+    /// NetCrypto's default provider.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="holderCommitment"/>, or the holder secret it uses, has
+    /// been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library, or its holder-binding operations, are
+    /// unavailable.</exception>
+    [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
+    public DocumentVerificationResult VerifyHolderBindingBaseProof(
+        JsonElement securedDocument, PublicKeyMaterial verificationMethodKey, IBbsHolderBindingCommitment holderCommitment,
+        ProofVerificationOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(verificationMethodKey);
+        ArgumentNullException.ThrowIfNull(holderCommitment);
+        var (document, refused) = SingleBaseProofDocument(securedDocument);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        try
+        {
+            return CreateBaseVerificationPipeline(holderCommitment).Verify(document, verificationMethodKey, options);
+        }
+        catch (HolderStateFault fault)
+        {
+            ExceptionDispatchInfo.Throw(fault.InnerException!);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Verifies a secured <c>bbs-2023</c> base document with anonymous holder binding, as
+    /// <see cref="VerifyHolderBindingBaseProof"/> does, using the pipeline's verification-method resolution, controller
+    /// authorization and proof-option checks, as <see cref="VerifyBaseProofAsync"/> does.
+    /// </summary>
+    /// <param name="securedDocument">The original document carrying the holder-binding base proof.</param>
+    /// <param name="resolver">The trusted verification-method resolver.</param>
+    /// <param name="holderCommitment">The holder's state for this issuance.</param>
+    /// <param name="options">Verification policy, including proof purpose and expiry clock.</param>
+    /// <param name="cancellationToken">Cancels verification-method resolution.</param>
+    /// <returns>The base verification result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resolver"/> or <paramref name="holderCommitment"/> is
+    /// null; thrown before a task is returned.</exception>
+    /// <exception cref="ArgumentException"><paramref name="holderCommitment"/> comes from another implementation than
+    /// NetCrypto's default provider; the returned task faults with it.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="holderCommitment"/>, or the holder secret it uses, has
+    /// been disposed; the returned task faults with it.</exception>
+    /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library, or its holder-binding operations, are
+    /// unavailable.</exception>
+    [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
+    public Task<DocumentVerificationResult> VerifyHolderBindingBaseProofAsync(
+        JsonElement securedDocument, IVerificationMethodResolver resolver, IBbsHolderBindingCommitment holderCommitment,
+        ProofVerificationOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(holderCommitment);
+        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, holderCommitment, cancellationToken);
     }
 
     private async Task<DocumentVerificationResult> VerifyBaseProofCoreAsync(
         JsonElement securedDocument, IVerificationMethodResolver resolver, ProofVerificationOptions? options,
-        CancellationToken cancellationToken)
+        IBbsHolderBindingCommitment? holder, CancellationToken cancellationToken)
     {
         var (document, refused) = SingleBaseProofDocument(securedDocument);
-        return refused ?? await CreateBaseVerificationPipeline()
-            .VerifyAsync(document, resolver, options, cancellationToken).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        try
+        {
+            return await CreateBaseVerificationPipeline(holder)
+                .VerifyAsync(document, resolver, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HolderStateFault fault)
+        {
+            ExceptionDispatchInfo.Throw(fault.InnerException!);
+            throw;
+        }
     }
+
+    // The pipeline reads ArgumentException and InvalidOperationException (ObjectDisposedException among them) from a
+    // suite as a transformation fault. A disposed or foreign holder handle is the caller's fault, not the document's,
+    // so it is carried past the pipeline in this type and rethrown as itself.
+    private sealed class HolderStateFault(Exception fault)
+        : Exception("The holder-binding state could not be used.", fault);
 
     // The holder APIs verify one base proof object and refuse a proof array, which the pipeline would verify proof by
     // proof (PR #89 review). DeriveProof selects a base proof from a set (issue #69); a holder verifies that proof as a
@@ -627,12 +1016,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     // A canonicalizer of the caller's is seen through CallerCanonicalizer, so that a ProofGenerationException it throws
     // is not read as one of the suite's own refusals. The built-in canonicalizer reports its loader's failures as its
     // own typed exception.
-    private DataIntegrityProofPipeline CreateBaseVerificationPipeline()
+    private DataIntegrityProofPipeline CreateBaseVerificationPipeline(IBbsHolderBindingCommitment? holder)
     {
         var registry = new CryptosuiteRegistry();
         registry.Register(new BaseProofVerifier(_canonicalizer is RdfcDocumentCanonicalizer
             ? this
-            : new Bbs2023Cryptosuite(new CallerCanonicalizer(_canonicalizer), _bbs, ProofMessageLimit)));
+            : new Bbs2023Cryptosuite(new CallerCanonicalizer(_canonicalizer), _bbs, ProofMessageLimit), holder));
         return new DataIntegrityProofPipeline(registry);
     }
 
@@ -673,7 +1062,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // Only the explicit holder path registers this adapter. The suite's normal VerifyProof
     // dispatch continues to verify derived proofs.
-    private sealed class BaseProofVerifier(Bbs2023Cryptosuite suite) : ICryptosuite
+    private sealed class BaseProofVerifier(Bbs2023Cryptosuite suite, IBbsHolderBindingCommitment? holder) : ICryptosuite
     {
         public string Name => suite.Name;
 
@@ -684,13 +1073,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         public ProofVerificationResult VerifyProof(
             JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
-            => suite.VerifyBaseProofCore(unsecuredDocument, proof, publicKey);
+            => suite.VerifyBaseProofCore(unsecuredDocument, proof, publicKey, holder);
     }
 
     // The private adapter receives the pipeline's owned document and deserialized proof,
     // after suite dispatch, proof-option checks, and verification key selection.
     private ProofVerificationResult VerifyBaseProofCore(
-        JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey)
+        JsonElement unsecuredDocument, DataIntegrityProof proof, PublicKeyMaterial publicKey,
+        IBbsHolderBindingCommitment? holder)
     {
         // Derivation refuses a malformed timestamp too (PR #89 review).
         if (InvalidTimestamp(proof) is { } invalidTimestamp)
@@ -710,7 +1100,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                 ProofProblemCodes.ProofVerificationError, "The proof carries no proofValue.", proof);
         }
 
-        if (!Bbs2023ProofValue.TryParseBaseProof(proof.ProofValue, out var components, out var reason))
+        var feature = holder is null ? Bbs2023Feature.Baseline : Bbs2023Feature.HolderBinding;
+        if (!Bbs2023ProofValue.TryParseBaseProof(proof.ProofValue, feature, out var components, out var reason))
         {
             return ProofVerificationResult.FailureWithReason(
                 ProofProblemCodes.ProofVerificationError,
@@ -737,13 +1128,15 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             // reads its ArgumentException and CryptographicException as a signature that does not verify; anything
             // else it throws is reported as unexpected.
             return input.BbsHeader.AsSpan().SequenceEqual(components.BbsHeader)
-                && SignatureVerifies(verificationKey, components.BbsSignature, input)
-                ? ProofVerificationResult.Success(proof)
+                && (holder is null
+                    ? SignatureVerifies(verificationKey, components.BbsSignature, input)
+                    : HolderBindingSignatureVerifies(verificationKey, components.BbsSignature, holder, input))
+                ? new ProofVerificationResult { Verified = true, Proof = proof, HolderBindingProven = holder is not null }
                 : ProofVerificationResult.FailureWithReason(
                     ProofProblemCodes.ProofVerificationError, "The BBS base proof did not verify.", proof,
                     ProofProblemCodes.CryptographicVerificationFailed);
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or BbsUnavailableException))
+        catch (Exception ex) when (ex is not (OperationCanceledException or BbsUnavailableException or HolderStateFault))
         {
             var fault = ex is CallerCanonicalizerFault caller ? caller.InnerException! : ex;
             return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError,
@@ -824,7 +1217,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         ReadOnlyMemory<byte> presentationHeader)
     {
         ArgumentNullException.ThrowIfNull(selectivePointers);
-        return DeriveProofCore(securedBaseDocument, selectivePointers, presentationHeader, proofId: null);
+        return DeriveProofCore(securedBaseDocument, selectivePointers, presentationHeader, proofId: null, holder: null);
     }
 
     /// <summary>Derives a <c>bbs-2023</c> disclosure, selecting the base proof by its ID.</summary>
@@ -857,16 +1250,78 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         ArgumentNullException.ThrowIfNull(selectivePointers);
         ArgumentNullException.ThrowIfNull(proofId);
-        return DeriveProofCore(securedBaseDocument, selectivePointers, presentationHeader, proofId);
+        return DeriveProofCore(securedBaseDocument, selectivePointers, presentationHeader, proofId, holder: null);
     }
 
-    // A null proofId selects the unique bbs-2023 base proof.
+    /// <summary>
+    /// Derives a <c>bbs-2023</c> reveal document from a base proof with <b>anonymous holder binding</b> (spec
+    /// §3.3.3–3.3.4, §4.1), proving knowledge of the holder secret the base proof is bound to. Selection, copying and
+    /// the reveal document are as for <see cref="DeriveProof"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Profile.</b> The derived proof's header is <c>0xd95d05</c>, with the baseline's five components followed by
+    /// <c>lengthBBSMessages</c>; its BBS proof is a Blind BBS draft-05 proof
+    /// (<c>draft-irtf-cfrg-bbs-blind-signatures-05</c>, BLS12-381-SHA-256, interface identifier
+    /// <c>BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_</c>) with the holder secret as one hashed, always hidden
+    /// committed message, as NetCrypto 2.0.0 implements it. The W3C Candidate Recommendation Draft of 10 September 2026
+    /// cites draft-02 and marks its optional features at risk, and drafts -06 and -07 changed the proof format, so a
+    /// derived proof made here does not verify under draft-02 or -07 implementations, and the W3C HolderBinding derived
+    /// test vector does not verify here. This API is experimental: its wire profile can change in a minor release.
+    /// </para>
+    /// <para>
+    /// The base proof's signature is first verified with <paramref name="holderCommitment"/>, as derivation always
+    /// verifies the base signature, so a wrong holder secret, another issuance's state or a changed base document is a
+    /// <see cref="ProofGenerationException"/> and no proof is produced. The handle is used, not copied: keep it
+    /// undisposed until the call returns. NetCrypto 2.0.0 limits the profile to 4,096 non-mandatory statements.
+    /// </para>
+    /// </remarks>
+    /// <param name="securedBaseDocument">The document secured with a <c>bbs-2023</c> holder-binding base proof.</param>
+    /// <param name="selectivePointers">RFC 6901 JSON Pointers selecting additional values to reveal. Pass an empty list
+    /// to reveal only the mandatory statements when the base proof covers any.</param>
+    /// <param name="presentationHeader">The holder's presentation header (binds the derived proof).</param>
+    /// <param name="holderCommitment">The holder's state for this issuance: the handle whose
+    /// <see cref="IBbsHolderBindingCommitment.CommitmentWithProof"/> the issuer signed, created with
+    /// <see cref="IBbsHolderBindingProvider.CreateHolderBindingCommitment"/> or reopened through
+    /// <see cref="IBbsHolderBindingCustody"/>.</param>
+    /// <param name="proofId">The exact <c>id</c> of the holder-binding base proof, compared ordinally, or
+    /// <see langword="null"/> to select the unique one, as <see cref="DeriveProof"/> and <see cref="DeriveProofById"/>
+    /// do. Only holder-binding base proofs compete.</param>
+    /// <returns>The reveal document carrying the <c>u2V0F…</c> derived proof.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selectivePointers"/> or
+    /// <paramref name="holderCommitment"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="holderCommitment"/> comes from another implementation than
+    /// NetCrypto's default provider.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="holderCommitment"/>, or the holder secret it uses, has
+    /// been disposed.</exception>
+    /// <exception cref="ProofGenerationException">The base document or pointers are invalid, no unique holder-binding
+    /// base proof can be selected (a baseline base proof is refused, naming <see cref="DeriveProof"/>), the base
+    /// signature does not verify with <paramref name="holderCommitment"/>, the document has more than 4,096
+    /// non-mandatory statements, or the disclosure would reveal no RDF statements.</exception>
+    /// <exception cref="BbsUnavailableException">The BBS native library, or its holder-binding operations, are
+    /// unavailable.</exception>
+    [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
+    public JsonElement DeriveHolderBindingProof(
+        JsonElement securedBaseDocument,
+        IReadOnlyList<string> selectivePointers,
+        ReadOnlyMemory<byte> presentationHeader,
+        IBbsHolderBindingCommitment holderCommitment,
+        string? proofId = null)
+    {
+        ArgumentNullException.ThrowIfNull(selectivePointers);
+        ArgumentNullException.ThrowIfNull(holderCommitment);
+        return DeriveProofCore(securedBaseDocument, selectivePointers, presentationHeader, proofId, holderCommitment);
+    }
+
+    // A null proofId selects the unique bbs-2023 base proof of the feature: a holder's state selects holder binding.
     private JsonElement DeriveProofCore(
         JsonElement securedBaseDocument,
         IReadOnlyList<string> selectivePointers,
         ReadOnlyMemory<byte> presentationHeader,
-        string? proofId)
+        string? proofId,
+        IBbsHolderBindingCommitment? holder)
     {
+        var feature = holder is null ? Bbs2023Feature.Baseline : Bbs2023Feature.HolderBinding;
 
         // A canonicalizer of the caller's runs while the proof is derived, and the selective pointers and the header
         // are each used more than once. So every input is copied once, before it is read. The document comes first:
@@ -887,7 +1342,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         // proof, which reads member names (issue #33).
         securedBaseDocument = JsonInputCheck.RequireValid(securedBaseDocument, "The secured base document");
 
-        var (baseProof, unsecured) = SplitProof(securedBaseDocument, proofId);
+        var (baseProof, unsecured) = SplitProof(securedBaseDocument, proofId, feature);
         if (baseProof.Created is not null && !XmlDateTimeStamp.TryParse(baseProof.Created, out _))
         {
             throw new ProofGenerationException("The base proof 'created' is not a valid dateTimeStamp.");
@@ -898,11 +1353,19 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException("The base proof 'expires' is not a valid dateTimeStamp.");
         }
 
+        // The other feature's base proof names the method that derives from it.
+        if (Bbs2023ProofValue.BaseHeaderFeature(baseProof.ProofValue) is { } baseFeature && baseFeature != feature)
+        {
+            throw new ProofGenerationException(baseFeature == Bbs2023Feature.HolderBinding
+                ? "The base proof binds a holder secret (anonymous holder binding); derive with DeriveHolderBindingProof."
+                : "The base proof does not bind a holder secret; derive with DeriveProof or DeriveProofById.");
+        }
+
         Bbs2023ProofValue.BaseProofComponents components;
         try
         {
             components = Bbs2023ProofValue.ParseBaseProof(baseProof.ProofValue
-                ?? throw new ProofGenerationException("The base proof carries no proofValue."));
+                ?? throw new ProofGenerationException("The base proof carries no proofValue."), feature);
         }
         catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException or CborContentException)
         {
@@ -916,14 +1379,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         RequirePointers(components.MandatoryPointers, "The base proof carries an invalid mandatory pointer.");
         RequirePointers(pointers, "A selective pointer is invalid.");
 
-        var disclosure = CreateDisclosureData(unsecured, baseProof, components, pointers, header);
+        var disclosure = CreateDisclosureData(unsecured, baseProof, components, pointers, header, holder);
 
         // Build the reveal document: the JSON-LD selection over the combined pointers,
         // re-secured with the derived proof carrying the same proof options.
         var revealDocument = (JsonObject)disclosure.RevealDocument;
         var derivedProofValue = Bbs2023ProofValue.SerializeDerivedProof(
             disclosure.BbsProof, disclosure.LabelMap, disclosure.MandatoryIndexes,
-            disclosure.SelectiveIndexes, header);
+            disclosure.SelectiveIndexes, header, feature, disclosure.MessageCount);
 
         // Add Derived Proof copies the proof and replaces only proofValue. A document can be
         // re-compacted without changing its RDF; its current context need not interpret the
@@ -1081,14 +1544,25 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
             // The revealed non-mandatory N-Quads are the disclosed BBS messages, at the selective
             // indexes of the issuer's non-mandatory message list.
+            // A holder-binding proof is a Blind BBS draft-05 proof; NetCrypto derives the issuer-message count from its
+            // length, which the parser required lengthBBSMessages to equal (issue #73).
             var revealedMessages = disclosed.NonMandatory.Select(nq => Encoding.UTF8.GetBytes(nq)).ToList();
-            var verified = _bbs.VerifyProof(
-                keyBytes,
-                components.BbsProof,
-                revealedMessages,
-                components.SelectiveIndexes,
-                components.PresentationHeader,
-                bbsHeader);
+            var holderBinding = components.Feature == Bbs2023Feature.HolderBinding;
+            var verified = holderBinding
+                ? HolderBindingProvider.VerifyHolderBindingProof(
+                    keyBytes,
+                    components.BbsProof,
+                    revealedMessages,
+                    components.SelectiveIndexes,
+                    components.PresentationHeader,
+                    bbsHeader)
+                : _bbs.VerifyProof(
+                    keyBytes,
+                    components.BbsProof,
+                    revealedMessages,
+                    components.SelectiveIndexes,
+                    components.PresentationHeader,
+                    bbsHeader);
 
             return verified
                 ? PresentationHeaderVerification.Require(new ProofVerificationResult
@@ -1096,6 +1570,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     Verified = true,
                     Proof = proof,
                     PresentationHeader = components.PresentationHeader,
+                    HolderBindingProven = holderBinding,
                 }, expectedHeader)
                 : ProofVerificationResult.FailureWithReason(
                     ProofProblemCodes.ProofVerificationError, "The BBS derived proof did not verify.", proof,
@@ -1295,7 +1770,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         IReadOnlyDictionary<string, string> LabelMap,
         IReadOnlyList<int> MandatoryIndexes,
         IReadOnlyList<int> SelectiveIndexes,
-        JsonNode RevealDocument);
+        JsonNode RevealDocument,
+        int MessageCount);
 
     // createDisclosureData: recompute the partition over the base document for the mandatory,
     // selective and combined pointer groups; express the mandatory indexes relative to the revealed
@@ -1308,7 +1784,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         DataIntegrityProof baseProof,
         Bbs2023ProofValue.BaseProofComponents baseComponents,
         IReadOnlyList<string> selectivePointers,
-        ReadOnlySpan<byte> presentationHeader)
+        ReadOnlySpan<byte> presentationHeader,
+        IBbsHolderBindingCommitment? holder)
     {
         var transformed = Transform(document, baseComponents.HmacKey);
         var combinedPointers = baseComponents.MandatoryPointers.Concat(selectivePointers).ToList();
@@ -1361,14 +1838,34 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         byte[] bbsProof;
         try
         {
-            if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, input.BbsHeader))
+            if (holder is null)
             {
-                throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
-            }
+                if (!_bbs.Verify(baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, input.BbsHeader))
+                {
+                    throw new ProofGenerationException("The base proof's BBS signature could not be used to derive a proof.");
+                }
 
-            bbsProof = _bbs.DeriveProof(
-                baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, selectiveIndexes,
-                presentationHeader, input.BbsHeader);
+                bbsProof = _bbs.DeriveProof(
+                    baseComponents.PublicKey, baseComponents.BbsSignature, input.Messages, selectiveIndexes,
+                    presentationHeader, input.BbsHeader);
+            }
+            else
+            {
+                // NetCrypto's proof generation assumes a valid signature and emits a proof that cannot verify when the
+                // holder state is not the one the issuer signed, so the signature is verified with that state first.
+                RequireHolderBindingMessageCount(input.Messages.Count);
+                var holderBinding = HolderBindingProvider;
+                if (!holderBinding.VerifyHolderBindingSignature(
+                    baseComponents.PublicKey, baseComponents.BbsSignature, holder, input.Messages, input.BbsHeader))
+                {
+                    throw new ProofGenerationException(
+                        "The base proof's BBS signature does not verify with this holder state, so no proof was derived.");
+                }
+
+                bbsProof = holderBinding.DeriveHolderBindingProof(
+                    baseComponents.PublicKey, baseComponents.BbsSignature, holder, input.Messages, selectiveIndexes,
+                    presentationHeader, input.BbsHeader);
+            }
         }
         catch (CryptographicException ex) when (ex is not BbsUnavailableException)
         {
@@ -1391,7 +1888,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             verifierLabelMap[canonicalLabel] = transformed.LabelMap[inputLabel];
         }
 
-        return new DisclosureData(bbsProof, verifierLabelMap, mandatoryIndexes, selectiveIndexes, revealDocument);
+        return new DisclosureData(
+            bbsProof, verifierLabelMap, mandatoryIndexes, selectiveIndexes, revealDocument, input.Messages.Count);
     }
 
     // The revealed N-Quads split by the derived proof's mandatory indexes, or the reason the reveal
@@ -1673,9 +2171,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
     }
 
-    private static (DataIntegrityProof Proof, JsonElement Unsecured) SplitProof(JsonElement securedDocument, string? proofId)
+    private static (DataIntegrityProof Proof, JsonElement Unsecured) SplitProof(
+        JsonElement securedDocument, string? proofId, Bbs2023Feature feature)
     {
-        var proofElement = SelectBaseProof(securedDocument, proofId);
+        var proofElement = SelectBaseProof(securedDocument, proofId, feature);
         DataIntegrityProof? proof;
         try
         {
@@ -1709,7 +2208,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         return (proof, JsonSerializer.SerializeToElement(unsecured, RdfcJson.JsonObjectTypeInfo));
     }
 
-    private static JsonElement SelectBaseProof(JsonElement securedDocument, string? proofId)
+    private static JsonElement SelectBaseProof(JsonElement securedDocument, string? proofId, Bbs2023Feature feature)
     {
         const string missing = "The secured base document carries no matching bbs-2023 base proof.";
         const string invalidShape = "The secured base document must carry a proof object or a nonempty proof array.";
@@ -1744,11 +2243,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
 
         // Keep the existing parsing diagnostics when only one proof matches the suite and ID.
-        // When several compete, the base header distinguishes them from derived proofs.
+        // When several compete, the base header of the feature distinguishes them from derived proofs and from the
+        // other feature's base proofs (issue #73).
         if (matches.Count > 1)
         {
-            matches.RemoveAll(static entry => !entry.TryGetProperty("proofValue", out var value)
-                || value.ValueKind != JsonValueKind.String || !Bbs2023ProofValue.HasBaseHeader(value));
+            matches.RemoveAll(entry => !entry.TryGetProperty("proofValue", out var value)
+                || value.ValueKind != JsonValueKind.String || !Bbs2023ProofValue.HasBaseHeader(value, feature));
         }
 
         return matches.Count switch
