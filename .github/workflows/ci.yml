@@ -229,7 +229,7 @@ jobs:
           # the DI smoke needs one — the concrete Microsoft.Extensions.DependencyInjection container
           # (the package surfaces only its Abstractions). Pinned to the abstractions' version.
           declare -A prereq=(
-            [DataProofsDotnet.Extensions.DependencyInjection]="Microsoft.Extensions.DependencyInjection:10.0.8"
+            [DataProofsDotnet.Extensions.DependencyInjection]="Microsoft.Extensions.DependencyInjection:11.0.1"
           )
           # The smoke app treats warnings as errors, as downstream consumers do, so a dependency with a
           # known advisory fails restore here with NU1901-NU1904 instead of passing with a warning

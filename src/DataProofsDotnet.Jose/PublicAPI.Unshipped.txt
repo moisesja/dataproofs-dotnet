@@ -30,12 +30,15 @@ DataProofsDotnet.Jose.Encryption.IJweSenderKeyResolver.TryGet(string! skid) -> D
 DataProofsDotnet.Jose.Encryption.JweBuilder
 DataProofsDotnet.Jose.Encryption.JweParser
 DataProofsDotnet.Jose.Encryption.JweParseResult
+DataProofsDotnet.Jose.Encryption.JweParseResult.<Clone>$() -> DataProofsDotnet.Jose.Encryption.JweParseResult!
 DataProofsDotnet.Jose.Encryption.JweParseResult.Algorithm.get -> string!
 DataProofsDotnet.Jose.Encryption.JweParseResult.Algorithm.init -> void
 DataProofsDotnet.Jose.Encryption.JweParseResult.AllRecipientKids.get -> System.Collections.Generic.IReadOnlyList<string!>!
 DataProofsDotnet.Jose.Encryption.JweParseResult.AllRecipientKids.init -> void
 DataProofsDotnet.Jose.Encryption.JweParseResult.ContentEncryption.get -> string!
 DataProofsDotnet.Jose.Encryption.JweParseResult.ContentEncryption.init -> void
+DataProofsDotnet.Jose.Encryption.JweParseResult.Deconstruct(out byte[]! Plaintext, out string! Algorithm, out string! ContentEncryption, out string! RecipientKid, out System.Collections.Generic.IReadOnlyList<string!>! AllRecipientKids, out string! SenderKid, out bool IsAuthenticated) -> void
+DataProofsDotnet.Jose.Encryption.JweParseResult.Equals(DataProofsDotnet.Jose.Encryption.JweParseResult? other) -> bool
 DataProofsDotnet.Jose.Encryption.JweParseResult.IsAuthenticated.get -> bool
 DataProofsDotnet.Jose.Encryption.JweParseResult.IsAuthenticated.init -> void
 DataProofsDotnet.Jose.Encryption.JweParseResult.JweParseResult(byte[]! Plaintext, string! Algorithm, string! ContentEncryption, string! RecipientKid, System.Collections.Generic.IReadOnlyList<string!>! AllRecipientKids, string! SenderKid, bool IsAuthenticated) -> void
@@ -46,8 +49,11 @@ DataProofsDotnet.Jose.Encryption.JweParseResult.RecipientKid.init -> void
 DataProofsDotnet.Jose.Encryption.JweParseResult.SenderKid.get -> string!
 DataProofsDotnet.Jose.Encryption.JweParseResult.SenderKid.init -> void
 DataProofsDotnet.Jose.Encryption.JwePeekResult
+DataProofsDotnet.Jose.Encryption.JwePeekResult.<Clone>$() -> DataProofsDotnet.Jose.Encryption.JwePeekResult!
 DataProofsDotnet.Jose.Encryption.JwePeekResult.Algorithm.get -> string!
 DataProofsDotnet.Jose.Encryption.JwePeekResult.Algorithm.init -> void
+DataProofsDotnet.Jose.Encryption.JwePeekResult.Deconstruct(out string! Algorithm, out string? Skid, out System.Collections.Generic.IReadOnlyList<string!>! RecipientKids) -> void
+DataProofsDotnet.Jose.Encryption.JwePeekResult.Equals(DataProofsDotnet.Jose.Encryption.JwePeekResult? other) -> bool
 DataProofsDotnet.Jose.Encryption.JwePeekResult.JwePeekResult(string! Algorithm, string? Skid, System.Collections.Generic.IReadOnlyList<string!>! RecipientKids) -> void
 DataProofsDotnet.Jose.Encryption.JwePeekResult.RecipientKids.get -> System.Collections.Generic.IReadOnlyList<string!>!
 DataProofsDotnet.Jose.Encryption.JwePeekResult.RecipientKids.init -> void
@@ -145,6 +151,15 @@ DataProofsDotnet.Jose.Jwt.JwtVerificationResult.SignerKid.get -> string?
 DataProofsDotnet.Jose.MalformedJoseException
 DataProofsDotnet.Jose.MalformedJoseException.MalformedJoseException(string! message) -> void
 DataProofsDotnet.Jose.MalformedJoseException.MalformedJoseException(string! message, System.Exception! innerException) -> void
+DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.<Clone>$() -> DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result!
+DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.Deconstruct(out string! Issuance, out string! IssuerJwt, out System.Collections.Generic.IReadOnlyList<DataProofsDotnet.Jose.SdJwt.Disclosure!>! Disclosures) -> void
+DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.Equals(DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result? other) -> bool
+DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.<Clone>$() -> DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions!
+DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.Equals(DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions? other) -> bool
+DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.SdJwtIssuerOptions() -> void
+DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.<Clone>$() -> DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions!
+DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.Equals(DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions? other) -> bool
+DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.SdJwtVerificationOptions() -> void
 DataProofsDotnet.Jose.Signing.JwsBuilder
 DataProofsDotnet.Jose.Signing.JwsKidPlacement
 DataProofsDotnet.Jose.Signing.JwsKidPlacement.Auto = 0 -> DataProofsDotnet.Jose.Signing.JwsKidPlacement
@@ -152,6 +167,9 @@ DataProofsDotnet.Jose.Signing.JwsKidPlacement.Protected = 1 -> DataProofsDotnet.
 DataProofsDotnet.Jose.Signing.JwsKidPlacement.Unprotected = 2 -> DataProofsDotnet.Jose.Signing.JwsKidPlacement
 DataProofsDotnet.Jose.Signing.JwsParser
 DataProofsDotnet.Jose.Signing.JwsParseResult
+DataProofsDotnet.Jose.Signing.JwsParseResult.<Clone>$() -> DataProofsDotnet.Jose.Signing.JwsParseResult!
+DataProofsDotnet.Jose.Signing.JwsParseResult.Deconstruct(out string! SignatureAlgorithm, out string! SignerKid, out byte[]! PayloadBytes) -> void
+DataProofsDotnet.Jose.Signing.JwsParseResult.Equals(DataProofsDotnet.Jose.Signing.JwsParseResult? other) -> bool
 DataProofsDotnet.Jose.Signing.JwsParseResult.JwsParseResult(string! SignatureAlgorithm, string! SignerKid, byte[]! PayloadBytes) -> void
 DataProofsDotnet.Jose.Signing.JwsParseResult.PayloadBytes.get -> byte[]!
 DataProofsDotnet.Jose.Signing.JwsParseResult.PayloadBytes.init -> void
@@ -329,6 +347,24 @@ const DataProofsDotnet.Jose.SdJwt.SdHashAlgorithm.Default = "sha-256" -> string!
 const DataProofsDotnet.Jose.SdJwt.SdHashAlgorithm.Sha256 = "sha-256" -> string!
 const DataProofsDotnet.Jose.SdJwt.SdHashAlgorithm.Sha384 = "sha-384" -> string!
 const DataProofsDotnet.Jose.SdJwt.SdHashAlgorithm.Sha512 = "sha-512" -> string!
+override DataProofsDotnet.Jose.Encryption.JweParseResult.Equals(object? obj) -> bool
+override DataProofsDotnet.Jose.Encryption.JweParseResult.GetHashCode() -> int
+override DataProofsDotnet.Jose.Encryption.JweParseResult.ToString() -> string!
+override DataProofsDotnet.Jose.Encryption.JwePeekResult.Equals(object? obj) -> bool
+override DataProofsDotnet.Jose.Encryption.JwePeekResult.GetHashCode() -> int
+override DataProofsDotnet.Jose.Encryption.JwePeekResult.ToString() -> string!
+override DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.Equals(object? obj) -> bool
+override DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.GetHashCode() -> int
+override DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.ToString() -> string!
+override DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.Equals(object? obj) -> bool
+override DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.GetHashCode() -> int
+override DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.ToString() -> string!
+override DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.Equals(object? obj) -> bool
+override DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.GetHashCode() -> int
+override DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.ToString() -> string!
+override DataProofsDotnet.Jose.Signing.JwsParseResult.Equals(object? obj) -> bool
+override DataProofsDotnet.Jose.Signing.JwsParseResult.GetHashCode() -> int
+override DataProofsDotnet.Jose.Signing.JwsParseResult.ToString() -> string!
 static DataProofsDotnet.Jose.Base64Url.Decode(string! value) -> byte[]!
 static DataProofsDotnet.Jose.Base64Url.DecodeUtf8(string! value) -> string!
 static DataProofsDotnet.Jose.Base64Url.Encode(System.ReadOnlySpan<byte> bytes) -> string!
@@ -347,6 +383,10 @@ static DataProofsDotnet.Jose.Encryption.JweParser.ParseAsync(string! packed, Dat
 static DataProofsDotnet.Jose.Encryption.JweParser.ParseCompact(string! compact, DataProofsDotnet.Jose.Jwk! recipientKey, DataProofsDotnet.Jose.Encryption.IJweSenderKeyResolver? senderKeys, DataProofsDotnet.Jose.JoseCryptoProvider! cryptoProvider) -> DataProofsDotnet.Jose.Encryption.JweParseResult!
 static DataProofsDotnet.Jose.Encryption.JweParser.ParseCompactAsync(string! compact, DataProofsDotnet.Jose.Encryption.IEcdhKey! recipientKey, DataProofsDotnet.Jose.Encryption.IJweSenderKeyResolver? senderKeys, DataProofsDotnet.Jose.JoseCryptoProvider! cryptoProvider, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.Jose.Encryption.JweParseResult!>!
 static DataProofsDotnet.Jose.Encryption.JweParser.PeekRecipients(string! packed) -> DataProofsDotnet.Jose.Encryption.JwePeekResult!
+static DataProofsDotnet.Jose.Encryption.JweParseResult.operator !=(DataProofsDotnet.Jose.Encryption.JweParseResult? left, DataProofsDotnet.Jose.Encryption.JweParseResult? right) -> bool
+static DataProofsDotnet.Jose.Encryption.JweParseResult.operator ==(DataProofsDotnet.Jose.Encryption.JweParseResult? left, DataProofsDotnet.Jose.Encryption.JweParseResult? right) -> bool
+static DataProofsDotnet.Jose.Encryption.JwePeekResult.operator !=(DataProofsDotnet.Jose.Encryption.JwePeekResult? left, DataProofsDotnet.Jose.Encryption.JwePeekResult? right) -> bool
+static DataProofsDotnet.Jose.Encryption.JwePeekResult.operator ==(DataProofsDotnet.Jose.Encryption.JwePeekResult? left, DataProofsDotnet.Jose.Encryption.JwePeekResult? right) -> bool
 static DataProofsDotnet.Jose.JoseAlgorithms.IsSupportedContentEncryption(string? enc) -> bool
 static DataProofsDotnet.Jose.JoseAlgorithms.SupportedContentEncryptionAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static DataProofsDotnet.Jose.JoseAlgorithms.SupportedKeyManagementAlgorithms.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -363,6 +403,12 @@ static DataProofsDotnet.Jose.JwkThumbprint.ComputeKid(DataProofsDotnet.Jose.Jwk!
 static DataProofsDotnet.Jose.Jwt.JwtClaims.Parse(System.ReadOnlySpan<byte> utf8Json) -> DataProofsDotnet.Jose.Jwt.JwtClaims!
 static DataProofsDotnet.Jose.Jwt.JwtHandler.SignAsync(DataProofsDotnet.Jose.Jwt.JwtClaims! claims, DataProofsDotnet.Jose.Signing.JwsSigner! signer, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 static DataProofsDotnet.Jose.Jwt.JwtHandler.Verify(string! jwt, System.Func<string!, DataProofsDotnet.Jose.Jwk?>! resolveSignerPublicJwk, DataProofsDotnet.Jose.Jwt.JwtValidationOptions? options = null, DataProofsDotnet.Jose.IJoseCryptoProvider? cryptoProvider = null) -> DataProofsDotnet.Jose.Jwt.JwtVerificationResult!
+static DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.operator !=(DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result? left, DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result? right) -> bool
+static DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result.operator ==(DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result? left, DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result? right) -> bool
+static DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.operator !=(DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions? left, DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions? right) -> bool
+static DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions.operator ==(DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions? left, DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions? right) -> bool
+static DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.operator !=(DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions? left, DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions? right) -> bool
+static DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions.operator ==(DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions? left, DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions? right) -> bool
 static DataProofsDotnet.Jose.Signing.JwsBuilder.BuildCompactAsync(System.ReadOnlyMemory<byte> payload, DataProofsDotnet.Jose.Signing.JwsSigner! signer, string? typ = null, bool detachedPayload = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 static DataProofsDotnet.Jose.Signing.JwsBuilder.BuildJsonAsync(System.ReadOnlyMemory<byte> payload, System.Collections.Generic.IReadOnlyList<DataProofsDotnet.Jose.Signing.JwsSigner!>! signers, string? typ = null, bool detachedPayload = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 static DataProofsDotnet.Jose.Signing.JwsParser.Parse(string! packed, System.Func<string!, DataProofsDotnet.Jose.Jwk?>! resolveSignerPublicJwk, DataProofsDotnet.Jose.IJoseCryptoProvider! cryptoProvider) -> DataProofsDotnet.Jose.Signing.JwsParseResult!
@@ -381,6 +427,8 @@ static DataProofsDotnet.Jose.SdJwt.SdJwtHolder.CreatePresentation(string! issued
 static DataProofsDotnet.Jose.SdJwt.SdJwtHolder.CreatePresentationWithKeyBindingAsync(string! issuedSdJwt, System.Collections.Generic.IEnumerable<string!>! disclosuresToReveal, DataProofsDotnet.Jose.Signing.JwsSigner! holderSigner, string! audience, string! nonce, System.DateTimeOffset? issuedAt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 static DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.IssueAsync(System.Text.Json.Nodes.JsonObject! claims, DataProofsDotnet.Jose.SdJwt.DisclosureFrame! frame, DataProofsDotnet.Jose.Signing.JwsSigner! signer, DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions? options = null, string? typ = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result!>!
 static DataProofsDotnet.Jose.SdJwt.SdJwtVerifier.Verify(string! presentation, System.Func<string!, DataProofsDotnet.Jose.Jwk?>! resolveIssuerPublicJwk, DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions? options = null, DataProofsDotnet.Jose.IJoseCryptoProvider? cryptoProvider = null) -> DataProofsDotnet.Jose.SdJwt.SdJwtVerificationResult!
+static DataProofsDotnet.Jose.Signing.JwsParseResult.operator !=(DataProofsDotnet.Jose.Signing.JwsParseResult? left, DataProofsDotnet.Jose.Signing.JwsParseResult? right) -> bool
+static DataProofsDotnet.Jose.Signing.JwsParseResult.operator ==(DataProofsDotnet.Jose.Signing.JwsParseResult? left, DataProofsDotnet.Jose.Signing.JwsParseResult? right) -> bool
 static readonly DataProofsDotnet.Jose.SdJwt.Vc.SdJwtVcConstants.MustNotBeSelectivelyDisclosed -> System.Collections.Generic.IReadOnlyList<string!>!
 static DataProofsDotnet.Jose.SdJwt.Vc.SdJwtVcIssuer.IssueAsync(System.Text.Json.Nodes.JsonObject! claims, DataProofsDotnet.Jose.SdJwt.DisclosureFrame! frame, DataProofsDotnet.Jose.Signing.JwsSigner! signer, DataProofsDotnet.Jose.SdJwt.SdJwtIssuerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.Jose.SdJwt.SdJwtIssuer.Result!>!
 static DataProofsDotnet.Jose.SdJwt.Vc.SdJwtVcVerifier.VerifyAsync(string! presentation, System.Func<string!, DataProofsDotnet.Jose.Jwk?>! resolveIssuerPublicJwk, DataProofsDotnet.Jose.SdJwt.SdJwtVerificationOptions? options = null, DataProofsDotnet.Jose.SdJwt.Vc.ITypeMetadataResolver? typeMetadataResolver = null, DataProofsDotnet.Jose.IJoseCryptoProvider? cryptoProvider = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.Jose.SdJwt.Vc.SdJwtVcVerificationResult!>!

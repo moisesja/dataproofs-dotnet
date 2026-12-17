@@ -4,49 +4,59 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Cryptography substrate: ALL cryptography (hashing, signing, AEAD, key wrap, KDF, BBS)
-         routes through NetCrypto — PRD §2.2; no other crypto backend may appear in src/. -->
-    <PackageVersion Include="NetCrypto" Version="1.9.1" />
-    <!-- Multiformats (multibase/multicodec/multihash/Multikey) + JCS — owned by NetCid stack-wide. -->
-    <PackageVersion Include="NetCid" Version="1.6.0" />
+         routes through NetCrypto — PRD §2.2; no other crypto backend may appear in src/. 2.0.0
+         (issue #101) pins Microsoft.Bcl.Cryptography 10.0.16, outside GHSA-jhxf-6qff-p2jg
+         (CVE-2026-128145), where 1.9.1 resolved 10.0.2; it also removes the alias-only IKeyStore
+         layer (see the CHANGELOG). -->
+    <PackageVersion Include="NetCrypto" Version="2.0.0" />
+    <!-- Multiformats (multibase/multicodec/multihash/Multikey) + JCS — owned by NetCid stack-wide.
+         Pinned directly above NetCrypto 2.0.0's own NetCid 1.6.0 dependency. -->
+    <PackageVersion Include="NetCid" Version="1.7.0" />
     <!-- JWK boundary exception: only the JsonWebKey type may surface in public API (PRD §2.2, AC-7). -->
-    <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="8.19.1" />
+    <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="8.25.0" />
     <!-- JSON-LD / RDF Dataset Canonicalization — sole dotNetRDF reference in the stack, Rdfc only. -->
-    <PackageVersion Include="dotNetRdf.Core" Version="3.5.1" />
+    <PackageVersion Include="dotNetRdf.Core" Version="3.5.2" />
     <!-- Not used directly: floor-lift of dotNetRdf.Core's transitive AngleSharp above the
          GHSA-pgww-w46g-26qg (mXSS, < 1.5.0) audit failure. Remove when dotNetRdf.Core's own
-         floor reaches 1.5.0+. -->
-    <PackageVersion Include="AngleSharp" Version="1.6.0" />
+         floor reaches 1.5.0+ (3.5.2 still asks for AngleSharp >= 1.4.0, checked for issue #101). -->
+    <PackageVersion Include="AngleSharp" Version="1.11.1" />
     <!-- CBOR encoding — Cose (COSE_Sign1, CWT) and Rdfc (bbs-2023 proofValue); never in a public
          signature (AC-7). 10.0.8 is covered by GHSA-vmv3-wvjp-wqpj (CVE-2026-118747, CBOR map-key
          hash flooding, < 10.0.15) and failed the NU1902-as-error audit on every restore from
-         2026-11-10 (issue #50). 10.0.15 is the first patched and newest 10.0.x release. -->
-    <PackageVersion Include="System.Formats.Cbor" Version="10.0.15" />
-    <!-- Logging (FR-23: abstractions only, no mandatory logger) -->
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.8" />
+         2026-11-10 (issue #50). 10.0.15, the first release patched for it, is in turn covered by
+         GHSA-jhxf-6qff-p2jg (CVE-2026-128145, 10.0.0-10.0.15 and 11.0.0) and failed the
+         NU1903-as-error audit from 2026-12-10 (issue #101). 11.0.1 is patched and the newest
+         release; it ships a net10.0 asset. -->
+    <PackageVersion Include="System.Formats.Cbor" Version="11.0.1" />
+    <!-- Logging (FR-23: abstractions only, no mandatory logger). No project references it today,
+         so this pin takes effect only when one does. The Microsoft.Extensions 11.0.1 packages ship
+         net10.0 assets (issue #101: the newest stable of every package). -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
     <!-- Dependency Injection (Extensions.DependencyInjection package + tests) -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.8" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.8" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <!-- Build-time only -->
     <!-- 10.0.300 pulled Microsoft.Build.Tasks.Git 10.0.300, covered by GHSA-23fw-v26w-5fgq
          (CVE-2026-62900, patched in 10.0.303) and failing the NU1902-as-error audit on every
-         restore since 2026-09-08. Lifted to the current stable of the same major. -->
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.403" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
+         restore since 2026-09-08. Lifted to the current stable of the same major then, and to
+         the newest stable, 11.0.101, in issue #101. -->
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
     <!-- AC-6 banned-symbol scan: bans direct System.Security.Cryptography primitives in src/
          method bodies (a shared BannedSymbols.txt at repo root is added to each src csproj). -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.3.4" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
     <!-- Testing -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.6.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <!-- FluentAssertions deliberately held at 7.0.0 — v8 moved to a paid commercial license
          (Xceed) unsuitable for this open-source library. Do not bump. -->
     <PackageVersion Include="FluentAssertions" Version="7.0.0" />
-    <PackageVersion Include="NSubstitute" Version="5.3.0" />
-    <PackageVersion Include="coverlet.collector" Version="10.0.1" />
+    <PackageVersion Include="NSubstitute" Version="6.2.0" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- Test-only interop oracles (AC-3); must NOT appear in any src/ closure (AC-6).
          SdJwt.Net is the nuget.org ID of the OWF sd-jwt-dotnet oracle named in the PRD. -->
     <PackageVersion Include="jose-jwt" Version="5.3.0" />
-    <PackageVersion Include="SdJwt.Net" Version="1.0.8" />
+    <PackageVersion Include="SdJwt.Net" Version="1.0.10" />
   </ItemGroup>
 </Project>

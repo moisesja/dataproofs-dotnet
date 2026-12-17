@@ -52,7 +52,7 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (sk, _) = KeyMaterial();
         var store = RecordingCapableKeyStore.WithBbs();
-        var info = await store.ImportAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
         store.ClearCalls();
         return (store, info);
     }
@@ -92,7 +92,7 @@ public sealed class Bbs2023KeyStoreTests
 
         var raw = await suite.CreateBaseProofAsync(WindDoc(), BaseOptions(), sk, hmacKey, mandatory);
         var stored = await suite.CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, mandatory);
 
         // BBS signing is deterministic, so the whole proof, proofValue included, is the same.
         stored.ProofValue.Should().StartWith("u2V0C").And.Be(raw.ProofValue);
@@ -110,7 +110,7 @@ public sealed class Bbs2023KeyStoreTests
         var publicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, info.PublicKey);
 
         var baseProof = await suite.CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
         var reveal = suite.DeriveProof(Embed(WindDoc(), baseProof), selective, Convert.FromHexString("113377aa"));
 
         VerifyReveal(suite, reveal, publicKey).Verified.Should().BeTrue();
@@ -129,13 +129,13 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (sk, hmacKey) = KeyMaterial();
         using var store = RecordingCapableKeyStore.WithBbs();
-        var info = await store.ImportAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
         var suite = new Bbs2023Cryptosuite();
         var document = WindDoc();
         string[] mandatory = allMandatory ? [""] : ["/issuer", "/credentialSubject/sailNumber"];
 
         var baseProof = await suite.CreateBaseProofAsync(
-            document, BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+            document, BaseOptions(), store, Alias, info.InstanceId, hmacKey, mandatory);
 
         var signedMessages = store.LastBbsRequest!.Messages;
         if (allMandatory)
@@ -167,7 +167,7 @@ public sealed class Bbs2023KeyStoreTests
             privateKey => provider.Sign(privateKey, [], request.Header.Span));
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, [""]);
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, [""]);
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*does not verify*");
         store.LastBbsRequest!.Messages.Should().BeEmpty();
@@ -176,16 +176,16 @@ public sealed class Bbs2023KeyStoreTests
     [BbsFact]
     public async Task ProducingABaseProof_TouchesOnlyTheStoresInfoAndBbsSigningMembers()
     {
-        // AC-8 for bbs-2023: no other member, no plain IKeyStore member, no export path.
+        // AC-8 for bbs-2023: no other member (not the alias-only GetInfoAsync(alias)) and no export path.
         var (_, hmacKey) = KeyMaterial();
         var (store, info) = await StoreWithVectorKeyAsync();
 
         await new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         store.Calls.Should().Equal("GetInfoAsync(alias, instanceId)", nameof(ICapableKeyStore.SignBbsAsync));
         store.LastBbsRequest!.Alias.Should().Be(Alias);
-        store.LastBbsRequest.InstanceId.Should().Be(info.InstanceId.Value);
+        store.LastBbsRequest.InstanceId.Should().Be(info.InstanceId);
         store.LastBbsRequest.Algorithm.Should().Be(KeyStoreAlgorithms.BbsBls12381Sha256);
     }
 
@@ -197,7 +197,7 @@ public sealed class Bbs2023KeyStoreTests
         using var cts = new CancellationTokenSource();
 
         await new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory(), cts.Token);
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory(), cts.Token);
 
         store.Tokens.Should().HaveCount(2).And.OnlyContain(token => token == cts.Token);
     }
@@ -215,7 +215,7 @@ public sealed class Bbs2023KeyStoreTests
             : BaseOptions() with { Expires = "tomorrow" };
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), options, store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage($"*{property}*dateTimeStamp*");
         store.Calls.Should().BeEmpty();
@@ -232,7 +232,7 @@ public sealed class Bbs2023KeyStoreTests
         string[] mandatory = ["/issuer", $"/credentialSubject/sails/{index}"];
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, mandatory);
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*pointer does not match*");
         store.Calls.Should().BeEmpty();
@@ -245,7 +245,7 @@ public sealed class Bbs2023KeyStoreTests
         var (store, info) = await StoreWithVectorKeyAsync();
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory(), new CancellationToken(canceled: true));
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory(), new CancellationToken(canceled: true));
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         store.Calls.Should().BeEmpty();
@@ -257,13 +257,13 @@ public sealed class Bbs2023KeyStoreTests
         // The alias now holds a different key instance: the request must not sign under it.
         var (sk, hmacKey) = KeyMaterial();
         var (store, info) = await StoreWithVectorKeyAsync();
-        await store.DeleteAsync(Alias);
-        var reimported = await store.ImportAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        await store.DeleteAsync(new KeyDeleteRequest(RecordingCapableKeyStore.NewOperationId(), Alias, info.InstanceId));
+        var reimported = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
         reimported.InstanceId.Should().NotBe(info.InstanceId);
         store.ClearCalls();
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         await act.Should().ThrowAsync<KeyNotFoundException>();
         store.Calls.Should().NotContain(nameof(ICapableKeyStore.SignBbsAsync));
@@ -274,11 +274,11 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (_, hmacKey) = KeyMaterial();
         using var store = RecordingCapableKeyStore.WithBbs();
-        var info = await store.ImportAsync(Alias, Fx.KeyGen.Generate(KeyType.Ed25519));
+        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.Generate(KeyType.Ed25519));
         store.ClearCalls();
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*type Ed25519*BLS12-381-G2*");
         store.Calls.Should().NotContain(nameof(ICapableKeyStore.SignBbsAsync));
@@ -289,10 +289,10 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (sk, hmacKey) = KeyMaterial();
         using var store = new RecordingCapableKeyStore(new CapableInMemoryKeyStore(Fx.KeyGen, Fx.Crypto, bbsProvider: null));
-        var info = await store.ImportAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         (await act.Should().ThrowAsync<KeyStoreException>()).Which.Error.Should().Be(KeyStoreError.Unsupported);
     }
@@ -354,7 +354,7 @@ public sealed class Bbs2023KeyStoreTests
         store.TamperSignature = (request, genuine) => WrongSignature(kind, request, genuine);
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*does not verify*");
     }
@@ -391,7 +391,7 @@ public sealed class Bbs2023KeyStoreTests
         store.TamperInfo = genuine => genuine with { PublicKey = WrongPublicKey(kind) };
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         (await act.Should().ThrowExactlyAsync<ProofGenerationException>()).WithMessage(message);
     }
@@ -437,7 +437,7 @@ public sealed class Bbs2023KeyStoreTests
         var suite = new Bbs2023Cryptosuite(canonicalizer: null, new FaultingVerifyBbs(toThrow));
 
         var act = () => suite.CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         if (fault == "unavailable")
         {
@@ -461,7 +461,7 @@ public sealed class Bbs2023KeyStoreTests
         var raw = await Record.ExceptionAsync(async () => _ = await suite.CreateBaseProofAsync(
             WindDoc(), BaseOptions(), sk, hmacKey, WindMandatory()));
         var stored = await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory()));
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory()));
 
         Assert.Same(fault, raw);
         Assert.Same(fault, stored);
@@ -540,7 +540,7 @@ public sealed class Bbs2023KeyStoreTests
             "base proof from key bytes" => await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
                 WindDoc(), BaseOptions(), sk, hmacKey, WindMandatory())),
             _ => await Record.ExceptionAsync(() => suite.CreateBaseProofAsync(
-                WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory())),
+                WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory())),
         };
 
         Assert.Equal(1, canonicalizer.Thrown);
@@ -640,7 +640,7 @@ public sealed class Bbs2023KeyStoreTests
         };
 
         var stored = await suite.CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, callerHmac, callerPointers);
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, callerHmac, callerPointers);
 
         stored.ProofValue.Should().Be(expected.ProofValue);
     }
@@ -663,7 +663,7 @@ public sealed class Bbs2023KeyStoreTests
         };
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         (await act.Should().ThrowAsync<ProofGenerationException>()).WithMessage("*does not verify*");
     }
@@ -742,7 +742,7 @@ public sealed class Bbs2023KeyStoreTests
         }
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            document, options, store, Alias, info.InstanceId!.Value, hmacKey, mandatory);
+            document, options, store, Alias, info.InstanceId, hmacKey, mandatory);
 
         await act.Should().ThrowAsync<ProofGenerationException>();
         store.Calls.Should().BeEmpty();
@@ -785,7 +785,7 @@ public sealed class Bbs2023KeyStoreTests
         };
 
         var stored = await suite.CreateBaseProofAsync(
-            WindDoc(), options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), options, store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         JsonSerializer.Serialize(stored, DataProofsJsonOptions.Default)
             .Should().Be(JsonSerializer.Serialize(expected, DataProofsJsonOptions.Default));
@@ -807,7 +807,7 @@ public sealed class Bbs2023KeyStoreTests
 
         var raw = await suite.CreateBaseProofAsync(WindDoc(), options, sk, hmacKey, WindMandatory());
         var stored = await suite.CreateBaseProofAsync(
-            WindDoc(), options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), options, store, Alias, info.InstanceId, hmacKey, WindMandatory());
         options.AdditionalProperties["note"] = Parse("\"changed\"");
 
         raw.AdditionalProperties!["note"].GetString().Should().Be("x");
@@ -824,7 +824,7 @@ public sealed class Bbs2023KeyStoreTests
         mandatory ??= WindMandatory();
         var unsecured = document ?? WindDoc();
         return keyStore
-            ? () => suite.CreateBaseProofAsync(unsecured, options, store, Alias, info.InstanceId!.Value, hmacKey, mandatory)
+            ? () => suite.CreateBaseProofAsync(unsecured, options, store, Alias, info.InstanceId, hmacKey, mandatory)
             : () => suite.CreateBaseProofAsync(unsecured, options, sk, hmacKey, mandatory);
     }
 
@@ -999,7 +999,7 @@ public sealed class Bbs2023KeyStoreTests
         };
         var raw = await suite.CreateBaseProofAsync(WindDoc(), options, sk, hmacKey, WindMandatory());
         var stored = await suite.CreateBaseProofAsync(
-            WindDoc(), options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), options, store, Alias, info.InstanceId, hmacKey, WindMandatory());
         rewrite();
 
         expected.Should().Contain(form == "string" ? "\"previousProof\":\"urn:proof:original\"" : "\"previousProof\":[\"urn:proof:original\"");
@@ -1036,7 +1036,7 @@ public sealed class Bbs2023KeyStoreTests
                 return genuine;
             };
             proof = await new Bbs2023Cryptosuite().CreateBaseProofAsync(
-                WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, pointers);
+                WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, pointers);
         }
         else
         {
@@ -1180,7 +1180,7 @@ public sealed class Bbs2023KeyStoreTests
 
         var proof = keyStore
             ? await new Bbs2023Cryptosuite().CreateBaseProofAsync(
-                document.RootElement, BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, pointers)
+                document.RootElement, BaseOptions(), store, Alias, info.InstanceId, hmacKey, pointers)
             : await new Bbs2023Cryptosuite().CreateBaseProofAsync(document.RootElement, BaseOptions(), sk, hmacKey, pointers);
 
         proof.ProofValue.Should().Be(expected.ProofValue);
@@ -1311,7 +1311,7 @@ public sealed class Bbs2023KeyStoreTests
 
         var proof = keyStore
             ? await new Bbs2023Cryptosuite().CreateBaseProofAsync(
-                document.RootElement, options, store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory())
+                document.RootElement, options, store, Alias, info.InstanceId, hmacKey, WindMandatory())
             : await new Bbs2023Cryptosuite().CreateBaseProofAsync(document.RootElement, options, sk, hmacKey, WindMandatory());
 
         proof.ProofValue.Should().Be(expected.ProofValue);
@@ -1351,7 +1351,7 @@ public sealed class Bbs2023KeyStoreTests
 
         var proof = keyStore
             ? await new Bbs2023Cryptosuite().CreateBaseProofAsync(
-                document.RootElement, BaseOptions(), store, Alias, info.InstanceId!.Value, hmac.Lent, WindMandatory())
+                document.RootElement, BaseOptions(), store, Alias, info.InstanceId, hmac.Lent, WindMandatory())
             : await new Bbs2023Cryptosuite().CreateBaseProofAsync(document.RootElement, BaseOptions(), sk, hmac.Lent, WindMandatory());
 
         proof.ProofValue.Should().Be(expected.ProofValue);
@@ -1756,7 +1756,7 @@ public sealed class Bbs2023KeyStoreTests
 
         var raw = await suite.CreateBaseProofAsync(document, options, sk, hmacKey, []);
         var stored = await suite.CreateBaseProofAsync(
-            document, options, store, Alias, info.InstanceId!.Value, hmacKey, []);
+            document, options, store, Alias, info.InstanceId, hmacKey, []);
         var rawJson = JsonSerializer.Serialize(raw, DataProofsJsonOptions.Default);
         var storedJson = JsonSerializer.Serialize(stored, DataProofsJsonOptions.Default);
         storedJson.Should().Be(rawJson).And.Contain("credentials/v2").And.Contain("vocab#note\":\"kept\"");
@@ -1776,7 +1776,7 @@ public sealed class Bbs2023KeyStoreTests
         var (store, info) = await StoreWithVectorKeyAsync();
 
         await new Bbs2023Cryptosuite().CreateBaseProofAsync(
-            WindDoc(), BaseOptions(), store, Alias, info.InstanceId!.Value, hmacKey, WindMandatory());
+            WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());
 
         var request = store.LastBbsRequest!;
         var bytes = request.Messages.SelectMany(message => message.ToArray()).Concat(request.Header.ToArray()).ToArray();
@@ -1793,7 +1793,7 @@ public sealed class Bbs2023KeyStoreTests
         var (_, hmacKey) = KeyMaterial();
         var (store, info) = await StoreWithVectorKeyAsync();
         var suite = new Bbs2023Cryptosuite();
-        var id = info.InstanceId!.Value;
+        var id = info.InstanceId;
 
         await suite.Invoking(s => s.CreateBaseProofAsync(WindDoc(), BaseOptions(), null!, Alias, id, hmacKey, WindMandatory()))
             .Should().ThrowAsync<ArgumentNullException>().WithParameterName("keyStore");

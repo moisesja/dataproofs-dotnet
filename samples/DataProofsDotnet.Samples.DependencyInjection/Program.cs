@@ -82,9 +82,15 @@ Console.WriteLine("--- the DI-composed pipeline actually signs and verifies ---"
 
 // A store-backed signer (the same AC-8 posture as the hand-built samples).
 var keyGen = new DefaultKeyGenerator();
-var store = new InMemoryKeyStore(keyGen, cryptoProvider);
-StoredKeyInfo info = await store.ImportAsync("issuer", keyGen.FromPrivateKey(KeyType.Ed25519, issuerKey.PrivateKey));
-ISigner signer = await store.CreateSignerAsync("issuer");
+using var store = new CapableInMemoryKeyStore(keyGen, cryptoProvider);
+StoredKeyInfo info;
+using (var material = TransferableKeyMaterial.FromKeyPair(issuerKey))
+{
+    // Import is a mutation: a fresh operation id makes a retry safe. The store keeps its own copy.
+    info = (await store.ImportAsync(
+        new KeyImportRequest(new KeyOperationId(Guid.NewGuid().ToString()), "issuer", material))).Info;
+}
+ISigner signer = await store.CreateSignerAsync("issuer", info.InstanceId, KeyStoreAlgorithms.Ed25519);
 
 JsonElement unsigned = JsonSerializer.Deserialize<JsonElement>(
     """

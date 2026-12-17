@@ -40,7 +40,7 @@ public sealed class PublicKeyMaterial
     /// Creates key material from raw public key bytes in the canonical encoding for
     /// <paramref name="keyType"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The bytes are not a valid public key for the key type.</exception>
+    /// <exception cref="ArgumentException">The bytes are not a valid public key for the key type, or the key type is not a defined <see cref="NetCrypto.KeyType"/> value.</exception>
     /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
     public static PublicKeyMaterial FromRaw(KeyType keyType, ReadOnlySpan<byte> keyBytes)
         => FromCanonicalKey(keyType, keyBytes, nameof(keyBytes));
@@ -80,19 +80,21 @@ public sealed class PublicKeyMaterial
     /// Creates key material from a public <see cref="JsonWebKey"/> (the single
     /// Microsoft.IdentityModel.Tokens type admitted by this library's API surface).
     /// Ed25519 and X25519 public keys must decode to exactly 32 bytes.
-    /// EC coordinates are validated on-curve and normalized to compressed SEC1 form.
+    /// EC <c>x</c> and <c>y</c> must each be the curve's full coordinate width (RFC 7518
+    /// §6.2.1.2–3), so a coordinate written without its leading zero bytes is refused; the
+    /// coordinates are then validated on-curve and normalized to compressed SEC1 form.
     /// BLS public keys are validated as canonical compressed points in the prime-order subgroup,
     /// with the identity excluded.
     /// </summary>
-    /// <exception cref="ArgumentException">The JWK is malformed or unsupported, or its BLS key is invalid.</exception>
+    /// <exception cref="ArgumentException">The JWK is malformed (including an EC coordinate that is not the curve's full width) or unsupported, or its BLS key is invalid.</exception>
     /// <exception cref="BlsPublicKeyValidationUnavailableException">The native BLS validator is unavailable.</exception>
-    /// <exception cref="System.Security.Cryptography.CryptographicException">The EC coordinates are invalid.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The EC coordinates are full width but not a point on the curve.</exception>
     public static PublicKeyMaterial FromJsonWebKey(JsonWebKey publicKeyJwk)
     {
         ArgumentNullException.ThrowIfNull(publicKeyJwk);
 
-        // NetCrypto 1.9.1's ExtractPublicKey reads these four fields. Use the same
-        // owned snapshot for extraction and classification.
+        // NetCrypto's ExtractPublicKey reads these four fields (1.9.1 and 2.0.0). Use the
+        // same owned snapshot for extraction and classification.
         var jwk = new JsonWebKey
         {
             Kty = publicKeyJwk.Kty,
@@ -101,6 +103,7 @@ public sealed class PublicKeyMaterial
             Y = publicKeyJwk.Y,
         };
         var isBls = jwk.Kty == "OKP" && jwk.Crv is "BLS12381G1" or "BLS12381G2";
+        var isOkp25519 = jwk.Kty == "OKP" && jwk.Crv is "Ed25519" or "X25519";
         try
         {
             var (keyType, publicKey) = JwkConverter.ExtractPublicKey(jwk);
@@ -110,6 +113,13 @@ public sealed class PublicKeyMaterial
             }
 
             return new PublicKeyMaterial(keyType, publicKey);
+        }
+        catch (ArgumentException ex) when (isOkp25519)
+        {
+            // Since NetCrypto 2.0.0, ExtractPublicKey refuses a wrong-length Ed25519 or X25519 'x'
+            // itself, naming its own parameter. Keep this method's contract (issue #94): the
+            // fault is reported against publicKeyJwk.
+            throw new ArgumentException($"The {jwk.Crv} JWK is not a valid public key.", nameof(publicKeyJwk), ex);
         }
         catch (Exception ex) when (isBls && IsBlsValidatorUnavailable(ex))
         {

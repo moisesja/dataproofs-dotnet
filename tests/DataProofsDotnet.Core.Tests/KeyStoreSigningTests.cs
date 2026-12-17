@@ -10,8 +10,8 @@ namespace DataProofsDotnet.Core.Tests;
 
 /// <summary>
 /// AC-8 groundwork (no-key-surrender): producing a Data Integrity proof through a
-/// key-store-backed signer touches ONLY the signing-only members of
-/// <see cref="IKeyStore"/> (<c>SignAsync</c>/<c>CreateSignerAsync</c>/<c>GetInfoAsync</c>),
+/// key-store-backed signer touches ONLY the signing members of
+/// <see cref="ICapableKeyStore"/> (<c>SignAsync</c>/<c>CreateSignerAsync</c>/<c>GetInfoAsync</c>),
 /// and no public signing entry point accepts raw private-key bytes.
 /// </summary>
 public class KeyStoreSigningTests
@@ -21,20 +21,25 @@ public class KeyStoreSigningTests
     private static JsonElement UnsignedDocument()
         => Fx.Json("constructed", "controller", "unsigned-credential.json");
 
+    // The store's algorithm fixes the signature encoding: the -der ids give the DER that NetCrypto
+    // 1.x's alias-only signer returned for NIST curves, the -p1363 ids give fixed-width r||s. The
+    // ECDSA suites must take either from a store-backed signer.
     [Theory]
-    [InlineData(EddsaJcs2022Cryptosuite.CryptosuiteName, KeyType.Ed25519)]
-    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P256)]
-    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P384)]
-    public async Task ProducingAJcsProof_TouchesOnlySigningMembersOfTheKeyStore(string cryptosuite, KeyType keyType)
+    [InlineData(EddsaJcs2022Cryptosuite.CryptosuiteName, KeyType.Ed25519, "ed25519")]
+    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P256, "es256-der")]
+    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P256, "es256-p1363")]
+    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P384, "es384-der")]
+    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P384, "es384-p1363")]
+    public async Task ProducingAJcsProof_TouchesOnlySigningMembersOfTheKeyStore(string cryptosuite, KeyType keyType, string algorithm)
     {
-        var store = new RecordingKeyStore(new InMemoryKeyStore(Fx.KeyGen, Fx.Crypto));
+        using var store = RecordingKeyStore.InMemory();
 
         // Setup phase: import only.
-        var info = await store.ImportAsync("signing-key", Fx.SeedKey(0x21, keyType));
+        var info = await store.ImportKeyAsync("signing-key", Fx.SeedKey(0x21, keyType));
         store.ClearCalls();
 
         // Production phase: key-store-backed signer -> proof -> verify.
-        var signer = await store.CreateSignerAsync("signing-key");
+        var signer = await store.CreateSignerAsync("signing-key", info.InstanceId, new KeyStoreAlgorithmId(algorithm));
         var secured = await Pipeline.AddProofAsync(
             UnsignedDocument(),
             new DataIntegrityProof
@@ -50,10 +55,10 @@ public class KeyStoreSigningTests
 
         store.Calls.Should().NotBeEmpty();
         store.Calls.Should().OnlyContain(
-            call => call == nameof(IKeyStore.SignAsync)
-                || call == nameof(IKeyStore.CreateSignerAsync)
-                || call == nameof(IKeyStore.GetInfoAsync));
-        store.Calls.Should().Contain(nameof(IKeyStore.SignAsync));
+            call => call == nameof(ICapableKeyStore.SignAsync)
+                || call == nameof(ICapableKeyStore.CreateSignerAsync)
+                || call == nameof(ICapableKeyStore.GetInfoAsync));
+        store.Calls.Should().Contain(nameof(ICapableKeyStore.SignAsync));
     }
 
     [Fact]

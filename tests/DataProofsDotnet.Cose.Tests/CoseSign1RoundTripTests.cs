@@ -81,14 +81,19 @@ public sealed class CoseSign1RoundTripTests
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidSignature);
     }
 
-    [Fact]
-    public async Task KeyStoreBackedSignerSuffices()
+    [Theory]
+    [InlineData("es256-der")]
+    [InlineData("es256-p1363")]
+    public async Task KeyStoreBackedSignerSuffices(string algorithm)
     {
-        // FR-19/AC-8 posture: a signer backed by a non-exporting IKeyStore must be sufficient —
-        // including for the NIST curves whose store signature arrives as DER and is transcoded.
-        var store = new InMemoryKeyStore(TestCose.KeyGenerator, TestCose.Crypto);
-        StoredKeyInfo info = await store.GenerateAsync("cose-key", KeyType.P256);
-        ISigner signer = await store.CreateSignerAsync("cose-key");
+        // FR-19/AC-8 posture: a signer backed by a non-exporting ICapableKeyStore must be
+        // sufficient for the NIST curves, whether the store's algorithm returns DER (transcoded)
+        // or fixed-width r||s (passed through).
+        using var store = new CapableInMemoryKeyStore(TestCose.KeyGenerator, TestCose.Crypto);
+        KeyMutationResult generated = await store.GenerateAsync(
+            new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), "cose-key", KeyType.P256));
+        StoredKeyInfo info = generated.Info;
+        ISigner signer = await store.CreateSignerAsync("cose-key", info.InstanceId, new KeyStoreAlgorithmId(algorithm));
 
         byte[] encoded = await CoseSign1.SignAsync(
             Payload,

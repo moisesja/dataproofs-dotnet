@@ -15,7 +15,7 @@
        prerequisite (the container that hosts AddDataProofs). See tasks/smoke/README.md. -->
   <ItemGroup>
     <PackageReference Include="DataProofsDotnet.Extensions.DependencyInjection" Version="0.1.0" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.8" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
   </ItemGroup>
 
 </Project>

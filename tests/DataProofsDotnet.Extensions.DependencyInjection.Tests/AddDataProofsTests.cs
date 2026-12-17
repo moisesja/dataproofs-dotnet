@@ -177,10 +177,13 @@ public class AddDataProofsTests
 
         var keyGen = new DefaultKeyGenerator();
         var crypto = new DefaultCryptoProvider();
-        var store = new InMemoryKeyStore(keyGen, crypto);
+        using var store = new CapableInMemoryKeyStore(keyGen, crypto);
         var seed = Enumerable.Repeat((byte)0x42, 32).ToArray();
-        var info = await store.ImportAsync("signing-key", keyGen.FromPrivateKey(KeyType.Ed25519, seed));
-        var signer = await store.CreateSignerAsync("signing-key");
+        using var keyPair = keyGen.FromPrivateKey(KeyType.Ed25519, seed);
+        using var material = TransferableKeyMaterial.FromKeyPair(keyPair);
+        var info = (await store.ImportAsync(
+            new KeyImportRequest(new KeyOperationId(Guid.NewGuid().ToString()), "signing-key", material))).Info;
+        var signer = await store.CreateSignerAsync("signing-key", info.InstanceId, KeyStoreAlgorithms.Ed25519);
 
         var unsecured = JsonSerializer.Deserialize<JsonElement>(
             """

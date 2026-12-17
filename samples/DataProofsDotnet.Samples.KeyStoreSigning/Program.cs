@@ -12,11 +12,14 @@ using NetCrypto;
 // ============================================================
 // DataProofsDotnet Samples — KeyStore signing (no key surrender)
 // ============================================================
-// AC-8: a signer backed by a NON-EXPORTING IKeyStore is sufficient for EVERY signature-bearing
-// artifact this library produces. NetCrypto's IKeyStore has no key-export method — its only
-// key-using operations are SignAsync(alias, …) and CreateSignerAsync(alias), and the ISigner it
-// hands back surfaces only the public key and SignAsync. So "no key surrender" is structural:
-// there is nothing to export. This sample drives all four families from ONE store-backed signer:
+// AC-8: a signer backed by a NON-EXPORTING key store is sufficient for EVERY signature-bearing
+// artifact this library produces. NetCrypto's ICapableKeyStore has no key-export method: its
+// key-using operations take a request that names the key instance (SignAsync(KeySignRequest),
+// CreateSignerAsync(alias, instanceId, algorithm), …), and the ISigner it hands back surfaces only
+// the public key and SignAsync. So "no key surrender" is structural: there is nothing to export.
+// (NetCrypto 2.0.0 removed the alias-only IKeyStore / InMemoryKeyStore layer this sample used
+// before; CapableInMemoryKeyStore is its in-memory store, for tests and development.)
+// This sample drives all four families from ONE store-backed signer:
 //   * a Data Integrity proof (eddsa-jcs-2022),
 //   * a compact JWS,
 //   * an SD-JWT with a Key Binding JWT, and
@@ -27,15 +30,20 @@ using NetCrypto;
 // The store holds the private key; we only ever ask it to sign or to mint an ISigner.
 var keyGen = new DefaultKeyGenerator();
 var crypto = new DefaultCryptoProvider();
-IKeyStore store = new InMemoryKeyStore(keyGen, crypto);
+using var keyStore = new CapableInMemoryKeyStore(keyGen, crypto);
+ICapableKeyStore store = keyStore;
 
+// Generating is a mutation: it takes a fresh operation id, which makes a retry safe. The result's
+// Info carries the key instance id that every later request names.
 const string alias = "issuer-key";
-StoredKeyInfo info = await store.GenerateAsync(alias, KeyType.Ed25519);
-ISigner signer = await store.CreateSignerAsync(alias);
+KeyMutationResult generated = await store.GenerateAsync(
+    new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), alias, KeyType.Ed25519));
+StoredKeyInfo info = generated.Info;
+ISigner signer = await store.CreateSignerAsync(alias, info.InstanceId, KeyStoreAlgorithms.Ed25519);
 
 Console.WriteLine("=== KeyStore-backed signing (one non-exporting signer, four artifact families) ===");
 Console.WriteLine($"  stored key: alias={info.Alias}, type={info.KeyType}, public={info.MultibasePublicKey[..16]}...");
-Console.WriteLine($"  the IKeyStore interface exposes no key-export method — only sign / create-signer / get-info");
+Console.WriteLine($"  the ICapableKeyStore interface exposes no key-export method");
 Console.WriteLine($"  the ISigner surfaces only the public key ({signer.PublicKey.Length} bytes) + SignAsync");
 Console.WriteLine();
 
@@ -83,8 +91,9 @@ Check(jwsResult.PayloadBytes.AsSpan().SequenceEqual(jwsPayload), "store-signed J
 
 // ----------------------------------------------------------- 3. SD-JWT with Key Binding
 // Both the issuer JWT and the holder's KB-JWT are signed through store-backed signers.
-var holderInfo = await store.GenerateAsync("holder-key", KeyType.Ed25519);
-ISigner holderSigner = await store.CreateSignerAsync("holder-key");
+StoredKeyInfo holderInfo = (await store.GenerateAsync(
+    new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), "holder-key", KeyType.Ed25519))).Info;
+ISigner holderSigner = await store.CreateSignerAsync("holder-key", holderInfo.InstanceId, KeyStoreAlgorithms.Ed25519);
 var holderJwsSigner = new JwsSigner(holderSigner, "did:example:holder#kb");
 Jwk holderPublicJwk = JwkConversion.ToPublicJwk(KeyType.Ed25519, holderInfo.PublicKey, "did:example:holder#kb");
 
@@ -118,7 +127,7 @@ Console.WriteLine($"  [4] COSE_Sign1            verified: {coseResult.Verified},
 Check(coseResult.Verified, "store-signed COSE_Sign1 verifies");
 
 Console.WriteLine();
-Console.WriteLine("All four artifacts were produced WITHOUT the private key ever leaving the IKeyStore.");
+Console.WriteLine("All four artifacts were produced WITHOUT the private key ever leaving the key store.");
 Console.WriteLine("Done! KeyStore-signing example completed successfully.");
 return 0;
 
