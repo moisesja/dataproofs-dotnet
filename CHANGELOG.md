@@ -233,6 +233,88 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
+  packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
+  `>= 8.25.0`, `System.Formats.Cbor` `>= 11.0.1` (Cose, Rdfc), `dotNetRdf.Core` `>= 3.5.2` and
+  `AngleSharp` `>= 1.11.1` (Rdfc), and `Microsoft.Extensions.DependencyInjection.Abstractions`
+  `>= 11.0.1` (Extensions.DependencyInjection). Every 11.0.1 package ships a `net10.0` asset; the
+  packages still target `net10.0`. A project that references one of these directly at a lower version
+  gets NuGet's package-downgrade error `NU1605` (checked with `System.Formats.Cbor` 10.0.16) and must
+  raise or remove that reference. The public
+  API of this library does not change: the `PublicAPI.Unshipped.txt` files gain 103 lines because
+  `Microsoft.CodeAnalysis.PublicApiAnalyzers` 5.6.0 lists the compiler-generated members of public
+  records (`Equals`, `GetHashCode`, `ToString`, `==`, `!=`, `<Clone>$`, `Deconstruct`, implicit
+  constructors), and each of those members is present in the published 2.1.0 assemblies.
+  [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
+
+- **Migration note for code that uses NetCrypto's key stores directly.** NetCrypto 2.0.0 is a major
+  release, and NuGet gives a consumer of 2.2.0 NetCrypto 2.0.0 or later. It removes `IKeyStore`,
+  `InMemoryKeyStore`, `KeyStoreSigner` and the alias-only members of `CapableInMemoryKeyStore`
+  (`GenerateAsync(alias, keyType)`, `ImportAsync(alias, keyPair)`, `SignAsync(alias, data)`,
+  `CreateSignerAsync(alias)` and the rest). It also makes `StoredKeyInfo.InstanceId` a non-nullable
+  `KeyInstanceId`, and it adds `SignDigestAsync(KeySignDigestRequest)`,
+  `CreateSignerAsync(alias, instanceId, algorithm)` and `ListKeysAsync()` to `ICapableKeyStore`. Code
+  that uses any of these stops compiling. Migrate with the table in
+  [NetCrypto's 2.0.0 changelog](https://github.com/OpaqAI/crypto-dotnet/blob/v2.0.0/CHANGELOG.md):
+  generate with `GenerateAsync(new KeyGenerateRequest(operationId, alias, keyType))` and read the key
+  from the result's `Info`; import through `TransferableKeyMaterial.FromKeyPair` and
+  `ImportAsync(new KeyImportRequest(...))`; create a signer with
+  `CreateSignerAsync(alias, info.InstanceId, algorithm)`; and drop `!.Value` from `info.InstanceId`.
+  The worked example is
+  [`samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure`](samples/DataProofsDotnet.Samples.BbsSelectiveDisclosure/Program.cs),
+  which issues a `bbs-2023` base proof from a generated and an imported store key;
+  [`samples/DataProofsDotnet.Samples.KeyStoreSigning`](samples/DataProofsDotnet.Samples.KeyStoreSigning/Program.cs)
+  signs a Data Integrity proof, a JWS, an SD-JWT and a COSE_Sign1 with a store signer. For a NIST-curve
+  key, the store's algorithm fixes the signature encoding: `es256-der` and `es384-der` give the DER
+  that `KeyStoreSigner` returned, and `es256-p1363` and `es384-p1363` give fixed-width `r ‖ s`.
+  `ecdsa-jcs-2019`, JWS and COSE_Sign1 signing were tested with both. No member of this library's API changes: the
+  `bbs-2023` key-store overload of `CreateBaseProofAsync` already took an `ICapableKeyStore`, an alias
+  and a `KeyInstanceId`.
+  [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
+
+- **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the five changes below has a
+  test that fails on NetCrypto 1.9.1, the previous floor.
+  [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
+  - An EC JWK whose `x` or `y` is not the curve's full coordinate width is refused (RFC 7518
+    §6.2.1.2–3: they "MUST be the full size of a coordinate for the curve"). NetCrypto 1.9.1 read a
+    coordinate written without its leading zero bytes as the same value. Core
+    `PublicKeyMaterial.FromJsonWebKey` and Jose `JwkConversion.ExtractPublicKey`, which every Jose API
+    that reads a public JWK calls, now throw `ArgumentException` for such a key; Jose
+    `JwkConversion.ToMultikey` throws `MalformedJoseException`, and a JWS whose resolved key is such a
+    JWK does not verify. NetCrypto's changelog estimates that an encoder which drops leading zero bytes
+    affects about 1 key in 128 on P-256, P-384 and secp256k1 and about 3 P-521 keys in 4. This
+    library's own JWK output (`PublicKeyMaterial.ToJsonWebKey`, `JwkConversion.ToPublicJwk`) already
+    wrote full-width coordinates, so it is not refused. An empty coordinate is now an
+    `ArgumentException` as well (NetCrypto 1.9.1: `CryptographicException`).
+  - Signing through NetCrypto's `KeyPairSigner` with a cancellation token that is already cancelled
+    throws `OperationCanceledException`, for example from `DataIntegrityProofPipeline.AddProofAsync`
+    and `CoseSign1.SignAsync`, which pass the caller's token to the signer. NetCrypto 1.9.1's
+    `KeyPairSigner` ignored the token and the call returned the signed result.
+  - A secp256k1 public key in SEC1 hybrid encoding (`0x06`/`0x07` ‖ X ‖ Y), which the documented
+    inputs of `CoseSign1.Verify` and `JoseCryptoProvider.Verify` do not include, no longer verifies.
+    NetCrypto 1.9.1 verified a signature under it as under the compressed or uncompressed key.
+  - Jose `JwkConversion.ToPublicJwk` refuses a key whose length is wrong for its key type with an
+    `ArgumentException`, where NetCrypto 1.9.1 serialized the bytes as given.
+  - Core `PublicKeyMaterial.FromRaw` with a `KeyType` value outside the enum still throws
+    `ArgumentException`, now naming `keyType` instead of `keyBytes`.
+
+  Unchanged: Core `PublicKeyMaterial.FromJsonWebKey` still reports a wrong-length Ed25519 or X25519
+  `x` as an `ArgumentException` naming `publicKeyJwk` (issue #94), although NetCrypto 2.0.0 now refuses
+  it first. NetCrypto 2.0.0's BBS `DeriveProof` requires strictly ascending disclosed message indexes;
+  `bbs-2023` derivation passes them in ascending order whatever the order of the holder's selective
+  pointers, duplicates included. NetCrypto 2.0.0 also refuses a BBS signature whose scalar `e` is
+  zero, which only the issuer can produce (NetCrypto #52); `bbs-2023` base-proof verification and
+  derivation check the signature with NetCrypto's BBS `Verify` first, so they inherit that refusal.
+
+- **Build and test tooling.** `global.json` requires SDK 10.0.405 (see *Security*).
+  `Microsoft.CodeAnalysis.PublicApiAnalyzers` and `BannedApiAnalyzers` 5.6.0,
+  `Microsoft.SourceLink.GitHub` 11.0.101, `Microsoft.NET.Test.Sdk` 18.13.0,
+  `xunit.runner.visualstudio` 4.0.2, `NSubstitute` 6.2.0, `coverlet.collector` 10.1.1 and the
+  `SdJwt.Net` 1.0.10 test oracle. xunit stays on v2 (2.9.3) and FluentAssertions on 7.0.0, whose
+  successor has a commercial license. `BannedSymbols.txt` comments now use `//`, the analyzer's
+  comment syntax.
+  [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
+
 - JOSE `JwkConversion.FromMultikey` refuses BLS12-381 G1 and G2 Multikeys with
   `MalformedJoseException`. Earlier versions returned an unvalidated JOSE `Jwk` for them,
   the identity point included, which `ToMultikey` and `ExtractPublicKey` then refused.
@@ -271,6 +353,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Dependencies lifted for CVE-2026-128145.** Advisory
+  [GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg) (a .NET denial of service:
+  validating crafted JSON or CBOR input can consume excessive CPU; high; published 2026-12-10) covers
+  `System.Formats.Cbor` and `Microsoft.Bcl.Cryptography` 10.0.0 to 10.0.15 and 11.0.0.
+  `DataProofsDotnet.Cose` and `DataProofsDotnet.Rdfc` reference `System.Formats.Cbor` directly (2.1.0
+  declares 10.0.15), and `DataProofsDotnet.Legacy` and `DataProofsDotnet.Extensions.DependencyInjection`
+  carry it through them. Every package reaches `Microsoft.Bcl.Cryptography` through
+  `Microsoft.IdentityModel.Tokens`, which asks only for `>= 10.0.2`, so restore resolved 10.0.2. A consumer
+  that treats warnings as errors fails restore with `NU1903`. The packages now declare
+  `System.Formats.Cbor` `>= 11.0.1` and `NetCrypto` `>= 2.0.0`, whose own `Microsoft.Bcl.Cryptography`
+  `>= 10.0.16` dependency lifts the transitive version; `dotnet list package --vulnerable
+  --include-transitive` reports no vulnerable package in the solution. No library code changes for this.
+  [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
+  - **Run on .NET runtime 10.0.16 or later.** The same advisory covers the .NET 10.0.0 to 10.0.15
+    runtimes and the `System.Text.Json` package. This library uses the `System.Text.Json` in the runtime
+    (no package in its dependency graph provides one), so that half is fixed by updating the runtime.
+    Self-contained and native-AOT applications get the runtime from the SDK that publishes them, and
+    NuGet's audit does not check it: a native-AOT publish of `tasks/aot-smoke` with SDK 10.0.404 used the
+    10.0.15 runtime packs without a warning. Republish them with SDK 10.0.405, 10.0.116 or later. This
+    repository now requires SDK 10.0.405 (`global.json`).
+  - **Before 2.2.0 is available**, add
+    `<PackageReference Include="System.Formats.Cbor" Version="10.0.16" />` and
+    `<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />` to the consuming
+    project. Tested with the published 2.1.0 `DataProofsDotnet.Cose` and `DataProofsDotnet.Rdfc`
+    packages, alone and with the NetCrypto 1.9.1 override described below: restore passes the audit, and
+    a COSE_Sign1 and a `bbs-2023` round trip succeed. When you move to 2.2.0, remove the
+    `System.Formats.Cbor` override or raise it to 11.0.1: 2.2.0 requires 11.0.1, and NuGet reports the
+    lower direct reference as a package downgrade (`NU1605`, an error by default). The
+    `Microsoft.Bcl.Cryptography` 10.0.16 override can stay.
+
 - **COSE integer header labels no longer make decoding quadratic.** 2.1.0 tracked integer
   header labels in a hash set while decoding the headers, before the signature check.
   Distinct labels can share a hash code, and each such label walked the whole collision chain.
@@ -288,8 +400,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [NetCrypto 1.9.0 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.0)
   [NetCrypto 1.9.1 release notes](https://github.com/moisesja/crypto-dotnet/releases/tag/v1.9.1)
   [Issue #77](https://github.com/moisesja/dataproofs-dotnet/issues/77)
+  - 2.2.0 ships NetCrypto 2.0.0, which includes these fixes (issue #101, under *Changed*).
   - **Before 2.2.0 is available**, add `<PackageReference Include="NetCrypto" Version="1.9.1" />`
-    to the verifier project. With Central Package Management, put the NetCrypto version in
+    to the verifier project, with the CVE-2026-128145 overrides in the first entry of this section. With Central Package Management, put the NetCrypto version in
     `Directory.Packages.props` and the unversioned reference in the verifier project. Check that
     restore resolves 1.9.1 or later. Compatibility with the direct override was tested on the
     published `DataProofsDotnet.Rdfc` 2.0.0 and 2.1.0 packages.

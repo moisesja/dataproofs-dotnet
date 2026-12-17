@@ -5,7 +5,7 @@ namespace DataProofsDotnet.Jose.Encryption;
 /// scalar. It performs the raw ECDH against a peer public key and returns the unhashed shared
 /// secret <c>Z</c>; everything after <c>Z</c> (Concat KDF, key-wrap, AEAD) stays in this package and
 /// uses only public/derived data. This is the seam that lets an <b>opaque</b> private key — held in
-/// an HSM, cloud KMS, OS keychain, or <c>NetCrypto.IKeyStore</c> — participate in JWE
+/// an HSM, cloud KMS, OS keychain, or a <c>NetCrypto.ICapableKeyStore</c> — participate in JWE
 /// <c>ECDH-ES</c>/<c>ECDH-1PU</c> decryption and authcrypt sending.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace DataProofsDotnet.Jose.Encryption;
 /// curve and a derive callback — no <c>kid</c>, DID, or keystore concept leaks into
 /// <c>DataProofsDotnet.Jose</c>. The raw-bytes implementation that ships here is
 /// <see cref="RawEcdhKey"/>; an opaque (keystore-backed) implementation lives in the consuming layer
-/// and typically wraps <c>NetCrypto.IKeyStore.DeriveSharedSecretAsync</c>.
+/// and typically wraps <c>NetCrypto.ICapableKeyStore.DeriveSharedSecretAsync(KeyAgreementRequest)</c>.
 /// </para>
 /// <para>
 /// <see cref="DeriveAsync"/> may be invoked more than once for a single decrypt — ECDH-1PU derives

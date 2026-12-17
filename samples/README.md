@@ -13,7 +13,7 @@ hides the ability to wire things up manually. Sample 14 then shows the same obje
 through `AddDataProofs`.
 
 All signing goes through a NetCrypto `ISigner` — never raw private-key bytes (AC-8). Several
-samples drive a non-exporting `IKeyStore`-backed signer to make that concrete.
+samples drive a signer from a non-exporting NetCrypto key store (`ICapableKeyStore`) to make that concrete.
 
 ## Running
 
@@ -43,7 +43,7 @@ A non-zero exit from any sample marks the run as failed.
 | `Samples.ProofSetsAndChains` | Proof sets (independent co-signatures) and chains via `previousProof`, including the chain dependency property and a dangling-reference error. |
 | `Samples.BbsSelectiveDisclosure` | `bbs-2023` issuer base proof → holder derived proof (mandatory + selective JSON pointers) → verifier; runs live where BBS native binaries are present, else prints a clear note and still exits 0. |
 | `Samples.VerificationResolver` | Implementing `IVerificationMethodResolver`; full resolver-path verification with controller authorization — an authorized success and an unauthorized-method `INVALID_VERIFICATION_METHOD` failure. |
-| `Samples.KeyStoreSigning` | A Data Integrity proof, a JWS, an SD-JWT (+KB-JWT), and a COSE_Sign1 — all produced from one non-exporting `IKeyStore` signer. |
+| `Samples.KeyStoreSigning` | A Data Integrity proof, a JWS, an SD-JWT (+KB-JWT), and a COSE_Sign1 — all produced from one signer of a non-exporting `ICapableKeyStore`. |
 | `Samples.Jws` | Compact and JSON (flattened / general / multi-signature) serialization, EdDSA and ES256K, detached payload, `Base64Url`. |
 | `Samples.Jwe` | Multi-recipient JWE: `ECDH-ES+A256KW`, `ECDH-1PU+A256KW`, `A256KW`; A256GCM / A256CBC-HS512 / XC20P; peek, apu/apv. |
 | `Samples.JwtAndJwk` | JWT claims validation (exp/nbf/iat/iss/aud/sub + clock skew, structured results); JWK ↔ Multikey conversion; RFC 7638 thumbprints / `kid`. |

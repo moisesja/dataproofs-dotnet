@@ -86,7 +86,7 @@ Per decision 2, v1 ships the full surface below (option A): both families, both 
 
 - JWS (compact and JSON serialization), JWE (compact and General JSON serialization, multi-recipient), JWT claims handling, JWK representation and thumbprints.
 - Algorithm surface driven by stack needs: EdDSA (Ed25519) and ES256K (secp256k1) are first-class — the two algorithms the rejected third-party libraries cannot provide — alongside ES256/ES384; JWE content encryption and key management per the algorithms NetCrypto v1 ships (A256GCM, A256CBC-HS512, A256KW, XC20P, ECDH-ES variants with Concat-KDF).
-- All signing and encryption route through NetCrypto abstractions; private keys held in an `IKeyStore` never need to be exportable.
+- All signing and encryption route through NetCrypto abstractions; private keys held in a NetCrypto key store (`IKeyStore` when this was written, `ICapableKeyStore` since NetCrypto 2.0.0) never need to be exportable.
 - SD-JWT (RFC 9901): salted-hash disclosures, `_sd`/`_sd_alg` mechanics, decoy digests, holder presentation, Key Binding JWT issuance and verification.
 - SD-JWT VC profile (`draft -16`): media type, registered claims, validation and processing rules for issuer, holder, and verifier roles.
 
@@ -189,7 +189,7 @@ Recorded so the shape isn't lost; each executes in its own repository, sequenced
 3. The ported JWS/JWE code passes the test suite copied in from `didcomm-dotnet`, unmodified in assertion content — the behavior-parity oracle.
 4. COSE_Sign1 and CWT pass RFC 9052 / RFC 8392 examples.
 5. Dependency hygiene is mechanically verified in CI: no package other than `Rdfc` has dotNetRDF (or transitive Newtonsoft) in its closure; no package references `net-did`, `jose-jwt`, or SdJwt.Net; no public API exposes a backend type (API-surface review), excepting the blessed `JsonWebKey`.
-6. A signer backed by a non-exporting `IKeyStore` can produce every signature-bearing artifact in the library (Data Integrity proofs, JWS, SD-JWT, COSE_Sign1) — proving the no-key-surrender property end to end.
+6. A signer backed by a non-exporting key store (`ICapableKeyStore` since NetCrypto 2.0.0) can produce every signature-bearing artifact in the library (Data Integrity proofs, JWS, SD-JWT, COSE_Sign1) — proving the no-key-surrender property end to end.
 
 **Program-level (proven by separately tracked adoption items, §8):**
 

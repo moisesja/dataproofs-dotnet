@@ -12,11 +12,11 @@ families defined by the W3C and IETF securing-mechanism landscape.
 | `DataProofsDotnet.Legacy` | Pre–Data-Integrity Linked-Data-Signature suites (`Ed25519Signature2020`, `EcdsaSecp256r1Signature2019`), JCS + RDFC variants — **opt-in, for interop with existing corpora only** |
 | `DataProofsDotnet.Extensions.DependencyInjection` | `AddDataProofs(...)` composition |
 
-All cryptography routes through [NetCrypto](https://github.com/moisesja/crypto-dotnet); all
+All cryptography routes through [NetCrypto](https://github.com/OpaqAI/crypto-dotnet); all
 multiformats (multibase, multicodec, `Multikey`) and JCS through
-[NetCid](https://github.com/moisesja/net-cid). Keys held in a NetCrypto `IKeyStore` are never
-exported — signing accepts an `ISigner` or key-store alias, and JWE ECDH key agreement accepts an
-opaque `IEcdhKey`, never raw private bytes. `bbs-2023`, whose multi-message signature no `ISigner` can
+[NetCid](https://github.com/OpaqAI/net-cid). Keys held in a NetCrypto key store (`ICapableKeyStore`)
+are never exported — signing accepts an `ISigner`, such as one the store creates, and JWE ECDH key
+agreement accepts an opaque `IEcdhKey`, never raw private bytes. `bbs-2023`, whose multi-message signature no `ISigner` can
 produce, issues through a NetCrypto `ICapableKeyStore`
 (a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload); its other overload, for a key held as bytes, is
 the one entry point that takes raw private key material.
@@ -32,6 +32,15 @@ dotnet test DataProofsDotnet.sln
 
 Runnable, narrated examples for every feature live under [samples/](samples/) — each doubles as
 a CI smoke test. Start with `samples/README.md`.
+
+Building needs the .NET SDK 10.0.405 or later (`global.json`). The packages target `net10.0`; run
+them on .NET runtime 10.0.16 or later. Advisory
+[GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg) (CVE-2026-128145, denial of
+service when validating crafted JSON or CBOR) covers the .NET 10.0.0–10.0.15 runtimes as well as
+the `System.Text.Json` and `System.Formats.Cbor` packages. This library uses the `System.Text.Json` that ships in the runtime (no package in its
+dependency graph provides one), so that half is fixed by updating the runtime. Self-contained and
+native-AOT applications take the runtime from the SDK that publishes them, so publish them with SDK
+10.0.405, 10.0.116 or later.
 
 ## RDFC canonicalization fails closed on data loss
 
