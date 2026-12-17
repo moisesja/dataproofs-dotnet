@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the W3C HolderBinding inputs reproduces the published base proof byte for byte. Limitations from NetCrypto 2.0.0:
   the issuer cannot verify a blind signature, so the key-store overload checks only the returned signature's length and
   the holder verifies the credential on receipt; at most 4,096 non-mandatory statements; holder state is a NetCrypto
-  handle, not bytes. A cross-check against Grotto's Blind BBS draft-05 implementation runs in `ac-1`.
+  handle, created by NetCrypto or reopened from its custody records. A cross-check against Grotto's Blind BBS draft-05
+  implementation runs in `ac-1`.
   [Issue #73](https://github.com/moisesja/dataproofs-dotnet/issues/73)
 
 - Data Integrity verification can require holder binding: `ProofVerificationOptions.RequireHolderBinding` makes both

@@ -193,7 +193,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// the BBS verifier.
     /// </summary>
     [Experimental(HolderBindingExperiment.DiagnosticId, UrlFormat = HolderBindingExperiment.UrlFormat)]
-    public bool IsHolderBindingAvailable => _bbs is IBbsHolderBindingProvider holder && holder.IsHolderBindingAvailable;
+    public bool IsHolderBindingAvailable => HolderBindingSupported;
+
+    // The same answer for the suite's own non-experimental code, which may not use an experimental member.
+    private bool HolderBindingSupported => _bbs is IBbsHolderBindingProvider holder && holder.IsHolderBindingAvailable;
 
     // The holder-binding operations of the configured provider; a provider without them cannot hold the feature.
     private IBbsHolderBindingProvider HolderBindingProvider => _bbs as IBbsHolderBindingProvider
@@ -872,9 +875,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <exception cref="ArgumentNullException"><paramref name="verificationMethodKey"/> or
     /// <paramref name="holderCommitment"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="holderCommitment"/> comes from another implementation than
-    /// NetCrypto's default provider.</exception>
+    /// NetCrypto's default provider, and verification reached the signature check.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="holderCommitment"/>, or the holder secret it uses, has
-    /// been disposed.</exception>
+    /// been disposed, and verification reached the signature check; a failure found before it is returned as a result.
+    /// </exception>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library, or its holder-binding operations, are
     /// unavailable.</exception>
@@ -916,9 +920,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <exception cref="ArgumentNullException"><paramref name="resolver"/> or <paramref name="holderCommitment"/> is
     /// null; thrown before a task is returned.</exception>
     /// <exception cref="ArgumentException"><paramref name="holderCommitment"/> comes from another implementation than
-    /// NetCrypto's default provider; the returned task faults with it.</exception>
+    /// NetCrypto's default provider, and verification reached the signature check; the returned task faults with
+    /// it.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="holderCommitment"/>, or the holder secret it uses, has
-    /// been disposed; the returned task faults with it.</exception>
+    /// been disposed, and verification reached the signature check; the returned task faults with it.</exception>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library, or its holder-binding operations, are
     /// unavailable.</exception>
@@ -997,7 +1002,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     /// <summary>
-    /// Inspects a baseline <c>bbs-2023</c> proof value without verifying it.
+    /// Inspects a <c>bbs-2023</c> proof value, baseline or anonymous holder binding, without verifying it.
     /// </summary>
     /// <remarks>
     /// The mandatory pointers are listed in the order the proof value gives them. A proof value carrying a pointer
@@ -1007,8 +1012,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// their order, so a different list that selects the same statements also verifies.
     /// </remarks>
     /// <param name="proofValue">The proof value to parse.</param>
-    /// <param name="metadata">The proof kind and any mandatory pointers when parsing succeeds.</param>
-    /// <returns><see langword="true"/> if a supported baseline proof value could be parsed.</returns>
+    /// <param name="metadata">The proof kind, its feature and any mandatory pointers when parsing succeeds.</param>
+    /// <returns><see langword="true"/> if a baseline or holder-binding proof value could be parsed.</returns>
     public static bool TryGetProofMetadata(
         string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
         => Bbs2023ProofValue.TryReadMetadata(proofValue, out metadata);
@@ -1122,6 +1127,13 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             if (failure is not null)
             {
                 return failure;
+            }
+
+            // NetCrypto refuses the profile's over-cap message lists with an exception; report the cap instead.
+            if (holder is not null && input.Messages.Count > HolderBindingMaxMessages)
+            {
+                return ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, FormattableString.Invariant(
+                    $"Anonymous holder binding supports at most {HolderBindingMaxMessages} non-mandatory statements; the document has {input.Messages.Count}."), proof);
             }
 
             // The BBS provider is called outside the transformation's classification (PR #89 review). SignatureVerifies
@@ -1398,9 +1410,10 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     /// <summary>
-    /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.3.5). The
-    /// pipeline calls this for any <c>bbs-2023</c> proof. Base proofs and invalid derived proofs
-    /// return a failed result. The reveal document, then the proof, are copied before either is read, so a
+    /// Verifies a <c>bbs-2023</c> <b>derived</b> proof (verifier side, spec §3.3.5), baseline or with anonymous holder
+    /// binding (see <see cref="DeriveHolderBindingProof"/>). The pipeline calls this for any <c>bbs-2023</c> proof. Base
+    /// proofs and invalid derived proofs return a failed result. On a host whose BBS library lacks the holder-binding
+    /// operations, a holder-binding proof fails with the reason <see cref="ProofProblemCodes.UnsupportedBbsFeature"/>. The reveal document, then the proof, are copied before either is read, so a
     /// canonicalizer of the caller's, or a document disposed during the call, cannot change what is verified; a result
     /// reached after the copy carries the proof copy (PR #62).
     /// </summary>
@@ -1495,6 +1508,17 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     "The proofValue is not a valid bbs-2023 derived proof.", proof, reason);
             }
 
+            // A host whose BBS library verifies baseline proofs but lacks the holder-binding operations reports the
+            // feature as unsupported, as for a feature this library does not implement: a presented proof must not
+            // turn into the host's capability exception. Without any BBS library, verification still throws below.
+            if (components.Feature == Bbs2023Feature.HolderBinding && _bbs.IsAvailable && !HolderBindingSupported)
+            {
+                return ProofVerificationResult.FailureWithReason(
+                    ProofProblemCodes.ProofVerificationError,
+                    "This host's BBS library does not provide Blind BBS holder binding, so the derived proof cannot be verified here.",
+                    proof, ProofProblemCodes.UnsupportedBbsFeature);
+            }
+
             var proofConfig = BuildVerifiedProofConfig(unsecuredDocument, proof);
 
             VerifyData disclosed;
@@ -1537,7 +1561,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             var bbsHeader = Concat(Hash.Sha256(canonicalProofConfig), HashMandatory(disclosed.Mandatory));
             var keyBytes = publicKey.KeyBytes.Span;
             var messageCount = (long)disclosed.NonMandatory.Count + components.UndisclosedMessageCount;
-            if (CheckProofMessageLimit(messageCount, proof) is { } overLimit)
+            if (CheckProofMessageLimit(messageCount, proof, components.Feature) is { } overLimit)
             {
                 return overLimit;
             }
@@ -1611,10 +1635,17 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         ProofProblemCodes.DataLossDetectionError,
         "The reveal document or proof configuration cannot be RDFC-canonicalized without losing data.", proof);
 
-    internal ProofVerificationResult? CheckProofMessageLimit(long messageCount, DataIntegrityProof proof)
+    internal ProofVerificationResult? CheckProofMessageLimit(
+        long messageCount, DataIntegrityProof proof, Bbs2023Feature feature = Bbs2023Feature.Baseline)
     {
+        // NetCrypto caps the holder-binding profile at 4,096 issuer messages whatever its configured limit, so for that
+        // profile the lower of the two is the limit that applies (adversarial pass 1).
+        var configured = feature == Bbs2023Feature.HolderBinding
+            ? Math.Min(ProofMessageLimit ?? HolderBindingMaxMessages, HolderBindingMaxMessages)
+            : ProofMessageLimit;
+
         // An unavailable provider still reports its own capability error.
-        return ProofMessageLimit is int limit && messageCount > limit && _bbs.IsAvailable
+        return configured is int limit && messageCount > limit && _bbs.IsAvailable
             ? ProofVerificationResult.Failure(ProofProblemCodes.ProofVerificationError, FormattableString.Invariant(
                 $"The BBS derived proof has a message count of {messageCount}, exceeding the verification limit of {limit}."), proof)
             : null;

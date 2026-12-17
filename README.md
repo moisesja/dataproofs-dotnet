@@ -174,7 +174,7 @@ processing limits, see the
 ### Bind a BBS credential to its holder
 
 **Experimental (diagnostic `DPD0001`).** `bbs-2023` anonymous holder binding binds a credential to a secret only the
-holder knows, so a derived proof verifies only when its presenter knows that secret
+holder knows, so only a holder who knows that secret can derive a proof that verifies
 ([BBS §4.1](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260910/#anonymous-holder-binding)). The W3C specification
 marks its optional features **at risk**, and the IETF drafts they rest on are still changing, so this API and its
 wire profile can change in a minor release ([RELEASING.md](RELEASING.md)). Suppress `DPD0001` to use it.
@@ -221,11 +221,16 @@ Limitations of NetCrypto 2.0.0 that callers see:
   overload therefore checks the length of the signature the store returns, not its validity, and the holder must
   verify the credential on receipt with `VerifyHolderBindingBaseProof` or `VerifyHolderBindingBaseProofAsync`.
 - **Checking a commitment needs a signing key.** The key-store overload checks the holder's commitment before calling
-  the store by signing nothing under a throwaway key, which costs about 3 ms.
-- **Holder state is a NetCrypto handle.** A secret and blinding factor cannot be imported as bytes. Keep the handle
-  undisposed until each call returns, or reopen it through `BbsHolderStateCustody`.
+  the store by signing nothing under a throwaway key, which took about 3 ms on the development host (osx-arm64).
+- **Holder state is a NetCrypto handle,** created by NetCrypto or reopened from its custody records through
+  `BbsHolderStateCustody`; NetCrypto 2.0.0 has no method that takes a secret and blinding factor as bytes. Keep the
+  handle undisposed until each call returns.
 - **4,096 non-mandatory statements at most**, at issuance, derivation and verification, whatever
-  `CreateWithProofMessageLimit` allows. The configured limit counts the same issuer statements.
+  `CreateWithProofMessageLimit` allows; a holder-binding proof is checked against the lower of the two limits, which
+  count the same issuer statements.
+- **A host's BBS library may lack holder binding** (`IsHolderBindingAvailable` is false): there, verification reports
+  a holder-binding proof with the reason `UNSUPPORTED_BBS_FEATURE`, and the holder-binding methods throw
+  `BbsUnavailableException`. NetCrypto 2.0.0's own native libraries include it.
 - **Draft-05 only.**
 
 Derivation verifies the base signature with the holder's state first, so another holder's state or another

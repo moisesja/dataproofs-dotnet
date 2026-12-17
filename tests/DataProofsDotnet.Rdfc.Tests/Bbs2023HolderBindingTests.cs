@@ -650,6 +650,51 @@ public sealed class Bbs2023HolderBindingTests
         }
     }
 
+    [BbsTheory]
+    [InlineData(10_000)]
+    [InlineData(int.MaxValue)]
+    public async Task TheProfileCapBoundsAConfiguredLimitAboveIt(int limit)
+    {
+        // A proof shaped as 5,000 issuer messages: the configured limit allows it, the profile's 4,096 does not, and the
+        // reported limit is the one that applies (adversarial pass 1).
+        var reveal = await DeriveFromPublishedAsync();
+        var (proof, unsecured) = Split(reveal);
+        var derived = Derived.Decode(proof.ProofValue!);
+        var undisclosed = 5_000 - derived.Selective.Length;
+        var shaped = derived with { BbsProof = Reframed(new byte[344 + 32 * undisclosed]), Length = 5_000 };
+        var suite = Bbs2023Cryptosuite.CreateWithProofMessageLimit(limit, new RdfcDocumentCanonicalizer(new VdlLoader()));
+
+        var result = suite.VerifyProof(unsecured, proof with { ProofValue = shaped.Encode() }, IssuerKey());
+
+        AssertReason(result, null, "The BBS derived proof has a message count of 5000, exceeding the verification limit of 4096.");
+    }
+
+    [BbsFact]
+    public void HolderBaseVerificationOverTheProfileCapReportsTheCap()
+    {
+        // The count is known only after the document is transformed; it is reported before the signature check.
+        var document = new JsonObject
+        {
+            ["@context"] = new JsonArray(LicenseContext()[0]!.DeepClone(), LicenseContext()[1]!.DeepClone(),
+                new JsonObject { ["@vocab"] = "https://example.org/" }),
+            ["issuer"] = "did:example:issuer",
+            ["expirationDate"] = "2028-11-15T12:00:00-06:00",
+        };
+        // The mandatory pointers of the published proof select issuer and expirationDate; the rest are 4,097.
+        for (var i = 0; i <= Bbs2023Cryptosuite.HolderBindingMaxMessages; i++)
+        {
+            document["p" + i] = "v";
+        }
+
+        document["proof"] = JsonSerializer.SerializeToNode(PublishedBase().GetProperty("proof"));
+        using var holder = Provider.CreateHolderBindingCommitment(Provider.CreateHolderBindingSecret());
+
+        var result = Suite().VerifyHolderBindingBaseProof(JsonSerializer.SerializeToElement(document), IssuerKey(), holder);
+
+        result.ProofResults.Single().Problems.Single().Message.Should().Be(
+            "Anonymous holder binding supports at most 4096 non-mandatory statements; the document has 4097.");
+    }
+
     [BbsFact]
     public void HolderBindingIsAvailableWithTheNativeLibrary() => new Bbs2023Cryptosuite().IsHolderBindingAvailable.Should().BeTrue();
 
@@ -663,6 +708,23 @@ public sealed class Bbs2023HolderBindingTests
         var (store, info) = await StoreWithVectorKeyAsync();
 
         suite.IsHolderBindingAvailable.Should().BeFalse();
+
+        // A hostile holder-binding proof gets a failed result, not this host's capability exception (adversarial pass 1).
+        var fixture = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(fixture);
+        var verifier = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), plain);
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(verifier);
+        foreach (var result in new[]
+        {
+            verifier.VerifyProof(unsecured, proof, IssuerKey()),
+            new DataIntegrityProofPipeline(registry).Verify(fixture, IssuerKey()).ProofResults.Single(),
+        })
+        {
+            AssertReason(result, ProofProblemCodes.UnsupportedBbsFeature,
+                "This host's BBS library does not provide Blind BBS holder binding, so the derived proof cannot be verified here.");
+        }
+
         var stored = () => suite.CreateHolderBindingBaseProofAsync(
             License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, Pointers("licenseMandatory.json"), W3cCommitment());
         await stored.Should().ThrowAsync<BbsUnavailableException>();
@@ -681,6 +743,8 @@ public sealed class Bbs2023HolderBindingTests
         => Vector("FeatureInputs", name).EnumerateArray().Select(pointer => pointer.GetString()!).ToArray();
 
     private static JsonElement License() => Vector("FeatureInputs", "license.json");
+
+    private static JsonArray LicenseContext() => (JsonArray)JsonNode.Parse(License().GetProperty("@context").GetRawText())!;
 
     private static JsonElement PublishedBase() => HB("addSignedSDBase.json");
 
