@@ -41,6 +41,15 @@ public sealed record ProofVerificationOptions
     private readonly ByteContent _expectedPresentationHeader;
 
     /// <summary>
+    /// When <see langword="true"/>, every proof must verify with <see cref="ProofVerificationResult.HolderBindingProven"/>
+    /// set; a proof that otherwise verifies without it, such as a baseline <c>bbs-2023</c> derived proof or a proof of
+    /// another suite, fails with <see cref="ProofProblemCodes.ProofVerificationError"/> and the reason
+    /// <see cref="ProofProblemCodes.HolderBindingRequired"/>. Holder binding proves knowledge of the secret bound at
+    /// issuance, not freshness: combine it with <see cref="ExpectedPresentationHeader"/> carrying a fresh challenge.
+    /// </summary>
+    public bool RequireHolderBinding { get; init; }
+
+    /// <summary>
     /// The instant against which <c>expires</c> is evaluated. Defaults to the current
     /// UTC time; settable for deterministic testing.
     /// </summary>

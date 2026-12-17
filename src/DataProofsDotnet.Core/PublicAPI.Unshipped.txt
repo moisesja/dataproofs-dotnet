@@ -215,3 +215,9 @@ static DataProofsDotnet.DataProofsJsonOptions.Default.get -> System.Text.Json.Js
 static DataProofsDotnet.PublicKeyMaterial.FromJsonWebKey(Microsoft.IdentityModel.Tokens.JsonWebKey! publicKeyJwk) -> DataProofsDotnet.PublicKeyMaterial!
 static DataProofsDotnet.PublicKeyMaterial.FromMultikey(string! publicKeyMultibase) -> DataProofsDotnet.PublicKeyMaterial!
 static DataProofsDotnet.PublicKeyMaterial.FromRaw(NetCrypto.KeyType keyType, System.ReadOnlySpan<byte> keyBytes) -> DataProofsDotnet.PublicKeyMaterial!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.HolderBindingRequired = "HOLDER_BINDING_REQUIRED" -> string!
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnexpectedBbsFeature = "UNEXPECTED_BBS_FEATURE" -> string!
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.RequireHolderBinding.get -> bool
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.RequireHolderBinding.init -> void
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.HolderBindingProven.get -> bool
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.HolderBindingProven.init -> void
