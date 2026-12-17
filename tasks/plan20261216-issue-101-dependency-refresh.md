@@ -133,7 +133,8 @@ Branch `fix/issue-101-dependency-refresh`, base `origin/main` at `785b5dd` (firs
 - [x] dataproofs-verify on SDK 10.0.405 (incl. ac-1 JS interop, ac-8, ac-10, ac-12)
 - [x] claim-audit (table below); FromJsonWebKey exception shapes pinned and documented
 - [x] adversarial-review (two passes, each finding reproduced on head and on NetCrypto 1.9.1)
-- [ ] PR, hosted CI green
+- [x] PR #102 opened, hosted CI green (run 50061908644 on `989c26a`, 12/12)
+- [x] Review round 1 (review 6392216063) answered
 
 ## Verification
 
@@ -274,3 +275,34 @@ No pass 3: the pass-2 fixes are wording plus two tests, each failing on NetCrypt
 4. Remove the unreferenced `Microsoft.Extensions.Logging.Abstractions` pin. Recommendation: yes, in a follow-up.
 
 ## Review
+
+PR: https://github.com/moisesja/dataproofs-dotnet/pull/102
+
+### PR #102 review, round 1 (review 6392216063 on 989c26a, 2026-12-17T13:30:42Z)
+
+One thorough review, no other review or comment. Every finding is a guidance or test gap about behaviour
+NetCrypto 2.0.0 already has at `989c26a`. So the new tests pass on `989c26a`'s code; the ones that compile on
+NetCrypto 1.9.1 fail there.
+
+| Finding | Reproduction (mine) | Fix |
+|---|---|---|
+| P2: store signers bound their input (`KeyStoreCapability.MaxInputBytes`), which the migration note omits | Head: `CapableInMemoryKeyStore` advertises 1,048,576 for all ten Sign capabilities; JWS with a 786,432-byte payload → `ArgumentException(data)` at 1,048,617 bytes, COSE with 1,048,576 → at 1,048,598; 1 KiB fine. Base (1.9.1 `KeyStoreSigner`): all nine originally listed APIs signed over-bound inputs | Migration note: how to read the bound, CapableInMemoryKeyStore's value as one example, what counts (JWS encoded input; COSE Sig_structure incl. external AAD), all 12 JOSE/COSE signing APIs; `JwsSigner`, `CoseSign1`, pipeline XML docs; PRD FR-2. Boundary pairs computed from the advertised bound for all 12 APIs plus external AAD. Data Integrity: Core JCS and Rdfc RDFC suites sign exactly 64/96 bytes (bound n signs a longer document, n − 1 refuses); the legacy RDFC variant 64. The KeyStoreSigning sample reads the bound and shows a refusal |
+| P3: `ToPrivateJwk` refuses short halves | Head: Ed25519 private 31 → `ArgumentException(privateKey)`, public 31 → `(publicKey)`; base emitted 31-byte `d`/`x` | 24-row theory (8 key types × intact/private-short/public-short); on 1.9.1 the 8 private-short rows and the Ed25519/X25519/BLS public-short rows fail, as the CHANGELOG says; XML doc |
+| P3: retry wording in three samples | Head: same id + request → `Replayed=True`, same instance; new id, same alias → `InvalidOperationException` | Comments: one id per mutation, reused only to retry it; `GetMutationOutcomeAsync` for an import with `OutcomeUnknown`; ids bound to named variables; same sentence in the migration note |
+| `samples/README` KB-JWT wording; undisposed key pairs | read | fixed; `using var` at the six call sites |
+
+The fixes were made by a fix sub-agent, then reviewed by me. An adversarial pass over that repair (`1a1bf66`)
+found one P2 and four P3, which I checked and which were fixed before the push:
+- P2: the legacy suites' default JCS variant signs the canonical document, not a hash pair (I confirmed this in
+  `LegacyCryptosuiteBase`), so a store's bound limits its documents. Legacy tests now show a 4,096-byte bound
+  refusing at 4,097 through `AddProofAsync` and `CreateProofAsync`. With CapableInMemoryKeyStore, NetCid's
+  1 MiB JCS limit refuses first. The CHANGELOG, sample, pipeline doc and PRD FR-2 say so.
+- P3: three APIs were missing from the list (`KeyBindingJwt.IssueAsync`, `SdJwtVcIssuer.IssueAsync`,
+  `IssueWithTypeMetadataAsync`); 1.9.1 signed them over the bound.
+- P3: external AAD counts against the bound.
+- P3: the Core test only pinned "at most 64/96".
+- P3: the samples did not keep their ids or show a refusal.
+
+Not folded in (owner's call): NetCid ≥ 1.6.0 refuses to JCS-canonicalize more than 1,048,576 bytes
+(`JcsFormatException`, reported by the JCS suites as `ProofGenerationException`). This is pre-existing and is
+not documented in this repo. Proposed home: a docs follow-up.
