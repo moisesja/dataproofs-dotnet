@@ -195,7 +195,8 @@ public sealed class Issue100NullProofMemberTests
         var (suite, secured, _) = await BbsBaseAsync();
         var (_, withId, _) = await BbsBaseAsync("urn:uuid:base-proof");
 
-        // A null added to a base proof without the member, and a null that replaces a signed value.
+        // Over a base proof without an id and one with a signed id; for each, the null either replaces the member or
+        // adds it.
         var added = () => suite.DeriveProof(WithProofMember(secured, member, null), pointers, new byte[4]);
         added.Should().Throw<ProofGenerationException>().WithMessage(message);
         var replaced = () => suite.DeriveProof(WithProofMember(withId, member, null), pointers, new byte[4]);
@@ -213,6 +214,11 @@ public sealed class Issue100NullProofMemberTests
             var escaped = () => suite.DeriveProof(WithEscapedNullMember(secured, member), pointers, new byte[4]);
             escaped.Should().Throw<ProofGenerationException>().WithMessage(message);
         }
+
+        // The base proof received in a proof set (issue #69).
+        var inSet = Fx.Mutate(WithProofMember(secured, member, null), node => node["proof"] = new JsonArray(node["proof"]!.DeepClone()));
+        var fromSet = () => suite.DeriveProof(inSet, pointers, new byte[4]);
+        fromSet.Should().Throw<ProofGenerationException>().WithMessage(message);
     }
 
     [BbsFact]
