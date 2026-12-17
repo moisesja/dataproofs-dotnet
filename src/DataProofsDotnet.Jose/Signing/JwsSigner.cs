@@ -5,8 +5,12 @@ namespace DataProofsDotnet.Jose.Signing;
 /// <summary>
 /// One JWS signer: a NetCrypto <see cref="ISigner"/> plus the JOSE metadata (<c>alg</c>,
 /// <c>kid</c>) the protected header needs. Signing entry points across this package accept
-/// <see cref="JwsSigner"/> — never raw private-key bytes — so an <c>IKeyStore</c>-held key is
-/// sufficient for every JWS (PRD AC-8 posture, NFR-3 async signing).
+/// <see cref="JwsSigner"/> — never raw private-key bytes — so an <c>ICapableKeyStore</c>-held key is
+/// sufficient for a JWS (PRD AC-8 posture, NFR-3 async signing) whose signing input,
+/// <c>BASE64URL(header) "." BASE64URL(payload)</c>, is within the store signer's bound: such a signer
+/// refuses input longer than the <c>MaxInputBytes</c> its store advertises for the key's Sign
+/// capability with an <see cref="ArgumentException"/> naming <c>data</c>, which reaches the caller
+/// unchanged.
 /// </summary>
 /// <remarks>
 /// <para>

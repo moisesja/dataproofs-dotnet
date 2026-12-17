@@ -4,11 +4,13 @@ namespace DataProofsDotnet.Cose.Internal;
 /// DER → IEEE P1363 ECDSA signature transcoding.
 /// </summary>
 /// <remarks>
-/// NetCrypto's <c>ISigner.SignAsync</c> (and <c>IKeyStore.SignAsync</c>) route to the default
-/// <c>ICryptoProvider.Sign</c> overload, which returns NIST-curve ECDSA signatures in DER —
-/// there is no format-aware <c>ISigner</c> member (netcrypto-api.md §2). COSE requires
-/// fixed-width R‖S (IEEE P1363), so the DER bytes are transcoded here. This is pure ASN.1
-/// byte parsing — no cryptographic primitive is involved (AC-6 clean).
+/// NetCrypto's <c>KeyPairSigner.SignAsync</c> routes to the default <c>ICryptoProvider.Sign</c>
+/// overload, which returns NIST-curve ECDSA signatures in DER; there is no format-aware
+/// <c>ISigner</c> member (netcrypto-api.md §2). A key-store signer returns the encoding its
+/// algorithm names: DER for <c>es256-der</c>/<c>es384-der</c>, fixed-width R‖S for the
+/// <c>-p1363</c> ids (NetCrypto 2.0.0 <c>ICapableKeyStore.CreateSignerAsync</c>). COSE requires
+/// fixed-width R‖S (IEEE P1363), so DER bytes are transcoded here and P1363 bytes pass through.
+/// This is pure ASN.1 byte parsing — no cryptographic primitive is involved (AC-6 clean).
 /// </remarks>
 internal static class EcdsaDerSignature
 {

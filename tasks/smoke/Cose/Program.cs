@@ -11,9 +11,10 @@ using NetCrypto;
 Console.WriteLine("=== DataProofsDotnet.Cose smoke — COSE_Sign1 (EdDSA) round-trip ===");
 
 // 1. Non-exporting key store: ISigner + public key.
-var store = new InMemoryKeyStore(new DefaultKeyGenerator(), new DefaultCryptoProvider());
-var keyInfo = await store.GenerateAsync("smoke-key", KeyType.Ed25519);
-var signer = await store.CreateSignerAsync("smoke-key");
+using var store = new CapableInMemoryKeyStore(new DefaultKeyGenerator(), new DefaultCryptoProvider());
+var keyInfo = (await store.GenerateAsync(
+    new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), "smoke-key", KeyType.Ed25519))).Info;
+var signer = await store.CreateSignerAsync("smoke-key", keyInfo.InstanceId, KeyStoreAlgorithms.Ed25519);
 Console.WriteLine($"  generated Ed25519 key ({keyInfo.PublicKey.Length}-byte public key)");
 
 // 2. Sign a payload into a COSE_Sign1 message.

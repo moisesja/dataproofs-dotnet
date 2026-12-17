@@ -3,8 +3,10 @@ namespace DataProofsDotnet.Internal;
 /// <summary>
 /// Pure byte-level transcoding between ASN.1 DER ECDSA signatures and IEEE P1363
 /// fixed-width <c>r ‖ s</c> form. W3C Data Integrity ECDSA suites put P1363 on the wire,
-/// while NetCrypto's <c>ISigner</c>/<c>IKeyStore</c> surface returns DER for NIST curves;
-/// this transcoder bridges the two without touching any cryptographic primitive.
+/// while NetCrypto's <c>KeyPairSigner</c>, and a key-store signer created for a <c>-der</c>
+/// algorithm (<c>es256-der</c>, <c>es384-der</c>), return DER for NIST curves; a signer created
+/// for a <c>-p1363</c> algorithm already returns P1363 and passes through. This transcoder
+/// bridges the two without touching any cryptographic primitive.
 /// </summary>
 internal static class EcdsaSignatureEncoding
 {

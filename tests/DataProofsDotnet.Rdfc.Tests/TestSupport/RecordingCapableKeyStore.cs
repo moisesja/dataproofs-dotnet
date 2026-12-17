@@ -4,8 +4,8 @@ namespace DataProofsDotnet.Rdfc.Tests.TestSupport;
 
 /// <summary>
 /// AC-8 instrument for <c>bbs-2023</c> (issue #44): wraps an <see cref="ICapableKeyStore"/> and
-/// records every member invoked through it, as <c>Core.Tests</c>' <c>RecordingKeyStore</c> does for
-/// <see cref="IKeyStore"/>. <see cref="TamperSignature"/> lets a test stand in for a store that
+/// records every member invoked through it, as <c>Core.Tests</c>' <c>RecordingKeyStore</c> does.
+/// <see cref="TamperSignature"/> lets a test stand in for a store that
 /// answers <see cref="SignBbsAsync"/> wrongly, and the tokens each call received are kept.
 /// </summary>
 internal sealed class RecordingCapableKeyStore : ICapableKeyStore, IDisposable
@@ -106,59 +106,56 @@ internal sealed class RecordingCapableKeyStore : ICapableKeyStore, IDisposable
         return _inner.DeriveSharedSecretAsync(request, ct);
     }
 
-    public Task<StoredKeyInfo> GenerateAsync(string alias, KeyType keyType, CancellationToken ct = default)
-    {
-        Record(nameof(GenerateAsync), ct);
-        return _inner.GenerateAsync(alias, keyType, ct);
-    }
-
-    public Task<StoredKeyInfo> ImportAsync(string alias, KeyPair keyPair, CancellationToken ct = default)
-    {
-        Record(nameof(ImportAsync), ct);
-        return _inner.ImportAsync(alias, keyPair, ct);
-    }
-
     public Task<StoredKeyInfo?> GetInfoAsync(string alias, CancellationToken ct = default)
     {
-        Record(nameof(GetInfoAsync), ct);
+        Record(nameof(GetInfoAsync) + "(alias)", ct);
         return _inner.GetInfoAsync(alias, ct);
     }
 
-    public Task<byte[]> SignAsync(string alias, ReadOnlyMemory<byte> data, CancellationToken ct = default)
+    public Task<IReadOnlyList<StoredKeyInfo>> ListKeysAsync(CancellationToken ct = default)
     {
-        Record(nameof(SignAsync), ct);
-        return _inner.SignAsync(alias, data, ct);
+        Record(nameof(ListKeysAsync), ct);
+        return _inner.ListKeysAsync(ct);
     }
 
-    public Task<ISigner> CreateSignerAsync(string alias, CancellationToken ct = default)
+    public Task<RecoverableSignature> SignDigestAsync(KeySignDigestRequest request, CancellationToken ct = default)
+    {
+        Record(nameof(SignDigestAsync) + "(request)", ct);
+        return _inner.SignDigestAsync(request, ct);
+    }
+
+    public Task<ISigner> CreateSignerAsync(
+        string alias, KeyInstanceId instanceId, KeyStoreAlgorithmId algorithm, CancellationToken ct = default)
     {
         Record(nameof(CreateSignerAsync), ct);
-        return _inner.CreateSignerAsync(alias, ct);
+        return _inner.CreateSignerAsync(alias, instanceId, algorithm, ct);
     }
 
-    public Task<byte[]> DeriveSharedSecretAsync(string alias, ReadOnlyMemory<byte> peerPublicKey, CancellationToken ct = default)
+    public Task<byte[]> SignBbsBlindAsync(KeyBbsBlindSignRequest request, CancellationToken ct = default)
     {
-        Record(nameof(DeriveSharedSecretAsync), ct);
-        return _inner.DeriveSharedSecretAsync(alias, peerPublicKey, ct);
+        Record(nameof(SignBbsBlindAsync), ct);
+        return _inner.SignBbsBlindAsync(request, ct);
     }
 
-    public Task<RecoverableSignature> SignDigestAsync(string alias, ReadOnlyMemory<byte> digest32, CancellationToken ct = default)
+    public Task<byte[]> SignBbsPseudonymAsync(KeyBbsPseudonymSignRequest request, CancellationToken ct = default)
     {
-        Record(nameof(SignDigestAsync), ct);
-        return _inner.SignDigestAsync(alias, digest32, ct);
+        Record(nameof(SignBbsPseudonymAsync), ct);
+        return _inner.SignBbsPseudonymAsync(request, ct);
     }
 
-    public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Test setup: imports <paramref name="keyPair"/> under <paramref name="alias"/> through the
+    /// request-based <see cref="ImportAsync"/> (recorded), and returns the stored key's info.
+    /// </summary>
+    public async Task<StoredKeyInfo> ImportKeyAsync(string alias, KeyPair keyPair)
     {
-        Record(nameof(ListAsync), ct);
-        return _inner.ListAsync(ct);
+        using var material = TransferableKeyMaterial.FromKeyPair(keyPair);
+        var result = await ImportAsync(new KeyImportRequest(NewOperationId(), alias, material)).ConfigureAwait(false);
+        return result.Info;
     }
 
-    public Task<bool> DeleteAsync(string alias, CancellationToken ct = default)
-    {
-        Record(nameof(DeleteAsync), ct);
-        return _inner.DeleteAsync(alias, ct);
-    }
+    /// <summary>A fresh operation id for a request-based mutation.</summary>
+    public static KeyOperationId NewOperationId() => new(Guid.NewGuid().ToString());
 
     public void Dispose() => (_inner as IDisposable)?.Dispose();
 }

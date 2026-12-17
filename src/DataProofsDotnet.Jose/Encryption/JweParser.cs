@@ -97,7 +97,7 @@ public static class JweParser
     /// <summary>
     /// Parse a General-JSON JWE and decrypt with an <b>opaque</b> recipient key (issue #13) — one
     /// that derives the ECDH shared secret without exposing its private scalar (HSM, KMS, keychain,
-    /// or <c>NetCrypto.IKeyStore</c>). Use this for the <c>ECDH-ES+A256KW</c> / <c>ECDH-1PU+A256KW</c>
+    /// or a <c>NetCrypto.ICapableKeyStore</c>). Use this for the <c>ECDH-ES+A256KW</c> / <c>ECDH-1PU+A256KW</c>
     /// algorithms; <c>A256KW</c> (symmetric) has no ECDH and is served by the synchronous
     /// <see cref="Parse"/>.
     /// </summary>

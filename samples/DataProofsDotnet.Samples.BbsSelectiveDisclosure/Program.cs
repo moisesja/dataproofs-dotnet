@@ -67,7 +67,15 @@ try
     using var keyStore = new CapableInMemoryKeyStore(
         keyGen, new DefaultCryptoProvider(), new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256));
     const string issuerAlias = "bbs-issuer";
-    StoredKeyInfo issuerKey = await keyStore.GenerateAsync(issuerAlias, KeyType.Bls12381G2);
+    // Generating is a mutation. Mint one operation id for it and keep it: to retry this
+    // generation, send the same request under the same id, and the store returns the original
+    // result (Replayed is true) instead of creating a second key. A new id would be a new mutation,
+    // not a retry. The result's Info carries the key instance id that every later request names,
+    // so a request made after the alias was deleted and re-created fails instead of using the new key.
+    var generateIssuerKey = new KeyOperationId(Guid.NewGuid().ToString());
+    KeyMutationResult generated = await keyStore.GenerateAsync(
+        new KeyGenerateRequest(generateIssuerKey, issuerAlias, KeyType.Bls12381G2));
+    StoredKeyInfo issuerKey = generated.Info;
 
     // The HMAC key is not signing-key material: the holder receives it inside the base proof.
     // Draw a fresh one per credential.
@@ -84,7 +92,7 @@ try
     };
 
     DataIntegrityProof baseProof = await suite.CreateBaseProofAsync(
-        Unsigned(), baseOptions, keyStore, issuerAlias, issuerKey.InstanceId!.Value, hmacKey, mandatoryPointers);
+        Unsigned(), baseOptions, keyStore, issuerAlias, issuerKey.InstanceId, hmacKey, mandatoryPointers);
 
     // Embed the base proof to form the secured base document the holder receives.
     JsonElement securedBase = Embed(Unsigned(), baseProof);
@@ -193,7 +201,7 @@ try
         // The empty JSON Pointer selects the whole document as mandatory.
         JsonElement allMandatoryDocument = Unsigned();
         DataIntegrityProof allMandatoryBase = await suite.CreateBaseProofAsync(
-            allMandatoryDocument, baseOptions, keyStore, issuerAlias, issuerKey.InstanceId!.Value,
+            allMandatoryDocument, baseOptions, keyStore, issuerAlias, issuerKey.InstanceId,
             RandomNumberGenerator.GetBytes(32), [""]);
         JsonElement allMandatoryReveal = suite.DeriveProof(
             Embed(allMandatoryDocument, allMandatoryBase), [], presentationHeader);
@@ -256,13 +264,24 @@ try
     // as bytes, a test fixture for instance, can pass the key bytes to CreateBaseProofAsync instead.
     // BBS signing is deterministic, so for the same key and inputs it gives the same proofValue as
     // the store does.
-    KeyPair fixtureKey = keyGen.Generate(KeyType.Bls12381G2);
+    using KeyPair fixtureKey = keyGen.Generate(KeyType.Bls12381G2);
     byte[] fixtureScalar = fixtureKey.PrivateKey;
-    StoredKeyInfo importedFixture = await keyStore.ImportAsync("bbs-fixture", fixtureKey); // the store now owns fixtureKey
+    StoredKeyInfo importedFixture;
+    using (var material = TransferableKeyMaterial.FromKeyPair(fixtureKey))
+    {
+        // Import is a mutation too, with its own operation id, reused only for this import. If its
+        // outcome is unknown (KeyStoreException with KeyStoreError.OutcomeUnknown), ask
+        // GetMutationOutcomeAsync(KeyMutationKind.Import, importFixtureKey) whether the store took the
+        // key, rather than sending the private key again. The store keeps its own copy of the key;
+        // fixtureKey stays ours to dispose.
+        var importFixtureKey = new KeyOperationId(Guid.NewGuid().ToString());
+        importedFixture = (await keyStore.ImportAsync(
+            new KeyImportRequest(importFixtureKey, "bbs-fixture", material))).Info;
+    }
     DataIntegrityProof fromBytes = await suite.CreateBaseProofAsync(
         Unsigned(), baseOptions, fixtureScalar, hmacKey, mandatoryPointers);
     DataIntegrityProof fromStore = await suite.CreateBaseProofAsync(
-        Unsigned(), baseOptions, keyStore, "bbs-fixture", importedFixture.InstanceId!.Value, hmacKey, mandatoryPointers);
+        Unsigned(), baseOptions, keyStore, "bbs-fixture", importedFixture.InstanceId, hmacKey, mandatoryPointers);
     CryptographicOperations.ZeroMemory(fixtureScalar);
     Check(fromBytes.ProofValue == fromStore.ProofValue, "the raw-key and key-store overloads give the same proofValue for the same key");
     Console.WriteLine("  a key held as bytes (a test fixture) gives the same base proof through the raw-key overload");

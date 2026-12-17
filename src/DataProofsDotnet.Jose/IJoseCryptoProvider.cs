@@ -10,7 +10,8 @@ namespace DataProofsDotnet.Jose;
 /// default implementation <see cref="JoseCryptoProvider"/> delegates every primitive to
 /// NetCrypto (PRD §2.2: no local crypto). Unlike the porting source this surface carries
 /// <b>no signing member</b> — signing flows exclusively through
-/// <see cref="Signing.JwsSigner"/> over a NetCrypto <c>ISigner</c>/<c>IKeyStore</c>, so no
+/// <see cref="Signing.JwsSigner"/> over a NetCrypto <c>ISigner</c> (a key-store signer from
+/// <c>ICapableKeyStore.CreateSignerAsync</c> included), so no
 /// public signing entry point ever takes raw private-key bytes (PRD AC-8). Verification and
 /// the symmetric operations are synchronous (no I/O occurs; NFR-3).
 /// </remarks>

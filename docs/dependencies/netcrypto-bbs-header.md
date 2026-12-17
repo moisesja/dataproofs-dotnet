@@ -1,7 +1,7 @@
 # Tracked dependency: NetCrypto BBS `header` parameter
 
 **Status:** ✅ RESOLVED (2026-06-13) — fixed upstream (NetCrypto, GA in 1.0.0) and applied here.
-**Upstream issue:** [moisesja/crypto-dotnet#2](https://github.com/moisesja/crypto-dotnet/issues/2) (first available in 1.0.0-preview.2, GA in 1.0.0)
+**Upstream issue:** [moisesja/crypto-dotnet#2](https://github.com/OpaqAI/crypto-dotnet/issues/2) (first available in 1.0.0-preview.2, GA in 1.0.0; the repository is now OpaqAI/crypto-dotnet, and the old issue URL returns 404 for signed-out visitors)
 **Affects:** `DataProofsDotnet.Rdfc` — `bbs-2023` cryptosuite (FR-12)
 **Severity:** Critical (security guarantee — now enforced)
 **Pin at resolution:** NetCrypto 1.0.0

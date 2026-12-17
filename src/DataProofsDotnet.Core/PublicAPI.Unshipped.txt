@@ -28,6 +28,7 @@ DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.GetByProofType(string? type) 
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.Register(DataProofsDotnet.DataIntegrity.ICryptosuite! suite) -> void
 DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.RegisteredNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 DataProofsDotnet.DataIntegrity.DataIntegrityProof
+DataProofsDotnet.DataIntegrity.DataIntegrityProof.<Clone>$() -> DataProofsDotnet.DataIntegrity.DataIntegrityProof!
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.AdditionalProperties.get -> System.Collections.Generic.IDictionary<string!, System.Text.Json.JsonElement>?
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.AdditionalProperties.set -> void
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Challenge.get -> string?
@@ -38,8 +39,10 @@ DataProofsDotnet.DataIntegrity.DataIntegrityProof.Created.get -> string?
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Created.init -> void
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Cryptosuite.get -> string?
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Cryptosuite.init -> void
+DataProofsDotnet.DataIntegrity.DataIntegrityProof.DataIntegrityProof() -> void
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Domain.get -> string?
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Domain.init -> void
+DataProofsDotnet.DataIntegrity.DataIntegrityProof.Equals(DataProofsDotnet.DataIntegrity.DataIntegrityProof? other) -> bool
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Expires.get -> string?
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Expires.init -> void
 DataProofsDotnet.DataIntegrity.DataIntegrityProof.Id.get -> string?
@@ -64,6 +67,9 @@ DataProofsDotnet.DataIntegrity.DataIntegrityProofPipeline.Suites.get -> DataProo
 DataProofsDotnet.DataIntegrity.DataIntegrityProofPipeline.Verify(System.Text.Json.JsonElement securedDocument, DataProofsDotnet.PublicKeyMaterial! publicKey, DataProofsDotnet.DataIntegrity.ProofVerificationOptions? options = null) -> DataProofsDotnet.DataIntegrity.DocumentVerificationResult!
 DataProofsDotnet.DataIntegrity.DataIntegrityProofPipeline.VerifyAsync(System.Text.Json.JsonElement securedDocument, DataProofsDotnet.DataIntegrity.IVerificationMethodResolver! resolver, DataProofsDotnet.DataIntegrity.ProofVerificationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.DataIntegrity.DocumentVerificationResult!>!
 DataProofsDotnet.DataIntegrity.DocumentVerificationResult
+DataProofsDotnet.DataIntegrity.DocumentVerificationResult.<Clone>$() -> DataProofsDotnet.DataIntegrity.DocumentVerificationResult!
+DataProofsDotnet.DataIntegrity.DocumentVerificationResult.DocumentVerificationResult() -> void
+DataProofsDotnet.DataIntegrity.DocumentVerificationResult.Equals(DataProofsDotnet.DataIntegrity.DocumentVerificationResult? other) -> bool
 DataProofsDotnet.DataIntegrity.DocumentVerificationResult.Problems.get -> System.Collections.Generic.IReadOnlyList<DataProofsDotnet.DataIntegrity.ProofProblem!>!
 DataProofsDotnet.DataIntegrity.DocumentVerificationResult.Problems.init -> void
 DataProofsDotnet.DataIntegrity.DocumentVerificationResult.ProofResults.get -> System.Collections.Generic.IReadOnlyList<DataProofsDotnet.DataIntegrity.ProofVerificationResult!>!
@@ -94,15 +100,20 @@ DataProofsDotnet.DataIntegrity.PreviousProofReference.Values.get -> System.Colle
 DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter
 DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter.PreviousProofReferenceJsonConverter() -> void
 DataProofsDotnet.DataIntegrity.ProofProblem
+DataProofsDotnet.DataIntegrity.ProofProblem.<Clone>$() -> DataProofsDotnet.DataIntegrity.ProofProblem!
 DataProofsDotnet.DataIntegrity.ProofProblem.Code.get -> string!
 DataProofsDotnet.DataIntegrity.ProofProblem.Code.init -> void
+DataProofsDotnet.DataIntegrity.ProofProblem.Equals(DataProofsDotnet.DataIntegrity.ProofProblem? other) -> bool
 DataProofsDotnet.DataIntegrity.ProofProblem.Message.get -> string?
 DataProofsDotnet.DataIntegrity.ProofProblem.Message.init -> void
+DataProofsDotnet.DataIntegrity.ProofProblem.ProofProblem() -> void
 DataProofsDotnet.DataIntegrity.ProofProblem.Reason.get -> string?
 DataProofsDotnet.DataIntegrity.ProofProblem.Reason.init -> void
 DataProofsDotnet.DataIntegrity.ProofProblemCodes
 DataProofsDotnet.DataIntegrity.ProofPurposes
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.<Clone>$() -> DataProofsDotnet.DataIntegrity.ProofVerificationOptions!
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.Equals(DataProofsDotnet.DataIntegrity.ProofVerificationOptions? other) -> bool
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedChallenge.get -> string?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedChallenge.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedDomain.get -> string?
@@ -113,28 +124,35 @@ DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose.get
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts.init -> void
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ProofVerificationOptions() -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime.get -> System.DateTimeOffset?
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.<Clone>$() -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.Equals(DataProofsDotnet.DataIntegrity.ProofVerificationResult? other) -> bool
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader.get -> byte[]?
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems.get -> System.Collections.Generic.IReadOnlyList<DataProofsDotnet.DataIntegrity.ProofProblem!>!
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Proof.get -> DataProofsDotnet.DataIntegrity.DataIntegrityProof?
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Proof.init -> void
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.ProofVerificationResult() -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Verified.get -> bool
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.Verified.init -> void
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod
+DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.<Clone>$() -> DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod!
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Controller.get -> string!
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Controller.init -> void
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.ControllerControlsMethod.get -> bool
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.ControllerControlsMethod.init -> void
+DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Equals(DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod? other) -> bool
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Id.get -> string!
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Id.init -> void
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.PublicKey.get -> DataProofsDotnet.PublicKeyMaterial!
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.PublicKey.init -> void
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Relationships.get -> System.Collections.Generic.IReadOnlySet<string!>!
 DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Relationships.init -> void
+DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.ResolvedVerificationMethod() -> void
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver.ResolveAsync(string! verificationMethodUrl, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod?>!
 DataProofsDotnet.DataIntegrity.StaticVerificationMethodResolver.StaticVerificationMethodResolver(System.Collections.Generic.IEnumerable<DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod!>! methods) -> void
@@ -152,17 +170,47 @@ DataProofsDotnet.PublicKeyMaterial.KeyBytes.get -> System.ReadOnlyMemory<byte>
 DataProofsDotnet.PublicKeyMaterial.KeyType.get -> NetCrypto.KeyType
 DataProofsDotnet.PublicKeyMaterial.ToJsonWebKey() -> Microsoft.IdentityModel.Tokens.JsonWebKey!
 DataProofsDotnet.PublicKeyMaterial.ToMultikey() -> string!
+override DataProofsDotnet.DataIntegrity.DataIntegrityProof.Equals(object? obj) -> bool
+override DataProofsDotnet.DataIntegrity.DataIntegrityProof.GetHashCode() -> int
+override DataProofsDotnet.DataIntegrity.DataIntegrityProof.ToString() -> string!
+override DataProofsDotnet.DataIntegrity.DocumentVerificationResult.Equals(object? obj) -> bool
+override DataProofsDotnet.DataIntegrity.DocumentVerificationResult.GetHashCode() -> int
+override DataProofsDotnet.DataIntegrity.DocumentVerificationResult.ToString() -> string!
 override DataProofsDotnet.DataIntegrity.PreviousProofReference.Equals(object? obj) -> bool
 override DataProofsDotnet.DataIntegrity.PreviousProofReference.GetHashCode() -> int
 override DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> DataProofsDotnet.DataIntegrity.PreviousProofReference!
 override DataProofsDotnet.DataIntegrity.PreviousProofReferenceJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, DataProofsDotnet.DataIntegrity.PreviousProofReference! value, System.Text.Json.JsonSerializerOptions! options) -> void
+override DataProofsDotnet.DataIntegrity.ProofProblem.Equals(object? obj) -> bool
+override DataProofsDotnet.DataIntegrity.ProofProblem.GetHashCode() -> int
+override DataProofsDotnet.DataIntegrity.ProofProblem.ToString() -> string!
+override DataProofsDotnet.DataIntegrity.ProofVerificationOptions.Equals(object? obj) -> bool
+override DataProofsDotnet.DataIntegrity.ProofVerificationOptions.GetHashCode() -> int
+override DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ToString() -> string!
+override DataProofsDotnet.DataIntegrity.ProofVerificationResult.Equals(object? obj) -> bool
+override DataProofsDotnet.DataIntegrity.ProofVerificationResult.GetHashCode() -> int
+override DataProofsDotnet.DataIntegrity.ProofVerificationResult.ToString() -> string!
+override DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.Equals(object? obj) -> bool
+override DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.GetHashCode() -> int
+override DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.ToString() -> string!
 static DataProofsDotnet.DataIntegrity.CryptosuiteRegistry.CreateDefault() -> DataProofsDotnet.DataIntegrity.CryptosuiteRegistry!
+static DataProofsDotnet.DataIntegrity.DataIntegrityProof.operator !=(DataProofsDotnet.DataIntegrity.DataIntegrityProof? left, DataProofsDotnet.DataIntegrity.DataIntegrityProof? right) -> bool
+static DataProofsDotnet.DataIntegrity.DataIntegrityProof.operator ==(DataProofsDotnet.DataIntegrity.DataIntegrityProof? left, DataProofsDotnet.DataIntegrity.DataIntegrityProof? right) -> bool
+static DataProofsDotnet.DataIntegrity.DocumentVerificationResult.operator !=(DataProofsDotnet.DataIntegrity.DocumentVerificationResult? left, DataProofsDotnet.DataIntegrity.DocumentVerificationResult? right) -> bool
+static DataProofsDotnet.DataIntegrity.DocumentVerificationResult.operator ==(DataProofsDotnet.DataIntegrity.DocumentVerificationResult? left, DataProofsDotnet.DataIntegrity.DocumentVerificationResult? right) -> bool
 static DataProofsDotnet.DataIntegrity.PreviousProofReference.FromSingle(string! proofId) -> DataProofsDotnet.DataIntegrity.PreviousProofReference!
 static DataProofsDotnet.DataIntegrity.PreviousProofReference.FromValues(System.Collections.Generic.IEnumerable<string!>! proofIds) -> DataProofsDotnet.DataIntegrity.PreviousProofReference!
 static DataProofsDotnet.DataIntegrity.PreviousProofReference.implicit operator DataProofsDotnet.DataIntegrity.PreviousProofReference!(string! proofId) -> DataProofsDotnet.DataIntegrity.PreviousProofReference!
+static DataProofsDotnet.DataIntegrity.ProofProblem.operator !=(DataProofsDotnet.DataIntegrity.ProofProblem? left, DataProofsDotnet.DataIntegrity.ProofProblem? right) -> bool
+static DataProofsDotnet.DataIntegrity.ProofProblem.operator ==(DataProofsDotnet.DataIntegrity.ProofProblem? left, DataProofsDotnet.DataIntegrity.ProofProblem? right) -> bool
+static DataProofsDotnet.DataIntegrity.ProofVerificationOptions.operator !=(DataProofsDotnet.DataIntegrity.ProofVerificationOptions? left, DataProofsDotnet.DataIntegrity.ProofVerificationOptions? right) -> bool
+static DataProofsDotnet.DataIntegrity.ProofVerificationOptions.operator ==(DataProofsDotnet.DataIntegrity.ProofVerificationOptions? left, DataProofsDotnet.DataIntegrity.ProofVerificationOptions? right) -> bool
 static DataProofsDotnet.DataIntegrity.ProofVerificationResult.Failure(string! code, string? message = null, DataProofsDotnet.DataIntegrity.DataIntegrityProof? proof = null) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
 static DataProofsDotnet.DataIntegrity.ProofVerificationResult.FailureWithReason(string! code, string? message, DataProofsDotnet.DataIntegrity.DataIntegrityProof? proof, string? reason) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
+static DataProofsDotnet.DataIntegrity.ProofVerificationResult.operator !=(DataProofsDotnet.DataIntegrity.ProofVerificationResult? left, DataProofsDotnet.DataIntegrity.ProofVerificationResult? right) -> bool
+static DataProofsDotnet.DataIntegrity.ProofVerificationResult.operator ==(DataProofsDotnet.DataIntegrity.ProofVerificationResult? left, DataProofsDotnet.DataIntegrity.ProofVerificationResult? right) -> bool
 static DataProofsDotnet.DataIntegrity.ProofVerificationResult.Success(DataProofsDotnet.DataIntegrity.DataIntegrityProof? proof = null) -> DataProofsDotnet.DataIntegrity.ProofVerificationResult!
+static DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.operator !=(DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod? left, DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod? right) -> bool
+static DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod.operator ==(DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod? left, DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod? right) -> bool
 static DataProofsDotnet.DataProofsJsonOptions.Default.get -> System.Text.Json.JsonSerializerOptions!
 static DataProofsDotnet.PublicKeyMaterial.FromJsonWebKey(Microsoft.IdentityModel.Tokens.JsonWebKey! publicKeyJwk) -> DataProofsDotnet.PublicKeyMaterial!
 static DataProofsDotnet.PublicKeyMaterial.FromMultikey(string! publicKeyMultibase) -> DataProofsDotnet.PublicKeyMaterial!

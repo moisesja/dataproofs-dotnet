@@ -34,7 +34,7 @@ Documented per-package prerequisites (the only extra `dotnet add package` allowe
 
 | Package | Prerequisite | Why |
 |---|---|---|
-| `Core` | `NetCrypto` | the `ISigner` / `IKeyStore` signing substrate |
+| `Core` | `NetCrypto` | the `ISigner` / `ICapableKeyStore` signing substrate |
 | `Jose` | `NetCrypto` | the signer substrate (`JwsSigner` wraps an `ISigner`) |
 | `Cose` | `NetCrypto` | the signer substrate |
 | `Rdfc` | *(none)* | dotNetRDF rides transitively and is never surfaced |

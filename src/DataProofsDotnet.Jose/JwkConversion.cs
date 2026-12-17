@@ -15,10 +15,12 @@ namespace DataProofsDotnet.Jose;
 /// <remarks>
 /// Ported from didcomm-dotnet <c>DidComm.Jose.JwkConversion</c> (PRD §1.4 item 2), rerouted to
 /// NetCrypto's <c>JwkConverter</c> (which owns the EC invalid-curve defense per RFC 7518
-/// §6.2.2) and extended with the Multikey direction. Off-curve point validation happens
-/// automatically inside <see cref="ExtractPublicKey(Jwk)"/> — callers that pass a malformed EC
-/// JWK receive a <see cref="System.Security.Cryptography.CryptographicException"/> before any
-/// key bytes are returned.
+/// §6.2.2) and extended with the Multikey direction. Coordinate-width and off-curve point
+/// validation happen automatically inside <see cref="ExtractPublicKey(Jwk)"/>: since NetCrypto
+/// 2.0.0, an EC coordinate that is not the curve's full width (RFC 7518 §6.2.1.2–3) is an
+/// <see cref="ArgumentException"/>, and full-width coordinates that are not a point on the curve
+/// are a <see cref="System.Security.Cryptography.CryptographicException"/>, before any key bytes
+/// are returned.
 /// </remarks>
 public static class JwkConversion
 {
@@ -59,8 +61,8 @@ public static class JwkConversion
     /// <c>Verify</c>.
     /// </summary>
     /// <param name="jwk">The JWK to extract from.</param>
-    /// <exception cref="System.Security.Cryptography.CryptographicException">When the JWK contains an off-curve EC point.</exception>
-    /// <exception cref="ArgumentException">When the JWK <c>kty</c>/<c>crv</c> combination is unsupported or malformed.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">When the JWK's full-width EC coordinates are not a point on the curve.</exception>
+    /// <exception cref="ArgumentException">When the JWK <c>kty</c>/<c>crv</c> combination is unsupported or malformed, including an EC <c>x</c> or <c>y</c> that is not the curve's full coordinate width.</exception>
     /// <exception cref="MalformedJoseException">When an OKP key's <c>x</c> is not exactly 32 bytes.</exception>
     public static (KeyType KeyType, byte[] PublicKey) ExtractPublicKey(Jwk jwk)
         => NetCryptoJwkConverter.ExtractPublicKey(ToJsonWebKey(jwk));
@@ -85,6 +87,8 @@ public static class JwkConversion
     /// <summary>Build a private <see cref="Jwk"/> from a NetCrypto <see cref="KeyPair"/>.</summary>
     /// <param name="keyPair">The key pair (private key included).</param>
     /// <param name="kid">Optional key identifier to carry on the resulting JWK.</param>
+    /// <exception cref="ArgumentException">When the private key's length is wrong for the key type
+    /// (naming <c>privateKey</c>), or the public key's is (naming <c>publicKey</c>).</exception>
     public static Jwk ToPrivateJwk(KeyPair keyPair, string? kid = null)
     {
         ArgumentNullException.ThrowIfNull(keyPair);
@@ -108,8 +112,8 @@ public static class JwkConversion
     /// <param name="jwk">A JWK whose public material to encode. Private members are ignored.</param>
     /// <exception cref="ArgumentNullException">When <paramref name="jwk"/> is null.</exception>
     /// <exception cref="MalformedJoseException">When no public key can be read from the JWK (an unsupported
-    /// or missing key type or curve, an undecodable coordinate, or an OKP <c>x</c> that is not 32 bytes), or
-    /// when its EC point is invalid.</exception>
+    /// or missing key type or curve, an undecodable coordinate, an EC coordinate that is not the curve's full
+    /// width, or an OKP <c>x</c> that is not 32 bytes), or when its EC point is invalid.</exception>
     public static string ToMultikey(Jwk jwk)
     {
         ArgumentNullException.ThrowIfNull(jwk);

@@ -198,10 +198,13 @@ internal sealed class Bbs2023Path : ISmokePath
         // The same key held in a key store (issue #44): the store signs, and the proof is the same.
         using (var store = new CapableInMemoryKeyStore(KeyGen, Crypto, new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256)))
         {
-            var stored = await store.ImportAsync("bbs-issuer", Bbs());
+            using var issuerKey = Bbs();
+            using var material = TransferableKeyMaterial.FromKeyPair(issuerKey);
+            var stored = (await store.ImportAsync(
+                new KeyImportRequest(new KeyOperationId("aot-smoke-bbs-import"), "bbs-issuer", material))).Info;
             var fromStore = await suite.CreateBaseProofAsync(
                 BbsCredential(), options, store, "bbs-issuer",
-                stored.InstanceId!.Value, HmacKey, Mandatory);
+                stored.InstanceId, HmacKey, Mandatory);
             Gate.Expect(fromStore.ProofValue == baseProof.ProofValue,
                 "bbs-2023 base proof from a key-store key equals the raw-key base proof");
         }
