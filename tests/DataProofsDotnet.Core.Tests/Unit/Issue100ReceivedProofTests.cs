@@ -122,6 +122,24 @@ public class Issue100ReceivedProofTests
     }
 
     [Theory]
+    [MemberData(nameof(Suites))]
+    public async Task NullMember_InOneProofOfASet_FailsThatProofOnly(string suite, KeyType keyType)
+    {
+        var once = await Pipeline.AddProofAsync(Parse(WithContext), Options(suite), Fx.Signer(Key(keyType)));
+        var set = await Pipeline.AddProofAsync(once, Options(suite) with { Nonce = "second" }, Fx.Signer(Key(keyType)));
+        set.GetProperty("proof").GetArrayLength().Should().Be(2);
+        Pipeline.Verify(set, PublicKey(keyType)).Verified.Should().BeTrue();
+
+        var tampered = Fx.Mutate(set, node => node["proof"]![0]!.AsObject()["domain"] = null);
+        var result = Pipeline.Verify(tampered, PublicKey(keyType));
+
+        result.Verified.Should().BeFalse();
+        result.ProofResults.Should().HaveCount(2);
+        result.ProofResults[0].Problems.Should().ContainSingle().Which.Message.Should().Be(NullMember("domain"));
+        result.ProofResults[1].Verified.Should().BeTrue();
+    }
+
+    [Theory]
     [MemberData(nameof(SuitesAndAbsentMembers))]
     public async Task NullAddedForAnAbsentMember_IsRefusedOnTheResolverPath_BeforeTheResolverIsCalled(
         string suite, KeyType keyType, string member)
@@ -201,10 +219,13 @@ public class Issue100ReceivedProofTests
             Fx.Mutate(WithProofMember(secured, "nonce", null), node => node["proof"]!["expires"] = "not a dateTimeStamp"), key));
         malformed.Message.Should().Be("The proof 'expires' is not a valid dateTimeStamp.");
 
-        // Without an expectation they do not meet, the same proofs are refused as malformed.
+        // Without an expectation they do not meet, the same proofs are refused as malformed. The proof expires, so the
+        // verification time is fixed before that instant: the wall clock would reach it (PR #103 review 6398809444).
+        var beforeExpiry = new ProofVerificationOptions { VerificationTime = DateTimeOffset.Parse("2026-12-16T00:00:00Z") };
         foreach (var member in new[] { "domain", "challenge", "nonce" })
         {
-            SingleProblem(Pipeline.Verify(WithProofMember(secured, member, null), key)).Message.Should().Be(NullMember(member));
+            SingleProblem(Pipeline.Verify(WithProofMember(secured, member, null), key, beforeExpiry))
+                .Message.Should().Be(NullMember(member));
         }
     }
 

@@ -71,7 +71,8 @@ public class Issue100NullProofMemberTests
         var secured = await pipeline.AddProofAsync(Document(legacyType), Options(legacyType), Fx.Signer(key));
         pipeline.Verify(secured, publicKey).Verified.Should().BeTrue();
 
-        foreach (var member in new[] { "id", "expires", "challenge", "domain", "nonce", "previousProof", "@context" })
+        // A legacy proof carries no cryptosuite, so a null one is added too.
+        foreach (var member in new[] { "id", "cryptosuite", "expires", "challenge", "domain", "nonce", "previousProof", "@context" })
         {
             var result = pipeline.Verify(Fx.Mutate(secured, node => node["proof"]!.AsObject()[member] = null), publicKey);
 

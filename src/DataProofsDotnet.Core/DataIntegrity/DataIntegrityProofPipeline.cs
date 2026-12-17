@@ -45,7 +45,7 @@ namespace DataProofsDotnet.DataIntegrity;
 /// <c>@context</c> or <c>proofValue</c>) is JSON <c>null</c> fails with
 /// <see cref="ProofProblemCodes.ProofVerificationError"/>, for every suite, even when its signer signed the
 /// <c>null</c>: VC Data Integrity 1.0 §2.1 gives none of them but <c>@context</c>, which it does not define for a
-/// proof, a null value, and <see cref="DataIntegrityProof"/> reads the member as absent, where the JCS suites' Verify
+/// proof, a null value, and <see cref="DataIntegrityProof"/> reads the member as unset, where the JCS suites' Verify
 /// Proof step 4 reads a null <c>@context</c> as present. Its verification method is not resolved. A check that refuses
 /// the proof earlier (a missing <c>type</c>, <c>verificationMethod</c> or <c>proofPurpose</c>, an expectation it does
 /// not meet, a malformed or reached <c>expires</c>, an unsupported suite) keeps its own result. Extension members may
@@ -567,8 +567,8 @@ public sealed class DataIntegrityProofPipeline
         }
 
         // A modeled member whose value is JSON null is malformed: VC Data Integrity 1.0 §2.1 gives none of them but
-        // @context (not defined for a proof there) a null value, and the model reads it as absent, so it would be
-        // checked as absent while the received proof carries it (issue #100). Refused even when the signer signed it,
+        // @context (not defined for a proof there) a null value, and the model reads it as unset, so it would be
+        // checked as unset while the received proof carries it (issue #100). Refused even when the signer signed it,
         // before previous-proof matching and the resolver. The checks above keep their own codes for what they refuse
         // first.
         if (JsonInputCheck.NullProofMember(proofElement, DataProofsJsonOptions.ProofTypeInfo) is { } nullMember)

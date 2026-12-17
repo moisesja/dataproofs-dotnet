@@ -147,7 +147,7 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
 - [x] `adversarial-review` ×2; fixed what was confirmed (`3bf799d`, `bb1b82d`).
 - [x] Docs: CHANGELOG, PRD FR-3/FR-4/FR-5, README, XML docs, comments, bbs sample comment.
 - [x] `claim-audit` over every added sentence (table below); PR body audited before opening.
-- [ ] Push, PR (`Closes #100`), hosted CI green.
+- [x] Push, PR (`Closes #100`), hosted CI green: PR #103, 12/12 on `45a2578` (run 50137307470).
 
 ## Verification
 
@@ -254,4 +254,65 @@ These are the sub-agents' results, reported.
 
 ## Review
 
-(one sub-heading per PR review round)
+### PR #103 review, round 1 (review 6398809444 on `45a2578`, 2026-12-17T19:40:07Z)
+
+One thorough review; no PR or inline comments. No production blocker found.
+
+**Findings.**
+- **[P2] A test that fails from 2027-01-01.** `ExpectationChecksThatRefuseFirst_KeepTheirResults_ForAProofWithANullMember`
+  signs `expires` 2027-01-01 and its final loop verified without a `VerificationTime`; the pipeline checks expiry
+  against `UtcNow` before the null check. Valid.
+- **[P3] The bbs-2023 derivation entry overstated prior behaviour.** It implied any null modeled member had derived
+  a proof; a null `proofValue` already threw ("The base proof carries no proofValue."). Valid.
+
+**Reproduction on `45a2578`.**
+- Clock mutant (the pipeline's `UtcNow` replaced by a fixed instant, `scratchpad/i100/tools/clock.py`), whole Core,
+  Rdfc and Legacy test projects: at 2027-01-01T00:00Z and at 2099-01-01, Core 3 failures, exactly the three rows of
+  that test, each "…to be "The proof member 'domain' is null." … but "The proof has expired."". Rdfc 1,605 and
+  Legacy 633 pass. At 2000-01-01 everything passes. The pipeline's expiry check is the only clock the Data Integrity
+  code reads (`grep UtcNow src`), so no other test of this PR, and no other test in those projects, depends on it.
+- Prior behaviour at `379ab61`, every claim per entry point (`scratchpad/i100/priorprobe/probe.cs`,
+  `scratchpad/i100/legcs/probe.cs`, both my runs):
+  - bbs-2023 derivation, both `DeriveProof` and `DeriveProofById`: a null `expires`, `challenge`, `domain`, `nonce`,
+    `previousProof` or `@context`, or no `type`, derived a proof that verifies and carries `type` and no null; a null
+    `type` (data loss), `created`, `verificationMethod`, `proofPurpose` (header mismatch), `proofValue` ("carries no
+    proofValue") or a null replacing a signed `id` (header mismatch) threw; a null `cryptosuite`, and a null `id` under
+    `DeriveProofById`, failed selection. A null `id` added to a base proof without one derived (`DeriveProof`, the
+    base run of the test).
+  - bbs-2023 base verification (`VerifyBaseProof`, `VerifyBaseProofAsync`) and derived verification (`Verify`,
+    `VerifyAsync`): a null `expires`, `challenge`, `domain`, `nonce`, `previousProof` added, or one replacing
+    `@context`, verified.
+  - RDFC suites (`Verify`, `VerifyAsync`, both suites): a null `id`, `expires`, `challenge`, `domain`, `nonce`,
+    `previousProof` added, or one replacing `@context`, verified; a null replacing `created` did not.
+  - Legacy, both variants: a null `id`, `cryptosuite` (both suites), `expires`, `challenge`, `domain`, `nonce`,
+    `previousProof` or `@context` added verified; the JCS variant emitted a caller's JSON-null `Context` as
+    `"@context":null` and the pipeline verified it; the RDFC variant substituted the document's `@context`.
+
+**Fix.**
+- `f4da55d`: the loop verifies at a fixed instant before the expiry (2026-12-16); the 2028 expiry check stays.
+  At `a0e9c60` the clock mutant at 2027-01-01, 2099-01-01 and 2000-01-01 passes every Core, Rdfc and Legacy test.
+- `e317dc3`: the CHANGELOG bbs entry states the prior behaviour above; the derivation test is a theory over every
+  modeled member but `cryptosuite`, on both entry points, over a base proof with and without a signed `id` (base:
+  12 of 12 rows fail, 7 with "no exception was thrown" and 5 with the old message). The narrowing bullet names what
+  was added and verified. The model docs say a null member reads as unset, as an absent one does, apart from `type`.
+- `a0e9c60`: from the adversarial pass over the delta (below).
+
+**Adversarial pass over the delta** (independent sub-agent at `e317dc3`, brief without my conclusions; no P1/P2):
+
+| # | Finding | Severity | Disposition |
+|---|---|---|---|
+| r1.1 | "The legacy JCS variant verified a null modeled member" broader than base | P3 | narrowed to the added members base verified (`a0e9c60`) |
+| r1.2 | Undisclosed narrowings: a null replacing `@context` on RDFC/bbs; an added null `cryptosuite` on legacy proofs | P3 | reproduced at base (my runs); CHANGELOG lists both; legacy `cryptosuite` row added |
+| r1.3 | "hashed without it" false for the JCS suites, which hash the received null | P3 | scoped to the suites that hash the model (`JsonInputCheck` ×3, PRD FR-3) |
+| r1.4 | No test of a null member inside a proof set; mutants M15/M16 survived | P3 | tests added: JCS set fails that proof only, bbs derivation from a set; M15 killed by the derivation theory (12), M16 by `NullMember_InOneProofOfASet_FailsThatProofOnly` (3); base: the set test fails with `Verified` true |
+| r1.5 | The derivation theory's comment misdescribed most rows | P3 | reworded |
+
+The pass also reported: no other clock dependence (three fixed clocks, and tr_TR/th_TH cultures at UTC+14/−11),
+every clause of the bbs entry matching base and head, and its mutant table (all killed but M15/M16, now killed).
+
+**Gate at `a0e9c60`.** Release build `/warnaserror` 0 warnings, 0 errors; tests ApiSurface 9, DI 11, Cose 228, Jose
+2,156, Legacy 633, Rdfc 1,615, Core 938: 5,590 passed, 0 failed, 0 skipped; ac-6, ac-7, ac-9 exit 0; 16 samples exit
+0; whitespace clean.
+
+**Not folded in (owner's call).** The two owner decisions in the PR body stay open (null refusal for every suite;
+`@context` in the rule). The reviewer did not rule on them.
