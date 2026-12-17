@@ -235,9 +235,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `bbs-2023` derivation (`DeriveProof`, `DeriveProofById`) refuses a base proof that the pipeline would refuse when it
   reads it: one whose modeled member is JSON `null` ("The base proof member '<name>' is null."), and one with no
   `type` member ("The base proof carries no type."), with `ProofGenerationException`. It read the base proof through
-  the model, which reads a null member as absent and supplies a missing `type`, so such a base proof derived a proof
-  without the null and with a `type`. A null `cryptosuite`, and under `DeriveProofById` a null `id`, still fail
-  base-proof selection first, with its message.
+  the model. So a base proof without `type`, or with a null `expires`, `challenge`, `domain`, `nonce`, `previousProof`
+  or `@context`, derived a proof that carries a `type` and no null, and so did a null `id` added to a base proof
+  without one (`DeriveProof`). A null `type`, `created`, `verificationMethod`, `proofPurpose` or `proofValue`, or a
+  null that replaced a signed `id`, was already refused, with another message; it now reports the null member. A null
+  `cryptosuite`, and under `DeriveProofById` a null `id`, still fail base-proof selection first, with its message.
   [Issue #100](https://github.com/moisesja/dataproofs-dotnet/issues/100)
 
 - The legacy suites refuse, with `ProofGenerationException`, to create a proof that would carry a modeled member as
@@ -530,16 +532,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     result: a missing or null `type`, `verificationMethod` or `proofPurpose`; a `proofPurpose`, `domain` or
     `challenge` that does not match the verifier's expectation; a malformed or reached `expires`; an unsupported
     suite. Extension members may still be null.
-  - **Accept-set narrowing.** The RDFC suites, `bbs-2023` and the legacy suites' RDFC variant verified a proof whose
-    `id` is null, which JSON-LD expansion refuses (JSON-LD 1.1 Processing Algorithms and API, Expansion Algorithm step
-    13.4.3.1). The RDFC suites also verified a null `expires`, `challenge`, `domain`, `nonce` or `previousProof` added
-    to a proof that lacked the member. The legacy JCS variant, which strips
-    null members before it signs, as zcap-dotnet does, verified a null modeled member and still accepts null extension
-    members and null document members. Through the pipeline every suite now refuses a null modeled member, under
-    VC DI 1.0 §2.1 and §1.3; a suite called directly receives a model, which does not carry the received JSON. No suite in this library creates a proof with a null modeled member, except that the legacy JCS variant
-    wrote a caller's `Context` whose value is JSON `null` as `"@context": null`. The pipeline now refuses such a proof;
-    reissue it without that `Context`. The legacy JCS variant now refuses those options (under *Fixed*). A proof from
-    elsewhere that carries a null modeled member must be reissued without it.
+  - **Accept-set narrowing.** Through the pipeline, the RDFC suites, `bbs-2023` and the legacy suites' RDFC variant
+    verified a null `id` added to a proof that lacked one, which JSON-LD expansion refuses (JSON-LD 1.1 Processing
+    Algorithms and API, Expansion Algorithm step 13.4.3.1). They also verified a null `expires`, `challenge`,
+    `domain`, `nonce` or `previousProof` added the same way. The legacy JCS variant, which strips null members before
+    it signs, as zcap-dotnet does, verified a null modeled member, and it still accepts null extension members and
+    null document members. Through the pipeline every suite now refuses a null modeled member, under VC DI 1.0 §2.1
+    and §1.3; a suite called directly receives a model, which does not carry the received JSON. No suite in this
+    library creates a proof with a null modeled member, except that the legacy JCS variant wrote a caller's `Context`
+    whose value is JSON `null` as `"@context": null`. The pipeline now refuses such a proof; reissue it without that
+    `Context`. The legacy JCS variant now refuses those options (under *Fixed*). A proof from elsewhere that carries a
+    null modeled member must be reissued without it.
 
 ## [2.1.0] - 2026-11-22
 

@@ -179,22 +179,39 @@ public sealed class Issue100NullProofMemberTests
         }
     }
 
-    [BbsFact]
-    public async Task Bbs2023_Derivation_RefusesABaseProofWithANullMember()
+    // Every modeled member but cryptosuite, which base-proof selection reads first (the test below).
+    public static TheoryData<string> DerivationNullMembers() =>
+    [
+        "id", "type", "created", "expires", "verificationMethod", "proofPurpose", "challenge", "domain", "nonce",
+        "previousProof", "@context", "proofValue",
+    ];
+
+    [BbsTheory]
+    [MemberData(nameof(DerivationNullMembers))]
+    public async Task Bbs2023_Derivation_RefusesABaseProofWithANullMember(string member)
     {
+        string[] pointers = ["/credentialSubject/name"];
+        string message = $"The base proof member '{member}' is null.";
         var (suite, secured, _) = await BbsBaseAsync();
+        var (_, withId, _) = await BbsBaseAsync("urn:uuid:base-proof");
 
-        foreach (var member in new[] { "id", "expires", "challenge", "domain", "nonce", "previousProof", "@context" })
+        // A null added to a base proof without the member, and a null that replaces a signed value.
+        var added = () => suite.DeriveProof(WithProofMember(secured, member, null), pointers, new byte[4]);
+        added.Should().Throw<ProofGenerationException>().WithMessage(message);
+        var replaced = () => suite.DeriveProof(WithProofMember(withId, member, null), pointers, new byte[4]);
+        replaced.Should().Throw<ProofGenerationException>().WithMessage(message);
+
+        // DeriveProofById selects by id, so a null id fails selection first (the test below).
+        if (member != "id")
         {
-            var act = () => suite.DeriveProof(WithProofMember(secured, member, null), ["/credentialSubject/name"], new byte[4]);
+            var byId = () => suite.DeriveProofById(WithProofMember(withId, member, null), pointers, new byte[4], "urn:uuid:base-proof");
+            byId.Should().Throw<ProofGenerationException>().WithMessage(message);
+        }
 
-            act.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
-
-            if (!secured.GetProperty("proof").TryGetProperty(member, out _))
-            {
-                var escaped = () => suite.DeriveProof(WithEscapedNullMember(secured, member), ["/credentialSubject/name"], new byte[4]);
-                escaped.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
-            }
+        if (!secured.GetProperty("proof").TryGetProperty(member, out _))
+        {
+            var escaped = () => suite.DeriveProof(WithEscapedNullMember(secured, member), pointers, new byte[4]);
+            escaped.Should().Throw<ProofGenerationException>().WithMessage(message);
         }
     }
 
@@ -221,24 +238,6 @@ public sealed class Issue100NullProofMemberTests
     }
 
     [BbsFact]
-    public async Task Bbs2023_DerivationById_RefusesWhatDerivationRefuses()
-    {
-        var (suite, withId, _) = await BbsBaseAsync("urn:uuid:base-proof");
-
-        foreach (var member in new[] { "expires", "nonce", "previousProof", "@context" })
-        {
-            var act = () => suite.DeriveProofById(
-                WithProofMember(withId, member, null), ["/credentialSubject/name"], new byte[4], "urn:uuid:base-proof");
-            act.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
-        }
-
-        var untyped = () => suite.DeriveProofById(
-            Fx.Mutate(withId, node => node["proof"]!.AsObject().Remove("type")), ["/credentialSubject/name"], new byte[4],
-            "urn:uuid:base-proof");
-        untyped.Should().Throw<ProofGenerationException>().WithMessage("The base proof carries no type.");
-    }
-
-    [BbsFact]
     public async Task Bbs2023_Derivation_RefusesABaseProofWithoutType_AsVerificationDoes()
     {
         var (suite, secured, publicKey) = await BbsBaseAsync();
@@ -249,6 +248,12 @@ public sealed class Issue100NullProofMemberTests
         var act = () => suite.DeriveProof(untyped, ["/credentialSubject/name"], new byte[4]);
 
         act.Should().Throw<ProofGenerationException>().WithMessage("The base proof carries no type.");
+
+        var (_, withId, _) = await BbsBaseAsync("urn:uuid:base-proof");
+        var byId = () => suite.DeriveProofById(
+            Fx.Mutate(withId, node => node["proof"]!.AsObject().Remove("type")), ["/credentialSubject/name"], new byte[4],
+            "urn:uuid:base-proof");
+        byId.Should().Throw<ProofGenerationException>().WithMessage("The base proof carries no type.");
     }
 
     // Resolves every method to one key, authorized for assertionMethod.

@@ -9,9 +9,10 @@ namespace DataProofsDotnet.DataIntegrity;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Serialization uses the spec's camelCase member names and omits <c>null</c> members. So a model read from JSON
-/// cannot tell a member whose value is JSON <c>null</c> from an absent one; <see cref="DataIntegrityProofPipeline"/>
-/// refuses a proof that carries such a member (issue #100).
+/// Serialization uses the spec's camelCase member names and omits <c>null</c> members. A member whose value is JSON
+/// <c>null</c> reads as unset, as an absent one does (apart from <c>type</c>, whose absence reads as
+/// <c>DataIntegrityProof</c>), and is not written back; <see cref="DataIntegrityProofPipeline"/> refuses a proof that
+/// carries one (issue #100).
 /// Timestamps (<c>created</c>/<c>expires</c>) are stored as their verbatim wire strings
 /// — never re-formatted — because cross-stack canonical byte-equivalence depends on the
 /// exact characters that were signed.
