@@ -106,6 +106,28 @@ public sealed class Bbs2023LifecycleTests
     }
 
     [BbsFact]
+    public async Task Derive_PassesAscendingIndexes_WhateverThePointerOrder()
+    {
+        // NetCrypto 2.0.0's BBS DeriveProof refuses revealed indexes that are not strictly
+        // ascending (issue #101). The holder's pointer order, a repeated pointer included, must not
+        // reach it: the same selection in reverse order with a duplicate derives and verifies too.
+        var (sk, hmacKey) = KeyMaterial();
+        var suite = new Bbs2023Cryptosuite();
+        var secured = await CreateSecuredBaseAsync(suite, sk, hmacKey, WindMandatory());
+        string[] forward = ["/credentialSubject/sails/0", "/credentialSubject/sails/3", "/credentialSubject/boards/0", "/credentialSubject/boards/1"];
+        string[] reversed = [.. forward.Reverse(), forward[^1]];
+        var pk = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey);
+
+        var fromForward = suite.DeriveProof(secured, forward, Convert.FromHexString("113377aa"));
+        var fromReversed = suite.DeriveProof(secured, reversed, Convert.FromHexString("113377aa"));
+
+        VerifyReveal(suite, fromForward, pk).Verified.Should().BeTrue();
+        VerifyReveal(suite, fromReversed, pk).Verified.Should().BeTrue();
+        fromReversed.GetProperty("credentialSubject").GetRawText()
+            .Should().Be(fromForward.GetProperty("credentialSubject").GetRawText());
+    }
+
+    [BbsFact]
     public async Task Derive_TamperedDisclosedValue_FailsClosed()
     {
         var (sk, hmacKey) = KeyMaterial();
