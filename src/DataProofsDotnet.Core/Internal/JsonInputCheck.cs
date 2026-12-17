@@ -310,7 +310,8 @@ internal static class JsonInputCheck
     /// The name of the first member of <paramref name="proof"/> that <see cref="DataIntegrityProof"/> models and whose
     /// value is JSON <c>null</c>, or <c>null</c> when there is none (issue #100). The model reads such a member as
     /// absent and never writes it, so a proof carrying one would be checked and hashed as if the member were not there.
-    /// VC Data Integrity 1.0 §2.1 gives none of these members a null value. Extension members may be null. The names
+    /// VC Data Integrity 1.0 §2.1 gives none of these members a null value, apart from a proof's <c>@context</c>, which it
+    /// does not define. Extension members may be null. The names
     /// come from source-generated metadata, without reflection, so the returned name is always one of the model's own.
     /// </summary>
     /// <param name="proof">A proof object as read from JSON.</param>

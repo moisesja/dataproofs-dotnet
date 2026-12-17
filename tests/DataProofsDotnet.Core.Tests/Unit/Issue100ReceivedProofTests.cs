@@ -197,6 +197,10 @@ public class Issue100ReceivedProofTests
             new ProofVerificationOptions { VerificationTime = DateTimeOffset.Parse("2028-01-01T00:00:00Z") }));
         expired.Reason.Should().Be(ProofProblemCodes.ProofExpired);
 
+        var malformed = SingleProblem(Pipeline.Verify(
+            Fx.Mutate(WithProofMember(secured, "nonce", null), node => node["proof"]!["expires"] = "not a dateTimeStamp"), key));
+        malformed.Message.Should().Be("The proof 'expires' is not a valid dateTimeStamp.");
+
         // Without an expectation they do not meet, the same proofs are refused as malformed.
         foreach (var member in new[] { "domain", "challenge", "nonce" })
         {
@@ -218,6 +222,22 @@ public class Issue100ReceivedProofTests
 
         problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError);
         problem.Message.Should().Be(NullMember(member));
+    }
+
+    [Theory]
+    [MemberData(nameof(Suites))]
+    public void NullUnderAnEscapedName_IsRefusedAsMalformed(string suite, KeyType keyType)
+    {
+        // The name is compared unescaped, as JCS and the model read it. The escape is built at run time, so no tool
+        // decodes it before it reaches the parser (lessons 2026-10-27).
+        var escapedName = "exp" + @"\u" + "0069" + "res";
+        var text = SignOverReceivedBytes(suite, keyType, "expires").GetRawText();
+        text.Should().Contain("\"expires\":null");
+        var secured = Parse(text.Replace("\"expires\":null", "\"" + escapedName + "\":null", StringComparison.Ordinal));
+        secured.GetProperty("proof").GetRawText().Should().Contain(escapedName);
+        SpecVerify(secured, keyType).Should().BeTrue("the signer signed the null, and JCS reads the escaped name as expires");
+
+        SingleProblem(Pipeline.Verify(secured, PublicKey(keyType))).Message.Should().Be(NullMember("expires"));
     }
 
     [Theory]
@@ -321,8 +341,16 @@ public class Issue100ReceivedProofTests
         var model = secured.GetProperty("proof").Deserialize(DataProofsJsonOptions.ProofTypeInfo)!;
         var document = Fx.Mutate(secured, node => node.Remove("proof"));
 
-        CryptosuiteRegistry.CreateDefault().GetByName(suite)!.VerifyProof(document, model, PublicKey(keyType))
-            .Verified.Should().BeTrue();
+        var direct = CryptosuiteRegistry.CreateDefault().GetByName(suite)!;
+        direct.VerifyProof(document, model, PublicKey(keyType)).Verified.Should().BeTrue();
+
+        // A member the model carries and the signed proof lacks is hashed, so the signature fails.
+        var extended = model with
+        {
+            AdditionalProperties = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["note"] = Parse("\"added\"") },
+        };
+        direct.VerifyProof(document, extended, PublicKey(keyType)).Problems.Should().ContainSingle()
+            .Which.Reason.Should().Be(ProofProblemCodes.CryptographicVerificationFailed);
     }
 
     // ------------------------------------------------------------------ helpers

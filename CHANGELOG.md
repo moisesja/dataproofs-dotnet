@@ -236,7 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads it: one whose modeled member is JSON `null` ("The base proof member '<name>' is null."), and one with no
   `type` member ("The base proof carries no type."), with `ProofGenerationException`. It read the base proof through
   the model, which reads a null member as absent and supplies a missing `type`, so such a base proof derived a proof
-  without the null and with a `type`.
+  without the null and with a `type`. A null `cryptosuite`, and under `DeriveProofById` a null `id`, still fail
+  base-proof selection first, with its message.
   [Issue #100](https://github.com/moisesja/dataproofs-dotnet/issues/100)
 
 - The legacy suites refuse, with `ProofGenerationException`, to create a proof that would carry a modeled member as
@@ -523,14 +524,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `id`, `type`, `cryptosuite`, `created`, `expires`, `verificationMethod`, `proofPurpose`, `challenge`, `domain`,
     `nonce`, `previousProof`, `@context` or `proofValue` is JSON `null` as `PROOF_VERIFICATION_ERROR`, with the message
     "The proof member '<name>' is null.", for every suite, even when its signer signed the `null`. VC DI 1.0 §2.1
-    gives none of these members a null value. The proof's verification method is not resolved. A check that refused
-    the proof before keeps its result: a missing or null `type`, `verificationMethod` or `proofPurpose`; a
-    `proofPurpose`, `domain` or `challenge` that does not match the verifier's expectation; an expired proof; an
-    unsupported suite. Extension members may still be null.
+    gives none of these members a null value, apart from `@context`, which it does not define for a proof. A null
+    `@context` is refused with them: the model reads it as absent, where the JCS suites' Verify Proof step 4 reads it
+    as present. The proof's verification method is not resolved. A check that refused the proof before keeps its
+    result: a missing or null `type`, `verificationMethod` or `proofPurpose`; a `proofPurpose`, `domain` or
+    `challenge` that does not match the verifier's expectation; a malformed or reached `expires`; an unsupported
+    suite. Extension members may still be null.
   - **Accept-set narrowing.** The RDFC suites, `bbs-2023` and the legacy suites' RDFC variant verified a proof whose
     `id` is null, which JSON-LD expansion refuses (JSON-LD 1.1 Processing Algorithms and API, Expansion Algorithm step
-    13.4.3.1). The legacy JCS variant, which strips null members before it signs, as zcap-dotnet does, verified any
-    null member. Through the pipeline every suite now refuses them all. No suite in this library creates a proof with a null member,
+    13.4.3.1). They also verified the other null members, as a verifier that follows only those suites' algorithms
+    does; they now refuse them, under VC DI 1.0 §2.1 and §1.3. The legacy JCS variant, which strips null members
+    before it signs, as zcap-dotnet does, verified a null modeled member; through the pipeline it now refuses one, and
+    it still accepts null extension members and null document members. No suite in this library creates a proof with a null member,
     except that the legacy JCS variant wrote a caller's `Context` holding a JSON null element as `"@context": null`.
     The pipeline now refuses such a proof; reissue it without that `Context`. The legacy suites now refuse those
     options (under *Fixed*). A proof from elsewhere that carries a null member must be reissued without it.

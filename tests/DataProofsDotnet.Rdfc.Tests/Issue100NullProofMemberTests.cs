@@ -45,6 +45,18 @@ public sealed class Issue100NullProofMemberTests
     private static JsonElement WithProofMember(JsonElement secured, string member, JsonNode? value)
         => Fx.Mutate(secured, node => node["proof"]!.AsObject()[member] = value);
 
+    // Adds "<member>": null to the proof under an escaped spelling of the member's name: its second character as a
+    // JSON escape, built at run time so no tool decodes it before the parser sees it (lessons 2026-10-27).
+    private static JsonElement WithEscapedNullMember(JsonElement secured, string member)
+    {
+        var escapedName = member[..1] + @"\u" + ((int)member[1]).ToString("X4") + member[2..];
+        var text = secured.GetRawText();
+        var at = text.IndexOf("\"proof\":{", StringComparison.Ordinal) + "\"proof\":{".Length;
+        var escaped = Parse(text[..at] + "\"" + escapedName + "\":null," + text[at..]);
+        escaped.GetProperty("proof").GetRawText().Should().Contain(escapedName);
+        return escaped;
+    }
+
     private static ProofProblem SingleProblem(DocumentVerificationResult result)
     {
         result.Verified.Should().BeFalse();
@@ -88,6 +100,9 @@ public sealed class Issue100NullProofMemberTests
         (await Pipeline.VerifyAsync(secured, resolver)).Verified.Should().BeTrue();
         SingleProblem(await Pipeline.VerifyAsync(WithProofMember(secured, member, null), resolver))
             .Message.Should().Be(NullMember(member));
+
+        // The member name is compared unescaped.
+        SingleProblem(Pipeline.Verify(WithEscapedNullMember(secured, member), publicKey)).Message.Should().Be(NullMember(member));
     }
 
     [Fact]
@@ -115,11 +130,12 @@ public sealed class Issue100NullProofMemberTests
             PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey));
     }
 
-    private static async Task<(Bbs2023Cryptosuite Suite, JsonElement Secured, PublicKeyMaterial PublicKey)> BbsBaseAsync()
+    private static async Task<(Bbs2023Cryptosuite Suite, JsonElement Secured, PublicKeyMaterial PublicKey)> BbsBaseAsync(string? proofId = null)
     {
         var (sk, hmac, publicKey) = BbsKeys();
         var suite = new Bbs2023Cryptosuite();
-        var proof = await suite.CreateBaseProofAsync(Parse(Document), Options(Bbs2023Cryptosuite.CryptosuiteName), sk, hmac, ["/issuer"]);
+        var proof = await suite.CreateBaseProofAsync(
+            Parse(Document), Options(Bbs2023Cryptosuite.CryptosuiteName) with { Id = proofId }, sk, hmac, ["/issuer"]);
         var secured = Fx.Mutate(Parse(Document), node => node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
         return (suite, secured, publicKey);
     }
@@ -173,7 +189,35 @@ public sealed class Issue100NullProofMemberTests
             var act = () => suite.DeriveProof(WithProofMember(secured, member, null), ["/credentialSubject/name"], new byte[4]);
 
             act.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
+
+            if (!secured.GetProperty("proof").TryGetProperty(member, out _))
+            {
+                var escaped = () => suite.DeriveProof(WithEscapedNullMember(secured, member), ["/credentialSubject/name"], new byte[4]);
+                escaped.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
+            }
         }
+    }
+
+    [BbsFact]
+    public async Task Bbs2023_Derivation_ANullCryptosuiteOrSelectedId_FailsBaseProofSelectionFirst()
+    {
+        // Base-proof selection reads cryptosuite and, by id, the id; a null there matches no base proof, as before.
+        const string NoMatch = "The secured base document carries no matching bbs-2023 base proof.";
+        var (suite, secured, _) = await BbsBaseAsync();
+        var (_, withId, _) = await BbsBaseAsync("urn:uuid:base-proof");
+        suite.DeriveProofById(withId, ["/credentialSubject/name"], new byte[4], "urn:uuid:base-proof").GetProperty("proof")
+            .TryGetProperty("proofValue", out _).Should().BeTrue("the control derives");
+
+        var nullCryptosuite = () => suite.DeriveProof(WithProofMember(secured, "cryptosuite", null), ["/credentialSubject/name"], new byte[4]);
+        nullCryptosuite.Should().Throw<ProofGenerationException>().WithMessage(NoMatch);
+
+        var nullCryptosuiteById = () => suite.DeriveProofById(
+            WithProofMember(withId, "cryptosuite", null), ["/credentialSubject/name"], new byte[4], "urn:uuid:base-proof");
+        nullCryptosuiteById.Should().Throw<ProofGenerationException>().WithMessage(NoMatch);
+
+        var nullId = () => suite.DeriveProofById(
+            WithProofMember(withId, "id", null), ["/credentialSubject/name"], new byte[4], "urn:uuid:base-proof");
+        nullId.Should().Throw<ProofGenerationException>().WithMessage(NoMatch);
     }
 
     [BbsFact]
