@@ -87,6 +87,8 @@ public static class JwkConversion
     /// <summary>Build a private <see cref="Jwk"/> from a NetCrypto <see cref="KeyPair"/>.</summary>
     /// <param name="keyPair">The key pair (private key included).</param>
     /// <param name="kid">Optional key identifier to carry on the resulting JWK.</param>
+    /// <exception cref="ArgumentException">When the private key's length is wrong for the key type
+    /// (naming <c>privateKey</c>), or the public key's is (naming <c>publicKey</c>).</exception>
     public static Jwk ToPrivateJwk(KeyPair keyPair, string? kid = null)
     {
         ArgumentNullException.ThrowIfNull(keyPair);

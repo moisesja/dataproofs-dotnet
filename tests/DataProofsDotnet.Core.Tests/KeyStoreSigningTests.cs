@@ -35,7 +35,8 @@ public class KeyStoreSigningTests
         using var store = RecordingKeyStore.InMemory();
 
         // Setup phase: import only.
-        var info = await store.ImportKeyAsync("signing-key", Fx.SeedKey(0x21, keyType));
+        using var keyPair = Fx.SeedKey(0x21, keyType);
+        var info = await store.ImportKeyAsync("signing-key", keyPair);
         store.ClearCalls();
 
         // Production phase: key-store-backed signer -> proof -> verify.
@@ -59,6 +60,49 @@ public class KeyStoreSigningTests
                 || call == nameof(ICapableKeyStore.CreateSignerAsync)
                 || call == nameof(ICapableKeyStore.GetInfoAsync));
         store.Calls.Should().Contain(nameof(ICapableKeyStore.SignAsync));
+    }
+
+    // The suites sign the proof configuration's hash followed by the document's hash: 64 bytes under
+    // SHA-256 (Ed25519, P-256) and 96 under SHA-384 (P-384).
+    [Theory]
+    [InlineData(EddsaJcs2022Cryptosuite.CryptosuiteName, KeyType.Ed25519, "ed25519", 64)]
+    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P256, "es256-p1363", 64)]
+    [InlineData(EcdsaJcs2019Cryptosuite.CryptosuiteName, KeyType.P384, "es384-p1363", 96)]
+    public async Task ADocumentFarLongerThanAStoreSignersInputBound_SignsAndVerifies(
+        string cryptosuite, KeyType keyType, string algorithm, int hashPairLength)
+    {
+        // A NetCrypto 2.0.0 store signer refuses data longer than the MaxInputBytes of the Sign
+        // capability it was created with (issue #101). This one is created as for a store that
+        // advertises only the hash pair's length, and it still signs a proof over a document a
+        // thousand times longer, because the suite hands the signer the hashes, not the document.
+        // (A document cannot exceed CapableInMemoryKeyStore's own 1 MiB bound here: NetCid refuses
+        // to JCS-canonicalize more than 1 MiB.)
+        using var store = RecordingKeyStore.InMemory();
+        using var keyPair = Fx.SeedKey(0x22, keyType);
+        var info = await store.ImportKeyAsync("signing-key", keyPair);
+        var advertised = (await store.GetCapabilitiesAsync())
+            .Find(keyType, KeyStoreOperation.Sign, new KeyStoreAlgorithmId(algorithm));
+        advertised.Should().NotBeNull();
+        var signer = new KeyInstanceSigner(store, info, advertised! with { MaxInputBytes = hashPairLength });
+        var overBound = () => signer.SignAsync(new byte[hashPairLength + 1]);
+        (await overBound.Should().ThrowExactlyAsync<ArgumentException>()).Which.ParamName.Should().Be("data");
+
+        var document = Fx.Mutate(
+            UnsignedDocument(), node => node["credentialSubject"]!["note"] = new string('a', hashPairLength * 1000));
+        store.ClearCalls();
+        var secured = await Pipeline.AddProofAsync(
+            document,
+            new DataIntegrityProof
+            {
+                Cryptosuite = cryptosuite,
+                Created = "2026-01-02T00:00:00Z",
+                VerificationMethod = "did:example:store#signing-key",
+                ProofPurpose = ProofPurposes.AssertionMethod,
+            },
+            signer);
+
+        store.Calls.Should().Contain(nameof(ICapableKeyStore.SignAsync));
+        Pipeline.Verify(secured, PublicKeyMaterial.FromRaw(keyType, info.PublicKey)).Verified.Should().BeTrue();
     }
 
     [Fact]

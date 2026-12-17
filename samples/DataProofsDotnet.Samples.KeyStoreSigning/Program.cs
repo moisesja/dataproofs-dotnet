@@ -13,13 +13,15 @@ using NetCrypto;
 // DataProofsDotnet Samples — KeyStore signing (no key surrender)
 // ============================================================
 // AC-8: a signer backed by a NON-EXPORTING key store is sufficient for EVERY signature-bearing
-// artifact this library produces. NetCrypto's ICapableKeyStore has no key-export method: its
+// artifact this library produces, within the signing-input bound its store advertises (step 0
+// below). NetCrypto's ICapableKeyStore has no key-export method: its
 // key-using operations take a request that names the key instance (SignAsync(KeySignRequest),
 // CreateSignerAsync(alias, instanceId, algorithm), …), and the ISigner it hands back surfaces only
 // the public key and SignAsync. So "no key surrender" is structural: there is nothing to export.
 // (NetCrypto 2.0.0 removed the alias-only IKeyStore / InMemoryKeyStore layer this sample used
 // before; CapableInMemoryKeyStore is its in-memory store, for tests and development.)
-// This sample drives all four families from ONE store-backed signer:
+// This sample drives all four families from ONE store-backed signer, and the SD-JWT's Key Binding
+// JWT from a second store key (the holder's):
 //   * a Data Integrity proof (eddsa-jcs-2022),
 //   * a compact JWS,
 //   * an SD-JWT with a Key Binding JWT, and
@@ -33,18 +35,35 @@ var crypto = new DefaultCryptoProvider();
 using var keyStore = new CapableInMemoryKeyStore(keyGen, crypto);
 ICapableKeyStore store = keyStore;
 
-// Generating is a mutation: it takes a fresh operation id, which makes a retry safe. The result's
-// Info carries the key instance id that every later request names.
+// Generating is a mutation. Mint one operation id for it and keep it: to retry this generation,
+// send the same request under the same id, and the store returns the original result (Replayed is
+// true) instead of creating a second key. A new id would be a new mutation, not a retry. The
+// result's Info carries the key instance id that every later request names.
 const string alias = "issuer-key";
 KeyMutationResult generated = await store.GenerateAsync(
     new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), alias, KeyType.Ed25519));
 StoredKeyInfo info = generated.Info;
 ISigner signer = await store.CreateSignerAsync(alias, info.InstanceId, KeyStoreAlgorithms.Ed25519);
 
+// ----------------------------------------------------------- 0. The signer's input bound
+// A store signer refuses signing input longer than the MaxInputBytes its store advertises for the
+// key's Sign capability, with ArgumentException (ParamName "data"); the JWS, JWT, SD-JWT, VC-JOSE,
+// COSE_Sign1, CWT and VC-COSE signing APIs let it reach the caller unchanged. The bound is the
+// store's (CapableInMemoryKeyStore advertises 1 MiB; another store can advertise another), and it
+// applies to the encoded signing input: for a JWS, BASE64URL(header) "." BASE64URL(payload), about
+// 4/3 of the payload plus the header; for a COSE_Sign1, the Sig_structure, the payload plus its
+// framing. The Data Integrity suites that take an ISigner sign a fixed-size pair of hashes, so the
+// document's size does not count against it.
+KeyStoreCapability signCapability = (await store.GetCapabilitiesAsync())
+    .Find(info.KeyType, KeyStoreOperation.Sign, KeyStoreAlgorithms.Ed25519)
+    ?? throw new InvalidOperationException("The store does not advertise Ed25519 signing.");
+int maxSigningInput = signCapability.MaxInputBytes;
+
 Console.WriteLine("=== KeyStore-backed signing (one non-exporting signer, four artifact families) ===");
 Console.WriteLine($"  stored key: alias={info.Alias}, type={info.KeyType}, public={info.MultibasePublicKey[..16]}...");
 Console.WriteLine($"  the ICapableKeyStore interface exposes no key-export method");
 Console.WriteLine($"  the ISigner surfaces only the public key ({signer.PublicKey.Length} bytes) + SignAsync");
+Console.WriteLine($"  [0] signing-input bound   {maxSigningInput} bytes (this store's {signCapability.Algorithm} Sign capability)");
 Console.WriteLine();
 
 string multibase = info.MultibasePublicKey;
@@ -85,7 +104,10 @@ Jwk publicJwk = JwkConversion.ToPublicJwk(info.KeyType, info.PublicKey, vm);
 byte[] jwsPayload = Encoding.UTF8.GetBytes("""{"hello":"jws"}""");
 string compactJws = await JwsBuilder.BuildCompactAsync(jwsPayload, jwsSigner);
 JwsParseResult jwsResult = JwsParser.ParseCompact(compactJws, _ => publicJwk, joseCrypto);
-Console.WriteLine($"  [2] Compact JWS           verified: alg={jwsResult.SignatureAlgorithm}, kid={jwsResult.SignerKid[..16]}...");
+// The signing input is everything before the signature, the last '.'-separated segment.
+int jwsSigningInput = compactJws.LastIndexOf('.');
+Console.WriteLine($"  [2] Compact JWS           verified: alg={jwsResult.SignatureAlgorithm}, kid={jwsResult.SignerKid[..16]}..., signing input {jwsSigningInput} of {maxSigningInput} bytes");
+Check(jwsSigningInput <= maxSigningInput, "the JWS signing input is within the signer's bound");
 Check(jwsResult.SignatureAlgorithm == JoseAlgorithms.EdDSA, "store-signed JWS reports EdDSA");
 Check(jwsResult.PayloadBytes.AsSpan().SequenceEqual(jwsPayload), "store-signed JWS round-trips the payload");
 

@@ -86,7 +86,10 @@ using var store = new CapableInMemoryKeyStore(keyGen, cryptoProvider);
 StoredKeyInfo info;
 using (var material = TransferableKeyMaterial.FromKeyPair(issuerKey))
 {
-    // Import is a mutation: a fresh operation id makes a retry safe. The store keeps its own copy.
+    // Import is a mutation. Mint one operation id for it and reuse it only for this import. If the
+    // outcome is unknown (KeyStoreException with KeyStoreError.OutcomeUnknown), ask
+    // GetMutationOutcomeAsync(KeyMutationKind.Import, operationId) whether the store took the key,
+    // rather than sending the private key again. The store keeps its own copy.
     info = (await store.ImportAsync(
         new KeyImportRequest(new KeyOperationId(Guid.NewGuid().ToString()), "issuer", material))).Info;
 }

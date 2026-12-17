@@ -67,9 +67,11 @@ try
     using var keyStore = new CapableInMemoryKeyStore(
         keyGen, new DefaultCryptoProvider(), new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256));
     const string issuerAlias = "bbs-issuer";
-    // Generating is a mutation: it takes a fresh operation id, which makes a retry safe. The
-    // result's Info carries the key instance id that every later request names, so a request
-    // made after the alias was deleted and re-created fails instead of using the new key.
+    // Generating is a mutation. Mint one operation id for it and keep it: to retry this
+    // generation, send the same request under the same id, and the store returns the original
+    // result (Replayed is true) instead of creating a second key. A new id would be a new mutation,
+    // not a retry. The result's Info carries the key instance id that every later request names,
+    // so a request made after the alias was deleted and re-created fails instead of using the new key.
     KeyMutationResult generated = await keyStore.GenerateAsync(
         new KeyGenerateRequest(new KeyOperationId(Guid.NewGuid().ToString()), issuerAlias, KeyType.Bls12381G2));
     StoredKeyInfo issuerKey = generated.Info;

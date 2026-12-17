@@ -52,7 +52,8 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (sk, _) = KeyMaterial();
         var store = RecordingCapableKeyStore.WithBbs();
-        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        using var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk);
+        var info = await store.ImportKeyAsync(Alias, keyPair);
         store.ClearCalls();
         return (store, info);
     }
@@ -129,7 +130,8 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (sk, hmacKey) = KeyMaterial();
         using var store = RecordingCapableKeyStore.WithBbs();
-        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        using var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk);
+        var info = await store.ImportKeyAsync(Alias, keyPair);
         var suite = new Bbs2023Cryptosuite();
         var document = WindDoc();
         string[] mandatory = allMandatory ? [""] : ["/issuer", "/credentialSubject/sailNumber"];
@@ -258,7 +260,8 @@ public sealed class Bbs2023KeyStoreTests
         var (sk, hmacKey) = KeyMaterial();
         var (store, info) = await StoreWithVectorKeyAsync();
         await store.DeleteAsync(new KeyDeleteRequest(RecordingCapableKeyStore.NewOperationId(), Alias, info.InstanceId));
-        var reimported = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        using var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk);
+        var reimported = await store.ImportKeyAsync(Alias, keyPair);
         reimported.InstanceId.Should().NotBe(info.InstanceId);
         store.ClearCalls();
 
@@ -274,7 +277,8 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (_, hmacKey) = KeyMaterial();
         using var store = RecordingCapableKeyStore.WithBbs();
-        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.Generate(KeyType.Ed25519));
+        using var keyPair = Fx.KeyGen.Generate(KeyType.Ed25519);
+        var info = await store.ImportKeyAsync(Alias, keyPair);
         store.ClearCalls();
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
@@ -289,7 +293,8 @@ public sealed class Bbs2023KeyStoreTests
     {
         var (sk, hmacKey) = KeyMaterial();
         using var store = new RecordingCapableKeyStore(new CapableInMemoryKeyStore(Fx.KeyGen, Fx.Crypto, bbsProvider: null));
-        var info = await store.ImportKeyAsync(Alias, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk));
+        using var keyPair = Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk);
+        var info = await store.ImportKeyAsync(Alias, keyPair);
 
         var act = () => new Bbs2023Cryptosuite().CreateBaseProofAsync(
             WindDoc(), BaseOptions(), store, Alias, info.InstanceId, hmacKey, WindMandatory());

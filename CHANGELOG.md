@@ -262,6 +262,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the result's `Info`; import through `TransferableKeyMaterial.FromKeyPair` and
   `ImportAsync(new KeyImportRequest(...))`; create a signer with
   `CreateSignerAsync(alias, info.InstanceId, algorithm)`; and drop `!.Value` from `info.InstanceId`.
+  Mint one `KeyOperationId` per logical mutation (a GUID is the usual choice) and reuse it only to
+  retry that mutation: the store then returns the original result with `Replayed` set instead of
+  applying the mutation again. For an import whose outcome is unknown (`KeyStoreException` with
+  `KeyStoreError.OutcomeUnknown`), ask `GetMutationOutcomeAsync(KeyMutationKind.Import, operationId)`
+  rather than resubmitting the private key.
   One call keeps compiling with another meaning: through `ICapableKeyStore`,
   `GetInfoAsync(alias, default)` now binds to the alias-only overload and returns whatever key the
   alias holds; write `GetInfoAsync(alias, instanceId: id)` where you rely on the instance check.
@@ -275,10 +280,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ecdsa-jcs-2019`, JWS and COSE_Sign1 signing were tested with both. No member of this library's API changes: the
   `bbs-2023` key-store overload of `CreateBaseProofAsync` already took an `ICapableKeyStore`, an alias
   and a `KeyInstanceId`.
+  A store signer also bounds its input. The `KeyInstanceSigner` that
+  `CapableInMemoryKeyStore.CreateSignerAsync` returns refuses signing input longer than the
+  `MaxInputBytes` its store advertises for the key's Sign capability. Read the bound with
+  `(await store.GetCapabilitiesAsync()).Find(keyType, KeyStoreOperation.Sign, algorithm)`, then the
+  capability's `MaxInputBytes`, as the KeyStoreSigning sample does. `CapableInMemoryKeyStore` advertises 1,048,576 bytes for each of its
+  Sign capabilities; that is this store's bound, not one of this library's, and another store can
+  advertise another. The bound applies to the encoded signing input. For a JWS that is
+  `BASE64URL(header).BASE64URL(payload)`, about 4/3 of the payload plus the header, so a 786,432-byte
+  payload gives a signing input over 1,048,576 bytes. For a COSE_Sign1 it is the Sig_structure, the
+  payload plus its framing, so a 1,048,576-byte payload is over that bound. Over the bound, the signer's `ArgumentException`
+  (`ParamName` `data`) reaches the caller unchanged from `JwsBuilder.BuildCompactAsync` and
+  `BuildJsonAsync`, `JwtHandler.SignAsync`, `SdJwtIssuer.IssueAsync`, the KB-JWT of
+  `SdJwtHolder.CreatePresentationWithKeyBindingAsync`, `VcJose.EnvelopeCredentialAsync`,
+  `CoseSign1.SignAsync`, `Cwt.SignAsync` and `VcCose.EnvelopeCredentialAsync`. NetCrypto 1.9.1's
+  `KeyStoreSigner` over `InMemoryKeyStore` had no such bound: through it, each of these APIs signed an
+  input longer than 1,048,576 bytes. The Data Integrity suites that take an `ISigner` (all but
+  `bbs-2023`) sign a fixed-size pair of hashes, 64 or 96 bytes, not the document, so a bound of at
+  least that size does not limit the documents they sign.
   [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
 
-- **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the first six changes below
-  has a test that fails on NetCrypto 1.9.1, the previous floor. The seventh is this library's own
+- **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the first seven changes below
+  has a test that fails on NetCrypto 1.9.1, the previous floor. The eighth is this library's own
   response to one of them.
   [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
   - An EC JWK whose `x` or `y` is not the curve's full coordinate width is refused (RFC 7518
@@ -317,6 +340,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Jose `JwkConversion.ToPublicJwk` refuses an Ed25519, X25519 or BLS12-381 G1 or G2 key whose
     length is wrong for its key type with an `ArgumentException`, where NetCrypto 1.9.1 returned a
     JWK. A wrong-length EC key was already refused.
+  - Jose `JwkConversion.ToPrivateJwk` refuses a key pair whose private key is one byte short with an
+    `ArgumentException` naming `privateKey`, for each key type tested (Ed25519, X25519, P-256, P-384,
+    P-521, secp256k1 and BLS12-381 G1 and G2); NetCrypto 1.9.1 returned a JWK whose `d` was that short
+    key. A public key one byte short is refused with an `ArgumentException` naming `publicKey`;
+    NetCrypto 1.9.1 refused it the same way for the EC key types and returned a JWK whose `x` was the
+    short key for Ed25519, X25519 and BLS12-381 G1 and G2.
   - Core `PublicKeyMaterial.FromRaw` with a `KeyType` value outside the enum still throws
     `ArgumentException`, now naming `keyType` instead of `keyBytes`.
   - Core `PublicKeyMaterial.FromJsonWebKey` with an unsupported `kty` or `crv` still throws
