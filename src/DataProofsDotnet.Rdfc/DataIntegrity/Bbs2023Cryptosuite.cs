@@ -1693,7 +1693,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         }
 
         // What the pipeline refuses when it reads a proof, derivation refuses too: the model reads a null member as
-        // absent and defaults a missing type, so either would otherwise pass unseen into the derived proof (issue #100).
+        // absent and supplies a missing type, so derivation would not see either (issue #100).
         if (JsonInputCheck.NullProofMember(proofElement, RdfcJson.ProofTypeInfo) is { } nullMember)
         {
             throw new ProofGenerationException($"The base proof member '{nullMember}' is null.");

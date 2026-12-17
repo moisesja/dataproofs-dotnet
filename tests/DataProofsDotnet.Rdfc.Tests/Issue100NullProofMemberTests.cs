@@ -221,6 +221,24 @@ public sealed class Issue100NullProofMemberTests
     }
 
     [BbsFact]
+    public async Task Bbs2023_DerivationById_RefusesWhatDerivationRefuses()
+    {
+        var (suite, withId, _) = await BbsBaseAsync("urn:uuid:base-proof");
+
+        foreach (var member in new[] { "expires", "nonce", "previousProof", "@context" })
+        {
+            var act = () => suite.DeriveProofById(
+                WithProofMember(withId, member, null), ["/credentialSubject/name"], new byte[4], "urn:uuid:base-proof");
+            act.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
+        }
+
+        var untyped = () => suite.DeriveProofById(
+            Fx.Mutate(withId, node => node["proof"]!.AsObject().Remove("type")), ["/credentialSubject/name"], new byte[4],
+            "urn:uuid:base-proof");
+        untyped.Should().Throw<ProofGenerationException>().WithMessage("The base proof carries no type.");
+    }
+
+    [BbsFact]
     public async Task Bbs2023_Derivation_RefusesABaseProofWithoutType_AsVerificationDoes()
     {
         var (suite, secured, publicKey) = await BbsBaseAsync();

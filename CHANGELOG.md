@@ -509,8 +509,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The JCS suites verify the proof as received.** Through `DataIntegrityProofPipeline`, `eddsa-jcs-2022` and
   `ecdsa-jcs-2019` hashed a re-serialization of the `DataIntegrityProof` read from a proof, not the proof with only
-  `proofValue` removed (VC DI EdDSA and ECDSA Cryptosuites v1.0, §3.3.2 step 2 and §3.3.5). The model writes no member
-  whose value is null. So anyone could add `"id": null`, `"created": null`, `"expires": null`, `"challenge": null`,
+  `proofValue` removed (VC DI EdDSA and ECDSA Cryptosuites v1.0, §3.3.2 step 2 and §3.3.5). The model does not write
+  back a member that was null in the received proof. So anyone could add `"id": null`, `"created": null`, `"expires": null`, `"challenge": null`,
   `"domain": null`, `"nonce": null`, `"previousProof": null` or `"@context": null` to a signed proof that lacked the
   member, without the key, and `Verify` and `VerifyAsync` still reported the proof verified. A conforming verifier
   rejects it. The signed document and the signed proof options could not be changed this way. Every release from 1.0.0
@@ -532,14 +532,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     suite. Extension members may still be null.
   - **Accept-set narrowing.** The RDFC suites, `bbs-2023` and the legacy suites' RDFC variant verified a proof whose
     `id` is null, which JSON-LD expansion refuses (JSON-LD 1.1 Processing Algorithms and API, Expansion Algorithm step
-    13.4.3.1). They also verified a proof with any other null modeled member. The legacy JCS variant, which strips
+    13.4.3.1). The RDFC suites also verified a null `expires`, `challenge`, `domain`, `nonce` or `previousProof` added
+    to a proof that lacked the member. The legacy JCS variant, which strips
     null members before it signs, as zcap-dotnet does, verified a null modeled member and still accepts null extension
     members and null document members. Through the pipeline every suite now refuses a null modeled member, under
-    VC DI 1.0 §2.1 and §1.3; a suite called directly receives a model, which cannot show the null. No suite in this
-    library creates a proof with a null member, except that the legacy JCS variant wrote a caller's `Context` whose
-    value is JSON `null` as `"@context": null`.
-    The pipeline now refuses such a proof; reissue it without that `Context`. The legacy suites now refuse those
-    options (under *Fixed*). A proof from elsewhere that carries a null member must be reissued without it.
+    VC DI 1.0 §2.1 and §1.3; a suite called directly receives a model, which does not carry the received JSON. No suite in this library creates a proof with a null modeled member, except that the legacy JCS variant
+    wrote a caller's `Context` whose value is JSON `null` as `"@context": null`. The pipeline now refuses such a proof;
+    reissue it without that `Context`. The legacy JCS variant now refuses those options (under *Fixed*). A proof from
+    elsewhere that carries a null modeled member must be reissued without it.
 
 ## [2.1.0] - 2026-11-22
 

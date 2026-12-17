@@ -59,8 +59,8 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
 - **Same-class sweep** (read-only sub-agent, programs under `scratchpad/i100/sweep/`, each run):
   - RDFC suites, `bbs-2023` (base and derived verification) and the legacy RDFC variant hash the model too. A null
     `id` is the one observable case there: the pipeline accepts `"id": null`, while JSON-LD expansion of the received
-    proof (this library's canonicalizer) refuses it, per step 13.4.3.1 above. Other nulls do not change what those
-    suites hash.
+    proof (this library's canonicalizer) refuses it, per step 13.4.3.1 above. Other null proof members did not change
+    those suites' results.
   - The legacy JCS variant strips null object members before signing, by design (zcap-dotnet's convention,
     `JcsNullMemberByteIdentityTests`); zcap-dotnet never emits a JSON null for a modeled proof member and calls the
     suites directly, not the pipeline. Not this defect.
@@ -68,7 +68,7 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
     whose modeled member is `null`, and one without `type` (the model defaults it).
   - Creation: every suite returns the configuration it signed plus `proofValue`, through the same serializer, and
     the pipeline emits that. One gap: the legacy JCS variant emits `"@context": null` when the caller's options
-    carry a `Context` holding a JSON null element (it strips nulls when signing, so the proof is self-consistent);
+    carry a `Context` whose value is JSON `null` (it strips nulls when signing, so the proof is self-consistent);
     once verification refuses a null member, the library would emit a proof its own pipeline refuses.
   - Proof sets and chains embed predecessor proofs as received bytes on both paths; no model round-trip.
 
@@ -102,6 +102,12 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
    - Placement: after the type/method/purpose presence check, the purpose, domain, challenge and expiry checks and
      suite dispatch, before previous-proof matching and key resolution. Inputs those steps already refuse keep their
      documented codes (lessons 2026-12-06); a malformed proof never reaches the resolver.
+   - `@context`: §2.1 does not define a proof's `@context` (adversarial pass 1). A null one is refused with the
+     others because the model reads it as absent, where the JCS suites' Verify Proof step 4 reads it as present. A
+     JCS verifier following step 4 alone accepts a signer-signed `"@context":null` over a document whose own
+     `@context` is null; base refused that proof too (the signature did not verify), and JCS creation refuses such a
+     document (PR #62). For the RDFC suites a null proof `@context` is replaced by their Proof Configuration step 4.
+     Owner decision open: keep the uniform rule (recommended) or exempt `@context` for the RDF suites.
    - Lost: JCS-only (leaves the RDF suites' `"id": null`, which expansion refuses, accepted); refusing during
      deserialization in the type info (changes `JsonSerializer.Deserialize` of `DataIntegrityProof` for every consumer
      and for proof options); a new `ProofProblemCodes` reason (public API).
@@ -109,7 +115,7 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
    the pipeline's `type`-on-the-wire check to the issuer's base proof: `ProofGenerationException`. Small, the same
    read through the model.
 4. **No creation path emits a JSON-null proof member (sweep).** The legacy suites' JCS variant refuses a
-   configuration whose serialization has one (only a `Context` holding a JSON null element can produce it), with
+   configuration whose serialization has one (only a `Context` whose value is JSON `null` can produce it), with
    `ProofGenerationException`, before signing. The JCS suites already refuse a null document `@context`; the RDFC
    suites, `bbs-2023` and the legacy RDFC variant replace the options' `@context` with the document's when it has
    one. Lost: the same check inside `SerializeChecked` (the pipeline checks raw options there, which the JCS and RDFC
@@ -123,27 +129,121 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
   JCS. Needs a reference-implementation check.
 - The RDFC suites' verifier prefers a proof's own `@context` to the document's; their Proof Configuration step 4
   sets it to the document's. Unobservable for proofs this library creates.
-- `domain` as a set of strings (§2.1, §4.4 step 6) does not parse into the model (`string? Domain`).
+- `domain` as a set of strings (§2.1, §4.4 step 6) does not parse into the model (`string? Domain`); such a proof
+  fails with "The proof could not be parsed." (reported by both adversarial passes, head and base).
+- The JCS suites' Verify Proof step 4.1 check compares `@context` values with `JsonElement.DeepEquals`, so a number
+  inside an inline context respelled to the same double (JCS-identical) is refused (adversarial pass 2, head and
+  base; 4 of 15,000 generated cases).
+- `AddProofAsync` chains onto, or adds to a set with, a predecessor that carries a null modeled member, which
+  verification then refuses (adversarial pass 2). Creation has never validated predecessors; optional hardening.
 
 ## Checklist
 
-- [ ] Plan committed on the branch.
-- [ ] Tests first (Core, Rdfc, Legacy), failing on `379ab61` for the stated reason.
-- [ ] Fix 1 + fix 2 (commit 1); sweep: bbs derive, legacy JCS creation (commit 2); docs (commit 3).
-- [ ] `test-proof`: revert proof on base; mutants per guard.
-- [ ] `dataproofs-verify`: full local gate.
-- [ ] `adversarial-review` ×2; fix what is confirmed.
-- [ ] Docs: CHANGELOG, PRD FR-3/FR-5, XML docs (suites, pipeline remarks, `ICryptosuite.VerifyProof`), comments.
-- [ ] `claim-audit` over every added sentence and the PR body.
+- [x] Plan committed on the branch (`717b2dc`).
+- [x] Tests first (Core, Rdfc, Legacy), failing on `379ab61` for the stated reason.
+- [x] Fix 1 + fix 2 (`4d9545a`); sweep: bbs derive, legacy JCS creation (`8cbbca9`); docs (`8fc30db`).
+- [x] `test-proof`: revert proof on base; mutants per guard.
+- [x] `dataproofs-verify`: full local gate (re-run on the final head, below).
+- [x] `adversarial-review` ×2; fixed what was confirmed (`3bf799d`, `bb1b82d`).
+- [x] Docs: CHANGELOG, PRD FR-3/FR-4/FR-5, README, XML docs, comments, bbs sample comment.
+- [x] `claim-audit` over every added sentence (table below); PR body audited before opening.
 - [ ] Push, PR (`Closes #100`), hosted CI green.
 
 ## Verification
 
-(filled in as it runs)
+- **Reproduction on `379ab61`** (`scratchpad/i100/repro/repro.cs`, my run): pipeline `Verified=True`, spec
+  computation `False`, for a null `id`, `expires`, `challenge`, `domain`, `nonce`, `previousProof` and absent-`@context`
+  added to proofs of `eddsa-jcs-2022` (Ed25519) and `ecdsa-jcs-2019` (P-256, P-384), with and without a document
+  `@context`. Published packages (`scratchpad/i100/published/`, my run): 1.0.0 and 2.1.0, both suites, the control
+  and all seven injected nulls `Verified=True`.
+- **Revert proof** (new tests on `379ab61`'s `src`): Core 84 fail / 19 pass; the 19 are exactly the guards (unmodified
+  control ×3, null extension members ×3, direct entry point ×3, respelled proof ×3, the four replaced-member rows
+  refused by earlier checks, case-variant `ProofValue` extension ×3). Every `NullAddedForAnAbsentMember` row fails with
+  "Expected result.Verified to be False, but found True" on both `Verify` (24) and `VerifyAsync` (24), `created`
+  included. The two tests on the internal interface (`ReceivedProof_IsWhatTheSuiteHashes_NotTheModelReadFromIt`,
+  `Pipeline_HandsTheSuiteTheProofObjectAsReceived`) cannot compile on base; mutants M1/M2 prove them. Rdfc 16 fail /
+  1 pass (the JSON-LD expansion characterization); Legacy 7 fail / 2 pass (the RDFC-variant creation controls).
+  Failure reasons checked: `Verified` true where false was expected; no exception where one was expected.
+- **Mutants** (`scratchpad/i100/tools/mutants.py`, each killed):
+
+  | Mutant | Killed by |
+  |---|---|
+  | M1 JCS hashes the model although handed the received proof | `ReceivedProof_IsWhatTheSuiteHashes_NotTheModelReadFromIt` (3) |
+  | M2 pipeline never hands the received proof | `Pipeline_HandsTheSuiteTheProofObjectAsReceived` |
+  | M3 pipeline null check off | Core 78, Rdfc 14, Legacy 5 |
+  | M4 any null member refused (extensions too) | Core 72 |
+  | M5 names compared ignoring case | `NullExtensionMembers_AreNotModeledMembers_AndVerify` (3) |
+  | M6 null check before the presence/expectation checks | `NullReplacingASignedMember…` (4), `ExpectationChecksThatRefuseFirst…` (3) |
+  | M7 null check after key resolution | Core 24 (resolver-path rows) |
+  | M8 received proof keeps `proofValue` | Core 71 (controls and W3C vectors) |
+  | M9 received proof drops null members | `ReceivedProof_IsWhatTheSuiteHashes…` (3), `NullExtensionMembers…` (3) |
+  | M10 bbs derivation null check off | `Bbs2023_Derivation_RefusesABaseProofWithANullMember` |
+  | M11 bbs derivation `type` check off | `Bbs2023_Derivation_RefusesABaseProofWithoutType_AsVerificationDoes` |
+  | M12 legacy creation check off | `JcsVariant_RefusesToEmitANullContext` (2) |
+  | M13 legacy checks the options, not the emitted proof | `RdfcVariant_ReplacesANullContextWithTheDocuments_AsBefore` (2) |
+  | M15 names compared as raw bytes (adversarial pass 1) | `NullUnderAnEscapedName…` (3), `RdfcSuites_RefuseANullProofMember` (12) |
+  | M17 `proofValue` removed ignoring case (pass 2) | `ExtensionNamedLikeProofValueInAnotherCase_IsHashed` (3) |
+  | M18 extension-data guard dropped (pass 2) | `NullExtensionMembers…` (3) |
+  | M19 null check after previous-proof matching (pass 2) | `NullMember_IsRefusedBeforePreviousProofsAreMatched` (3) |
+
+- **Masking census** (M14: the null check throws): Core 78, Rdfc 14, Legacy 5 failures, all in the new tests except
+  `ConstructedVariantOnlyTests.Rdfc_JsonNullProofContext_IsRefused_DirectlyAndThroughThePipeline`, whose pipeline
+  half asserted the old behaviour ("reads a JSON null proof context as absent") and was updated deliberately. No other
+  existing test reaches the new check.
+- **Creation sweep** (`scratchpad/i100/createnull/createnull.cs`, my run): for documents without `@context`, with a
+  null `@context` and with one, and options `Context` absent or JSON `null`, only the legacy JCS variant emitted
+  `"@context": null` before the fix; the JCS suites refuse, the RDFC suites, `bbs-2023` and legacy RDFC refuse with a
+  data-loss error or replace the options' `@context` with the document's.
+- **Local gate** on `8cbbca9`: Release build `/warnaserror` 0 warnings, 0 errors; tests ApiSurface 9, DI 11, Cose 228,
+  Jose 2,156, Legacy 631, Rdfc 1,603, Core 926, all passed, 0 skipped; ac-6, ac-7, ac-9 (653 members, 650 covered,
+  3 allowlisted) exit 0; 16 samples exit 0; whitespace clean. Final head: below.
 
 ## Adversarial review
 
-(filled in as it runs)
+Two passes, each an independent sub-agent with a brief that excluded my conclusions, each in its own detached
+worktree. Pass 1 at `8fc30db`, pass 2 at `3bf799d`. Neither found a P1 or P2.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| 1.1 | A null member under an escaped name was untested; a raw-byte name comparison survived | P3 | test gap | tests added (`3bf799d`); mutant M15 killed |
+| 1.2 | "any proof member" / "refuses them all" broader than the code (extension members) | P3 | yes (docs) | narrowed (`3bf799d`) |
+| 1.3 | §2.1 does not define a proof's `@context` | P3 | yes (docs) | justified separately; owner decision open (Decision 2) |
+| 1.4 | bbs derivation message differs for a null `cryptosuite` / selected `id` | P3 | yes (docs) | CHANGELOG says so; test added |
+| 1.5 | RDFC narrowing covers more than a null `id` | P3 | yes (docs) | CHANGELOG states it |
+| 1.6 | The direct-path test could not tell model hashing apart | P3 | test gap | extended (`3bf799d`) |
+| 2.1 | Case-insensitive `proofValue` removal survived | P3 | test gap | test added (`bb1b82d`); M17 killed |
+| 2.2 | Extension-data guard unpinned | P3 | test gap | test added (`bb1b82d`); M18 killed |
+| 2.3 | Placement before previous-proof matching unpinned | P3 | test gap | test added (`bb1b82d`); M19 killed |
+| 2.4 | The bbs sample verifies through the direct path; narrowing sentence unscoped | P3 | no (sample) / yes (docs) | sample comment; CHANGELOG scoped to the pipeline |
+| 2.5 | "`Context` holding a JSON null element" reads as `[null]` | P3 | yes (docs) | reworded; long lines rewrapped |
+| 2.6 | `@context` prefix check compares numbers by spelling | P3 | no | follow-up (above) |
+| 2.7 | Array-valued `domain` refused | P3 | no | follow-up (above) |
+| 2.8 | `AddProofAsync` builds on a malformed predecessor | P3 | no | follow-up (above) |
+
+Pass 2 also ran a 15,000-case generated differential against its own §3.3.2/§3.3.5 verifier: no case where head
+accepts and the spec rejects (base: 12 in one seed); and verified at head every proof base creates (42, every suite).
+These are the sub-agents' results, reported.
+
+## Claim audit
+
+| Claim | Where | Kind | Evidence | Verdict |
+|---|---|---|---|---|
+| JCS hashed a re-serialized model; null `id`…`@context` added without the key verified through `Verify` and `VerifyAsync` | CHANGELOG Security | behaviour | revert proof: 24 + 24 rows `Verified` true on base | holds |
+| A conforming verifier rejects it | CHANGELOG Security | behaviour | repro spec computation `False` per member | holds |
+| 1.0.0 through 2.1.0 affected, 0.1.0 previews too | CHANGELOG Security | scope | published 1.0.0 / 2.1.0 runs; `git show` at every tag | holds |
+| JCS now hash the received proof minus `proofValue`; direct `VerifyProof` hashes the model | CHANGELOG, PRD FR-5, XML | behaviour | M1, M2, `DirectSuiteEntryPoint…` | holds |
+| Null modeled member refused, every suite, `Verify`/`VerifyAsync`/`VerifyBaseProof`/`VerifyBaseProofAsync` | CHANGELOG, PRD FR-3, XML | behaviour, per entry point | Core (3 keys, both paths), Rdfc (2 suites both paths, bbs base both, derived), Legacy (4 combinations) | holds |
+| Even when the signer signed the null | CHANGELOG, PRD | behaviour | `NullTheSignerIncluded…` (24 rows) | holds |
+| Verification method not resolved | CHANGELOG, XML | behaviour | `…BeforeTheResolverIsCalled` (24 rows), M7 | holds |
+| Earlier checks keep their results (presence, expectations, `expires`, unsupported suite) | CHANGELOG, PRD, XML | behaviour | `NullReplacingASignedMember…`, `ExpectationChecks…` | holds |
+| Extension members may still be null | CHANGELOG, PRD, XML | behaviour | `NullExtensionMembers…`, M4, M5, M18 | holds |
+| §2.1 / §1.3 / §4.4 step 4 / §3.3.2 / §3.3.5 / JSON-LD step 13.4.3.1 | all | citation | read at the W3C TRs (`scratchpad/i100/specs`) | holds |
+| RDFC suites, bbs, legacy RDFC verified a null `id`; RDFC verified null `expires`…`previousProof` | CHANGELOG | behaviour | revert proof (Rdfc, Legacy rows) | narrowed to what was run |
+| Legacy JCS still accepts null extension and document members | CHANGELOG | behaviour | `JcsVariant_ThroughThePipeline_StillStripsNullExtensionAndDocumentMembers` | test added |
+| No suite creates a proof with a null modeled member except legacy JCS | CHANGELOG | absolute | `createnull.cs` matrix; `WhenWritingNull` for every other member | narrowed ("modeled") |
+| Legacy JCS variant now refuses those options; RDFC variant replaces them | CHANGELOG | behaviour | `JcsVariant_RefusesToEmitANullContext`, `RdfcVariant_Replaces…` | narrowed (JCS variant) |
+| bbs derivation (`DeriveProof`, `DeriveProofById`) refuses a null modeled member / missing `type`; selection first for `cryptosuite` / selected `id` | CHANGELOG, PRD | behaviour, per entry point | `Bbs2023_Derivation_…`, `Bbs2023_DerivationById_…`, selection test | test added (ById) |
+| The pipeline refuses a null proof `@context` (issue #65 text corrected) | CHANGELOG, README, PRD FR-4 | behaviour | `Rdfc_JsonNullProofContext_IsRefused…`, Legacy rows | holds (unreleased text) |
 
 ## Review
 

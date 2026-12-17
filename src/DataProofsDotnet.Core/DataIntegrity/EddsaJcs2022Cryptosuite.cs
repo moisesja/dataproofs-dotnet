@@ -19,7 +19,7 @@ namespace DataProofsDotnet.DataIntegrity;
 /// Through <see cref="DataIntegrityProofPipeline"/>, verification hashes the proof as the secured document carries it,
 /// without its <c>proofValue</c> (Verify Proof step 2), and the pipeline refuses a proof whose modeled member is JSON
 /// <c>null</c> (issue #100). <see cref="VerifyProof"/> called directly takes a <see cref="DataIntegrityProof"/> and
-/// hashes that model's serialization, which omits members whose value is null.
+/// hashes that model's serialization, which omits every member that is not set.
 /// </para>
 /// </remarks>
 public sealed class EddsaJcs2022Cryptosuite : ICryptosuite, IReceivedProofVerifier

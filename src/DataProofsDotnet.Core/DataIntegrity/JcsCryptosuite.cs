@@ -288,8 +288,8 @@ internal abstract class JcsCryptosuite : ICryptosuite
             }
 
             // Verify Proof step 2: "a copy of securedDocument.proof with proofValue removed", hashed as received. The
-            // model writes no member whose value is null, so a re-serialized model would drop members the received proof
-            // carries (issue #100). The pipeline refuses a null modeled member before this; this keeps every other member
+            // model does not write back a member that was null in the JSON it was read from, so a re-serialized model
+            // would drop members the received proof carries (issue #100). The pipeline refuses a null modeled member before this; this keeps every other member
             // exactly as received.
             var proofConfig = receivedProof is { } received
                 ? WithoutProofValue(received)

@@ -85,6 +85,24 @@ public class Issue100NullProofMemberTests
     [Theory]
     [InlineData(Ed25519Signature2020Cryptosuite.ProofType, KeyType.Ed25519)]
     [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, KeyType.P256)]
+    public async Task JcsVariant_ThroughThePipeline_StillStripsNullExtensionAndDocumentMembers(string legacyType, KeyType keyType)
+    {
+        // zcap-dotnet's convention, unchanged: the JCS variant strips null object members before it signs, so only a
+        // null modeled member is refused.
+        var registry = CryptosuiteRegistry.CreateDefault();
+        registry.Register(Suite(legacyType, LegacyCanonicalization.Jcs));
+        var pipeline = new DataIntegrityProofPipeline(registry);
+        var key = Fx.SeedKey(0x64, keyType);
+        var publicKey = PublicKeyMaterial.FromRaw(keyType, key.PublicKey);
+        var secured = await pipeline.AddProofAsync(Document(legacyType), Options(legacyType), Fx.Signer(key));
+
+        pipeline.Verify(Fx.Mutate(secured, node => node["proof"]!["note"] = null), publicKey).Verified.Should().BeTrue();
+        pipeline.Verify(Fx.Mutate(secured, node => node["extra"] = null), publicKey).Verified.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(Ed25519Signature2020Cryptosuite.ProofType, KeyType.Ed25519)]
+    [InlineData(EcdsaSecp256r1Signature2019Cryptosuite.ProofType, KeyType.P256)]
     public async Task JcsVariant_RefusesToEmitANullContext(string legacyType, KeyType keyType)
     {
         var suite = Suite(legacyType, LegacyCanonicalization.Jcs);
