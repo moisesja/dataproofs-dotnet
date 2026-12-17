@@ -9,8 +9,11 @@ using Xunit;
 namespace DataProofsDotnet.Core.Tests.Unit;
 
 /// <summary>
-/// Issue #101: NetCrypto 2.0.0 behaviour that reaches the Core API without a source change.
-/// Each test fails on NetCrypto 1.9.1.
+/// Issue #101: NetCrypto 2.0.0 behaviour that reaches the Core API. Each test fails on main as it was
+/// before the upgrade (NetCrypto 1.9.1). All but
+/// <see cref="FromJsonWebKey_NamesPublicKeyJwk_ForAnUnreadableEd25519OrX25519Key"/> pin a change that
+/// needs no source change here; that one pins this library's rewrap of NetCrypto 2.0.0's refusal, and
+/// would pass on 1.9.1 only together with the rewrap.
 /// </summary>
 public class Issue101NetCryptoBehaviourTests
 {

@@ -277,8 +277,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a `KeyInstanceId`.
   [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
 
-- **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the seven changes below has a
-  test that fails on NetCrypto 1.9.1, the previous floor.
+- **NetCrypto 2.0.0 behaviour that reaches this library's API.** Each of the first six changes below
+  has a test that fails on NetCrypto 1.9.1, the previous floor. The seventh is this library's own
+  response to one of them.
   [Issue #101](https://github.com/moisesja/dataproofs-dotnet/issues/101)
   - An EC JWK whose `x` or `y` is not the curve's full coordinate width is refused (RFC 7518
     §6.2.1.2–3: they "MUST be the full size of a coordinate for the curve"). NetCrypto 1.9.1 read a
@@ -293,7 +294,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
       reports `SIGNATURE_INVALID`;
     - `SdJwtVerifier.Verify` reports `ISSUER_KEY_INVALID` for such an issuer key and
       `KB_JWT_CNF_INVALID` for such a `cnf` key;
-    - `JweBuilder.BuildEcdhEsA256Kw` throws `ArgumentException` for such a recipient key;
+    - the `ECDH-ES` and `ECDH-1PU` JWE builders (`BuildEcdhEsA256Kw`, `BuildCompactEcdhEsA256Kw`,
+      `BuildEcdh1PuA256Kw` and `BuildEcdh1PuA256KwAsync`) throw `ArgumentException` for such a
+      recipient key;
+    - `JweParser` refuses a JWE whose `epk` is such a JWK as malformed (`JoseCryptoException`), where
+      NetCrypto 1.9.1 decrypted it. The `epk` is fresh for every message, so a sender whose encoder
+      drops leading zero bytes now fails on some of its messages rather than for one fixed key;
     - `JweParser.Parse` of an `ECDH-1PU` JWE whose sender key resolves to such a JWK throws
       `JoseCryptoException`, where it decrypted and authenticated before. NetCrypto's changelog estimates that an encoder which drops leading zero bytes
     affects about 1 key in 128 on P-256, P-384 and secp256k1 and about 3 P-521 keys in 4. With

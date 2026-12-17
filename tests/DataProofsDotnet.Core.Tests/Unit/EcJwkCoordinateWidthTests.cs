@@ -13,7 +13,9 @@ namespace DataProofsDotnet.Core.Tests.Unit;
 /// curve"). NetCrypto 1.9.1 read a coordinate written without its leading zero bytes, and a
 /// <c>y</c> with an extra leading zero byte, as the same value, so such a JWK imported. The refusal
 /// tests fail on 1.9.1 and pass on 2.0.0, except <see cref="AnXWithAnExtraLeadingZeroByte_IsRefused"/>,
-/// which 1.9.1 refused too; the import tests are positive controls.
+/// which 1.9.1 refused too. The import tests and
+/// <see cref="FullWidthCoordinatesOffTheCurve_AreStillACryptographicException"/> are controls that pass on
+/// both.
 /// </summary>
 public class EcJwkCoordinateWidthTests
 {

@@ -31,7 +31,8 @@ public static class JweBuilder
     /// <param name="cryptoProvider">The JOSE crypto provider (NetCrypto-backed).</param>
     /// <param name="typ">Optional <c>typ</c> protected-header value.</param>
     /// <exception cref="ArgumentException">
-    /// When a recipient EC JWK's <c>x</c> or <c>y</c> is not the curve's full coordinate width (RFC 7518
+    /// When an argument is invalid: for example, <paramref name="recipients"/> is empty, the recipients
+    /// do not share one curve, or a recipient EC JWK's <c>x</c> or <c>y</c> is not the curve's full coordinate width (RFC 7518
     /// §6.2.1.2–3), which <see cref="JwkConversion.ExtractPublicKey"/> refuses since NetCrypto 2.0.0.
     /// </exception>
     public static string BuildEcdhEsA256Kw(
@@ -94,7 +95,12 @@ public static class JweBuilder
     /// <param name="contentEncryption">JWE <c>enc</c> — MUST be <c>A256CBC-HS512</c>.</param>
     /// <param name="cryptoProvider">The JOSE crypto provider.</param>
     /// <param name="typ">Optional <c>typ</c> protected-header value.</param>
-    /// <exception cref="ArgumentException">When <paramref name="contentEncryption"/> is not <c>A256CBC-HS512</c>.</exception>
+    /// <exception cref="ArgumentException">
+    /// When an argument is invalid: for example, <paramref name="recipients"/> is empty,
+    /// <paramref name="contentEncryption"/> is not <c>A256CBC-HS512</c>, the recipients and the sender
+    /// do not share one curve, or a recipient EC JWK's <c>x</c> or <c>y</c> is not the curve's full coordinate width (RFC 7518
+    /// §6.2.1.2–3), which <see cref="JwkConversion.ExtractPublicKey"/> refuses since NetCrypto 2.0.0.
+    /// </exception>
     public static string BuildEcdh1PuA256Kw(
         ReadOnlySpan<byte> plaintext,
         IReadOnlyList<Jwk> recipients,
@@ -185,7 +191,12 @@ public static class JweBuilder
     /// <param name="cryptoProvider">The JOSE crypto provider.</param>
     /// <param name="typ">Optional <c>typ</c> protected-header value.</param>
     /// <param name="ct">Cancellation token for the (possibly I/O-bound) sender key agreement.</param>
-    /// <exception cref="ArgumentException">When <paramref name="contentEncryption"/> is not <c>A256CBC-HS512</c>.</exception>
+    /// <exception cref="ArgumentException">
+    /// When an argument is invalid: for example, <paramref name="recipients"/> is empty,
+    /// <paramref name="contentEncryption"/> is not <c>A256CBC-HS512</c>, the recipients and the sender
+    /// do not share one curve, or a recipient EC JWK's <c>x</c> or <c>y</c> is not the curve's full coordinate width (RFC 7518
+    /// §6.2.1.2–3), which <see cref="JwkConversion.ExtractPublicKey"/> refuses since NetCrypto 2.0.0.
+    /// </exception>
     public static async Task<string> BuildEcdh1PuA256KwAsync(
         ReadOnlyMemory<byte> plaintext,
         IReadOnlyList<Jwk> recipients,
@@ -299,6 +310,10 @@ public static class JweBuilder
     /// <param name="recipient">Recipient public JWK.</param>
     /// <param name="contentEncryption">JWE <c>enc</c>.</param>
     /// <param name="cryptoProvider">The JOSE crypto provider.</param>
+    /// <exception cref="ArgumentException">
+    /// When an argument is invalid: for example, the recipient EC JWK's <c>x</c> or <c>y</c> is not the curve's full coordinate width (RFC 7518
+    /// §6.2.1.2–3), which <see cref="JwkConversion.ExtractPublicKey"/> refuses since NetCrypto 2.0.0.
+    /// </exception>
     public static string BuildCompactEcdhEsA256Kw(
         ReadOnlySpan<byte> plaintext,
         Jwk recipient,

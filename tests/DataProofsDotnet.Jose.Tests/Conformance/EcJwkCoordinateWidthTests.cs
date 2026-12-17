@@ -153,15 +153,31 @@ public sealed class EcJwkCoordinateWidthTests
         }
     }
 
-    [Fact]
-    public void JweBuilder_RefusesATrimmedRecipientJwk()
+    [Theory]
+    [InlineData("ecdh-es")]
+    [InlineData("ecdh-es-compact")]
+    [InlineData("ecdh-1pu")]
+    [InlineData("ecdh-1pu-async")]
+    public async Task JweBuilder_RefusesATrimmedRecipientJwk(string builder)
     {
         var plaintext = Encoding.UTF8.GetBytes("issue 101");
         var crypto = new JoseCryptoProvider();
+        using var sender = new DefaultKeyGenerator().Generate(KeyType.P256);
+        var senderPrivate = JwkConversion.ToPrivateJwk(sender, "did:example:sender#p256");
 
-        JweBuilder.BuildEcdhEsA256Kw(plaintext, [FullWidth()], "A256GCM", crypto).Should().NotBeNullOrEmpty();
-        FluentActions.Invoking(() => JweBuilder.BuildEcdhEsA256Kw(plaintext, [TrimmedX()], "A256GCM", crypto))
-            .Should().Throw<ArgumentException>();
+        Task<string> Build(Jwk recipient) => builder switch
+        {
+            "ecdh-es" => Task.FromResult(JweBuilder.BuildEcdhEsA256Kw(plaintext, [recipient], "A256GCM", crypto)),
+            "ecdh-es-compact" => Task.FromResult(JweBuilder.BuildCompactEcdhEsA256Kw(plaintext, recipient, "A256GCM", crypto)),
+            "ecdh-1pu" => Task.FromResult(JweBuilder.BuildEcdh1PuA256Kw(
+                plaintext, [recipient], senderPrivate, senderPrivate.Kid!, "A256CBC-HS512", crypto)),
+            _ => JweBuilder.BuildEcdh1PuA256KwAsync(
+                plaintext, [recipient], new RawEcdhKey("P-256", sender.PrivateKey, crypto), senderPrivate.Kid!,
+                "A256CBC-HS512", crypto),
+        };
+
+        (await Build(FullWidth())).Should().NotBeNullOrEmpty();
+        await FluentActions.Awaiting(() => Build(TrimmedX())).Should().ThrowAsync<ArgumentException>();
     }
 
     [Fact]
@@ -180,6 +196,46 @@ public sealed class EcJwkCoordinateWidthTests
             .IsAuthenticated.Should().BeTrue();
         FluentActions.Invoking(() => JweParser.Parse(packed, new OneRecipient(recipientPrivate), new OneSender(TrimmedX()), crypto))
             .Should().ThrowExactly<JoseCryptoException>();
+    }
+
+    [Fact]
+    public void AJwe_WhoseEpkIsTrimmed_IsRefusedAsMalformed()
+    {
+        // The epk is fresh per message, so an encoder that drops leading zero bytes trips this on
+        // some messages, not on a fixed key. The JWE is assembled by hand (ECDH-ES+A256KW, A256GCM)
+        // with the fixture key as the ephemeral key, so its epk x starts with 0x00 by construction.
+        using var ephemeral = SigningKey();
+        using var recipient = new DefaultKeyGenerator().Generate(KeyType.P256);
+        var recipientPrivate = JwkConversion.ToPrivateJwk(recipient, "did:example:recipient#p256");
+        var plaintext = Encoding.UTF8.GetBytes("issue 101 epk");
+        var crypto = new JoseCryptoProvider();
+
+        Encoding.UTF8.GetString(JweParser.ParseCompact(Assemble(X), recipientPrivate, null, crypto).Plaintext.ToArray())
+            .Should().Be("issue 101 epk");
+        var refused = FluentActions.Invoking(() => JweParser.ParseCompact(
+                Assemble(Base64Url.Encode(Base64Url.Decode(X)[1..])), recipientPrivate, null, crypto))
+            .Should().ThrowExactly<JoseCryptoException>().Which;
+        refused.Message.Should().Be("JWE 'epk' JWK is malformed.");
+        refused.InnerException.Should().BeOfType<ArgumentException>();
+
+        string Assemble(string epkX)
+        {
+            var header = new JsonObject
+            {
+                ["alg"] = "ECDH-ES+A256KW",
+                ["enc"] = "A256GCM",
+                ["kid"] = recipientPrivate.Kid,
+                ["epk"] = new JsonObject { ["kty"] = "EC", ["crv"] = "P-256", ["x"] = epkX, ["y"] = Y },
+            };
+            var protectedHeader = Base64Url.Encode(Encoding.UTF8.GetBytes(header.ToJsonString()));
+            var z = new DefaultCryptoProvider().DeriveSharedSecret(KeyType.P256, ephemeral.PrivateKey, recipient.PublicKey);
+            var kek = ConcatKdf.DeriveKey(z, Encoding.ASCII.GetBytes("ECDH-ES+A256KW"), [], [], [0, 0, 1, 0], [], 32);
+            var cek = RandomNumberGenerator.GetBytes(32);
+            var iv = RandomNumberGenerator.GetBytes(12);
+            var (ciphertext, tag) = AesGcmCipher.Encrypt(cek, iv, plaintext, Encoding.ASCII.GetBytes(protectedHeader));
+            return string.Join('.', protectedHeader, Base64Url.Encode(AesKeyWrap.Wrap(kek, cek)),
+                Base64Url.Encode(iv), Base64Url.Encode(ciphertext), Base64Url.Encode(tag));
+        }
     }
 
     private sealed class OneRecipient(Jwk key) : IJweRecipientKeyResolver

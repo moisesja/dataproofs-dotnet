@@ -7,7 +7,8 @@ namespace DataProofsDotnet.Jose.Tests.Conformance;
 
 /// <summary>
 /// Issue #101: NetCrypto 2.0.0 behaviour that reaches the Jose API without a source change.
-/// Each test fails on NetCrypto 1.9.1.
+/// Each test fails on NetCrypto 1.9.1, except <see cref="AKeyStoreSigner_SignsAJwsThatVerifies"/>, which
+/// uses the 2.0.0 key-store API and pins that a store signer of each encoding signs a JWS.
 /// </summary>
 public sealed class Issue101NetCryptoBehaviourTests
 {
