@@ -161,8 +161,9 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
   refused by earlier checks, case-variant `ProofValue` extension ×3). Every `NullAddedForAnAbsentMember` row fails with
   "Expected result.Verified to be False, but found True" on both `Verify` (24) and `VerifyAsync` (24), `created`
   included. The two tests on the internal interface (`ReceivedProof_IsWhatTheSuiteHashes_NotTheModelReadFromIt`,
-  `Pipeline_HandsTheSuiteTheProofObjectAsReceived`) cannot compile on base; mutants M1/M2 prove them. Rdfc 16 fail /
-  1 pass (the JSON-LD expansion characterization); Legacy 7 fail / 2 pass (the RDFC-variant creation controls).
+  `Pipeline_HandsTheSuiteTheProofObjectAsReceived`) cannot compile on base; mutants M1/M2 prove them. With the tests
+  at `86de769`: Rdfc 17 fail / 2 pass (the JSON-LD expansion characterization, the base-proof selection guard); Legacy
+  7 fail / 4 pass (the RDFC-variant creation controls, the JCS null-stripping controls).
   Failure reasons checked: `Verified` true where false was expected; no exception where one was expected.
 - **Mutants** (`scratchpad/i100/tools/mutants.py`, each killed):
 
