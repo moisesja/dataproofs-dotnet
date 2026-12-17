@@ -196,7 +196,13 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
   data-loss error or replace the options' `@context` with the document's.
 - **Local gate** on `8cbbca9`: Release build `/warnaserror` 0 warnings, 0 errors; tests ApiSurface 9, DI 11, Cose 228,
   Jose 2,156, Legacy 631, Rdfc 1,603, Core 926, all passed, 0 skipped; ac-6, ac-7, ac-9 (653 members, 650 covered,
-  3 allowlisted) exit 0; 16 samples exit 0; whitespace clean. Final head: below.
+  3 allowlisted) exit 0; 16 samples exit 0; whitespace clean.
+- **Local gate on `9bfd1cc`** (the head the PR opens with): Release build `/warnaserror` 0 warnings, 0 errors; tests
+  ApiSurface 9, DI 11, Cose 228, Jose 2,156, Legacy 633, Rdfc 1,605, Core 935: 5,577 passed, 0 failed, 0 skipped;
+  ac-6, ac-7, ac-9 exit 0; 16 samples exit 0; whitespace clean. ac-12 local mirror (osx-arm64 instead of linux-x64):
+  JIT, no-reflection, file-based and native-AOT emits 56 checks each, 29 deterministic values identical across the 4
+  reports, 4 cross-verifies 34 checks each, IL scan self-test and scan OK. ac-1 BBS interop: 4 .NET disclosures
+  verify in the pinned JavaScript stack.
 
 ## Adversarial review
 
