@@ -94,7 +94,8 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
 2. **A proof whose modeled member is JSON `null` is malformed (fix 2).** One shared helper in `JsonInputCheck`
    (vendored to Rdfc and Legacy, `VendoredSourceTests`) names the first modeled member whose value is JSON `null`;
    names come from the package's source-generated metadata (`!IsExtensionData`), as `SerializeChecked` already
-   does. Extension members keep their `null`s. The pipeline applies it to every proof it reads, for every suite:
+   does. Extension members keep their `null`s. The pipeline applies it to every proof it reads, for every suite
+   (owner decided 2026-12-17: yes, every suite, not only JCS):
    `PROOF_VERIFICATION_ERROR`, no reason, a message naming the member (a fixed name from the model, never sender
    text, FR-23).
    - Error type: §4.7 has no malformed-proof type; §4.4 step 4 raises PROOF_VERIFICATION_ERROR for a missing
@@ -107,7 +108,7 @@ PR #102). Milestone 2.2.0, second in the queue (#101 merged → #100 → #73 →
      JCS verifier following step 4 alone accepts a signer-signed `"@context":null` over a document whose own
      `@context` is null; base refused that proof too (the signature did not verify), and JCS creation refuses such a
      document (PR #62). For the RDFC suites a null proof `@context` is replaced by their Proof Configuration step 4.
-     Owner decision open: keep the uniform rule (recommended) or exempt `@context` for the RDF suites.
+     Owner decided 2026-12-17: yes, `@context` stays in the rule (the uniform rule, as recommended).
    - Lost: JCS-only (leaves the RDF suites' `"id": null`, which expansion refuses, accepted); refusing during
      deserialization in the type info (changes `JsonSerializer.Deserialize` of `DataIntegrityProof` for every consumer
      and for proof options); a new `ProofProblemCodes` reason (public API).
@@ -214,7 +215,7 @@ worktree. Pass 1 at `8fc30db`, pass 2 at `3bf799d`. Neither found a P1 or P2.
 |---|---|---|---|---|
 | 1.1 | A null member under an escaped name was untested; a raw-byte name comparison survived | P3 | test gap | tests added (`3bf799d`); mutant M15 killed |
 | 1.2 | "any proof member" / "refuses them all" broader than the code (extension members) | P3 | yes (docs) | narrowed (`3bf799d`) |
-| 1.3 | §2.1 does not define a proof's `@context` | P3 | yes (docs) | justified separately; owner decision open (Decision 2) |
+| 1.3 | §2.1 does not define a proof's `@context` | P3 | yes (docs) | justified separately; owner decided 2026-12-17 to keep it (Decision 2) |
 | 1.4 | bbs derivation message differs for a null `cryptosuite` / selected `id` | P3 | yes (docs) | CHANGELOG says so; test added |
 | 1.5 | RDFC narrowing covers more than a null `id` | P3 | yes (docs) | CHANGELOG states it |
 | 1.6 | The direct-path test could not tell model hashing apart | P3 | test gap | extended (`3bf799d`) |
@@ -278,7 +279,10 @@ One thorough review; no PR or inline comments. No production blocker found.
     `type` (data loss), `created`, `verificationMethod`, `proofPurpose` (header mismatch), `proofValue` ("carries no
     proofValue") or a null replacing a signed `id` (header mismatch) threw; a null `cryptosuite`, and a null `id` under
     `DeriveProofById`, failed selection. A null `id` added to a base proof without one derived (`DeriveProof`, the
-    base run of the test).
+    base run of the test). *Correction (2026-12-18, round 2):* the fixture signed `created` and lacked `expires`,
+    `challenge`, `domain`, `nonce` and `previousProof`, so this measured an added null for those five and a replaced
+    one for `created`. Both timestamps, and every optional member, behaved by form: an added null derived, a null in
+    place of a signed value failed with a BBS header mismatch (round 2 below).
   - bbs-2023 base verification (`VerifyBaseProof`, `VerifyBaseProofAsync`) and derived verification (`Verify`,
     `VerifyAsync`): a null `expires`, `challenge`, `domain`, `nonce`, `previousProof` added, or one replacing
     `@context`, verified.
@@ -315,4 +319,43 @@ every clause of the bbs entry matching base and head, and its mutant table (all 
 0; whitespace clean.
 
 **Not folded in (owner's call).** The two owner decisions in the PR body stay open (null refusal for every suite;
-`@context` in the rule). The reviewer did not rule on them.
+`@context` in the rule). The reviewer did not rule on them. *(Decided 2026-12-17 by the owner: yes to both; see
+Decision 2.)*
+
+### PR #103 review, round 2 (review 6403942598 on `f1ef6e7`, 2026-12-18T02:52:06Z)
+
+One thorough review, "Ready to merge", with one non-blocking P3 the owner asked to fix in this PR; no PR or inline
+comments. The reviewer confirmed the round-1 P2 fixed (clock at 2027-01-01 in isolated copies: three rows fail on
+`45a2578`, pass on `f1ef6e7`; the 2028 expiry assertion kept).
+
+**Finding.** [P3] The CHANGELOG bbs-2023 entry described `created` and `expires` by member, but the fixture signs
+`created` and lacks `expires`: the old behaviour depends on whether the null is added or replaces a signed value.
+Valid.
+
+**Reproduction on `379ab61`** (`scratchpad/i100/matrix/probe.cs`, my run; every modeled member, added where the proof
+lacked it and in place of a signed value, on every entry point the docs make prior-behaviour claims about):
+- The reviewer's table holds on both derivation APIs: a null `created` or `expires` added derived a proof that
+  verifies; one in place of a signed value threw "The base proof's BBS header does not match …".
+- The same split holds for every optional member (`id`, `created`, `expires`, `challenge`, `domain`, `nonce`,
+  `previousProof`): on the RDFC suites (`Verify`, `VerifyAsync`), bbs-2023 base verification (sync, async), derived
+  verification (sync, async) and derivation (both APIs), and the legacy suites (both variants, `Verify`,
+  `VerifyAsync`), an added null verified or derived, a replacing one was refused. Exceptions: a null in place of the
+  proof's `@context` verified or derived on the RDFC suites, bbs-2023 and legacy RDFC; a null `@context` or
+  `cryptosuite` added to a legacy JCS proof, and a null `cryptosuite` added to a legacy RDFC proof, verified; a null
+  `type`, `verificationMethod`, `proofPurpose` or `proofValue` was always refused, and a null `cryptosuite` on a Data
+  Integrity proof failed dispatch.
+- Same imprecision found in the round-1 narrowing bullet: it omitted an added null `created` on the RDF suites and
+  legacy, which base verified.
+
+**Fix** (docs and tests only, no production change).
+- CHANGELOG: the bbs-2023 entry and the narrowing bullet state the old behaviour by form (added versus in place of a
+  signed value), member by member, as measured; the round-1 plan text above carries a dated correction.
+- Test: `Bbs2023_Derivation_RefusesANullOptionalMember_AddedOrReplaced`, a theory over the seven optional members ×
+  added/replaced, on `DeriveProof` and `DeriveProofById` (not for `id`, which `DeriveProofById` selects by), with a
+  positive control that the base proof derives before the null is set. On `379ab61`'s `src`: 14 of 14 fail, the 7
+  added rows with "no exception was thrown", the 7 replaced rows with the header-mismatch message.
+
+**Gate.** Release build `/warnaserror` 0 warnings, 0 errors; tests ApiSurface 9, DI 11, Cose 228, Jose 2,156, Legacy
+633, Rdfc 1,629, Core 938: 5,604 passed, 0 failed, 0 skipped; ac-6, ac-7, ac-9 exit 0; whitespace clean. The new rows
+read no clock (derivation does not check `expires` against the time). Claim audit: each changed sentence matches a
+matrix line, per member, form and entry point. No adversarial pass: a docs-and-tests delta (owner's instruction).
