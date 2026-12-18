@@ -564,3 +564,38 @@ parents shows only intended replacements.
 
 Gate after the merge: build `/warnaserror` 0 warnings; ac-7 and ac-9 (678 members, 675 covered); Rdfc tests 2,341 and
 Cose 228 passed; whitespace clean.
+
+### PR #107 review, round 1 (review 6413658711 on `60886c4`, 2026-12-18T16:02:00Z)
+
+Verdict: ready to merge with three nonblocking documentation corrections; fixed here before merge, per the owner's
+precedent. Each was reproduced on `60886c4` through the public APIs (scratchpad `cbor/r107`). Docs only.
+
+- **[P3] External AAD in COSE_Sign1 deduplication.**
+  - Reproduced: one Ed25519 key, the same payload and protected bytes, external AAD `order-A` and `order-B`; each message
+    verifies only with its own AAD.
+  - Fix: the deduplication identity for `CoseSign1.Verify` now includes the external AAD it was verified with (or
+    deduplication stays within one external AAD), and names the payload as carried or detached. In the XML docs, the
+    README, FR-19 and the CHANGELOG.
+- **[P3] Raw-key verification versus resolver authorization.**
+  - Reproduced: the W3C reveal through `VerifyAsync` verifies with `assertionMethod` among the resolved relationships and
+    gives `INVALID_VERIFICATION_METHOD` without it; raw-key `Verify` still verifies.
+  - Fix: the bbs-2023 reuse sentences (README, FR-12, CHANGELOG) now say raw-key verification depends on the key passed,
+    and a result through a verification-method resolver applies only while the resolver's current answer is unchanged.
+  - Not applied to COSE and CWT, which take raw keys only. The suite's direct methods' XML docs already list only raw-key
+    inputs.
+- **[P3] The private-key inventory claimed exhaustiveness.**
+  - Reproduced: `JwkConversion.ToJsonWebKey(JwkConversion.ToPrivateJwk(pair))` keeps `D` for Ed25519 and P-256; a public
+    JWK gives none.
+  - Mechanical check: a reflection scan over the six assemblies flags every public method, constructor and property whose
+    parameters can carry private material (a `KeyPair`, `Jwk`, `JsonWebKey` or `IEcdhKey`, also as a generic argument or
+    through a delegate or interface that returns one, or byte parameters named `*private*`, `*secret*` or `d`). It
+    found 33.
+    - 11 require an asymmetric private key; these are the members listed.
+    - 3 take an `IEcdhKey` handle.
+    - The rest take public or symmetric JWKs, or accept a JWK without needing its private part. `SdJwtIssuerOptions`'s
+      `cnf` copies public members only.
+  - Fix: the README, FR-2 and the CHANGELOG now name the members whose operation *requires* an asymmetric private key,
+    and add that a JWK passed to other members can carry `d`, which `JwkConversion.ToJsonWebKey` copies into its result.
+
+Gate: build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; Cose 228 and Rdfc 2,341 tests pass;
+whitespace clean; claim audit over every touched sentence.

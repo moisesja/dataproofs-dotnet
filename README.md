@@ -20,8 +20,8 @@ store-held key goes through an opaque `IEcdhKey` (`JweBuilder.BuildEcdh1PuA256Kw
 `JweParser.ParseCompactAsync`). `bbs-2023`, whose multi-message signature no `ISigner` can produce, issues through a
 NetCrypto `ICapableKeyStore` (a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a
 `CreateHolderBindingBaseProofAsync`, `CreatePseudonymBaseProofAsync` and `CreateHolderBindingPseudonymBaseProofAsync`
-overload for the experimental optional features). The public entry points that take an asymmetric private key as a
-value are:
+overload for the experimental optional features). The public members whose operation requires an asymmetric private
+key as a value are:
 
 - the other overloads of those four `Bbs2023Cryptosuite` methods, for a key held as bytes;
 - `RawEcdhKey` and `IJoseCryptoProvider.DeriveSharedSecret` (with its `JoseCryptoProvider` implementation), for an ECDH
@@ -30,6 +30,9 @@ value are:
   JWK) and `JweParser.Parse` (whose `IJweRecipientKeyResolver` returns the recipient's private ECDH JWKs), whose JWKs
   carry the private key in `d`;
 - `JwkConversion.ToPrivateJwk`, which writes a NetCrypto `KeyPair`'s private key into a JWK.
+
+A JWK passed to other members can also carry the private key in `d`: `JwkConversion.ToJsonWebKey` copies it into the
+`JsonWebKey` it returns.
 
 Symmetric keys are taken as values too: `A256KW` key-encryption JWKs (`JweBuilder.BuildA256Kw`,
 `JweBuilder.BuildCompactA256Kw`, `JweParser.ParseCompact`, `JweParser.Parse`) and the keys of the `IJoseCryptoProvider`
@@ -416,20 +419,25 @@ Two separate questions, as for COSE messages below:
   and the verification time, against which the pipeline checks the proof's `expires`. It also needs an unchanged
   verifier configuration: the same suite, including its proof-message limit
   (`Bbs2023Cryptosuite.CreateWithProofMessageLimit`) and its canonicalizer and document loader, and, through the
-  pipeline, the same registered suites. Otherwise verify again rather than reuse a result.
+  pipeline, the same registered suites. Raw-key verification (`DataIntegrityProofPipeline.Verify` and the suite's own
+  methods) depends on the key passed. Verification through a verification-method resolver (such as
+  `DataIntegrityProofPipeline.VerifyAsync`) also depends on the resolver's current answer for the verification method,
+  such as its relationships, so its result applies only while that answer is unchanged. Otherwise verify again rather
+  than reuse a result.
 
 ## COSE message identity
 
 Two separate questions:
 
 - **Deduplication.** After a COSE_Sign1 message, a CWT or a VC-COSE envelope has verified, identify it by the
-  verification key and its decoded signed values (the payload and the protected header values), not by its bytes. A
-  message's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the signed structure
-  (the Sig_structure of RFC 9052 §4.4) only, so the rest of a message (its tags, the outer array, the unprotected header
-  and the length and chunking of its byte strings) has more than one encoding. For a CWT, the issuer and `cti` (RFC 8392
-  §3.1.7) serve as an identifier only when the token carries both and its profile makes `cti` unique for the issuer,
-  since RFC 8392 §3.1 makes no registered claim mandatory; otherwise use another signed identifier that the profile
-  defines, or do not deduplicate.
+  verification key and its decoded signed values (the payload, carried or detached, and the protected header values; for
+  `CoseSign1.Verify`, also the external AAD it was verified with, or deduplicate only within one external AAD), not by
+  its bytes. A message's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the
+  signed structure (the Sig_structure of RFC 9052 §4.4) only, so the rest of a message (its tags, the outer array, the
+  unprotected header and the length and chunking of its byte strings) has more than one encoding. For a CWT, the issuer
+  and `cti` (RFC 8392 §3.1.7) serve as an identifier only when the token carries both and its profile makes `cti` unique
+  for the issuer, since RFC 8392 §3.1 makes no registered claim mandatory; otherwise use another signed identifier that
+  the profile defines, or do not deduplicate.
 - **Reusing a verification result.** A result applies only to exactly the same verification inputs: the same encoded
   message (its signature included), the same key type and key, for `CoseSign1.Verify` the same external AAD and detached
   payload, and for `Cwt.Verify` the same clock skew. A CWT's `exp` and `nbf`, with the clock skew, must be checked again
