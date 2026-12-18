@@ -35,7 +35,26 @@ dependency pinned by that SHA; `npm ci --ignore-scripts` installs it, as the oth
   holder binding required, and refuse it with a changed claim. `--write-fixture <path>` saves that reveal; the
   committed copy is `tests/fixtures/generated/bbs-2023-holder-binding/grotto-derived-reveal.json`.
 
-`--repo <checkout>` runs a copy of either script, with its own `node_modules`, against another checkout.
+`pseudonym.mjs` (run by `npm test` after `holder-binding.mjs`) checks `bbs-2023` pseudonyms, with and without
+anonymous holder binding (issue #74), on the BBS per-verifier linkability draft-05 profile. No bbs-2023 cryptosuite
+implements that profile either, so it pairs Grotto's pseudonym BBS (`lib/PseudonymBBS.js`, at the same pinned SHA) with
+`@digitalbazaar/di-sd-primitives` 3.3.0 for the bbs-2023 verify data, and reads and writes the `0xd95d06`/`0xd95d08`
+base and `0xd95d07`/`0xd95d09` derived proof values itself. The `HolderBindingPeer` project's
+`pseudonym-issue-and-derive` and `pseudonym-verify` commands are the .NET side:
+
+- .NET holder, JavaScript verifier: for each feature, the peer issues the W3C license credential to a fresh NetCrypto
+  holder with fresh issuer entropy, and derives a selective and a mandatory-only reveal for the W3C `verifierId`
+  context. Grotto must verify all four, and refuse each with a changed claim, with `lengthBBSMessages` one less, or
+  with its `nym_domain` re-encoded to another context.
+- JavaScript holder, .NET verifier: for each feature, Grotto finalizes the base this implementation issues from the
+  W3C inputs (`tests/fixtures/generated/bbs-2023-pseudonym/w3c-input-bases.json`) with the published prover nym,
+  prover blind and, for holder binding, holder secret, and derives a proof inside the published W3C disclosure for the
+  `verifierId` context. Its pseudonym must equal the W3C published one. The peer must verify it through the pipeline
+  with `ExpectedPseudonymContext` (and `RequireHolderBinding` for the holder-binding pseudonym), and refuse it with a
+  changed claim and with another expected context. `--write-fixture <dir>` saves both reveals; the committed copies are
+  `grotto-derived-reveal.json` and `grotto-derived-reveal-hb.json` in that directory.
+
+`--repo <checkout>` runs a copy of any of the three scripts, with its own `node_modules`, against another checkout.
 
 The checked-in lockfile pins the development-only oracle dependencies; they are not runtime NuGet
 dependencies. CI runs this check in the existing `ac-1` job. The reverse verification direction uses the committed W3C `derivedRevealDocument.json`
