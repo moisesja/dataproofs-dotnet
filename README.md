@@ -252,6 +252,21 @@ holder-binding base proof, the latter with the reason `UNEXPECTED_BBS_FEATURE`. 
 feature. The pinned cross-check in `tasks/check-bbs-interop` verifies .NET presentations with an independent Blind
 BBS draft-05 implementation, and a presentation from that implementation here.
 
+### Identify a BBS presentation
+
+Two separate questions, as for COSE messages below:
+
+- **Recognizing a presentation.** Neither a derived proof's `proofValue` nor the reveal document's bytes identify a
+  presentation. The reveal document is verified through its RDF canonical form (RDFC-1.0), so many JSON serializations of
+  one reveal are equivalent; a derived proof's components are not determined uniquely by the reveal in every case; and
+  each derivation generates a fresh BBS proof. To recognize a presentation again, or to detect a repeated one, have the
+  verifier choose the presentation header, a fresh nonce for each request, and require it
+  (`ProofVerificationOptions.ExpectedPresentationHeader` in the pipeline, or `VerifyProofWithPresentationHeader`). After
+  the proof has verified, use that header and the verified content, not the proof value or the document bytes.
+- **Reusing a verification result.** A result applies only to exactly the same inputs: the same reveal document, proof
+  and key, and the same verification options, including the expected presentation header and the verification time,
+  against which the pipeline checks the proof's `expires`. Otherwise verify again rather than reuse a result.
+
 ## COSE message identity
 
 Two separate questions:

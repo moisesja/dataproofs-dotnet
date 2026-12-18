@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Documentation: `bbs-2023` presentation identity.** The XML docs of `Bbs2023Cryptosuite.VerifyProof` and
+  `VerifyProofWithPresentationHeader`, the README and PRD FR-12 now say that neither a derived proof's `proofValue` nor the
+  reveal document's bytes identify a presentation: the reveal document is verified through its RDFC-1.0 canonical form, so
+  many JSON serializations of one reveal are equivalent; a derived proof's components are not determined uniquely by the
+  reveal in every case; and each derivation generates a fresh BBS proof. To recognize a presentation again, or to detect
+  a repeated one, require a verifier-chosen presentation header, a fresh nonce for each request
+  (`ProofVerificationOptions.ExpectedPresentationHeader` or `VerifyProofWithPresentationHeader`), and use that header
+  and the verified content. A verification result applies only to exactly the same inputs; otherwise verify again. No
+  behaviour changes. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+
 - **Documentation: COSE message identity.** The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the
   README and PRD FR-19 now give two separate statements. Deduplication: after a message has verified, identify it by its
   decoded signed values (the payload and the protected header values; for a CWT, the issuer and `cti`, RFC 8392 §3.1.7),
