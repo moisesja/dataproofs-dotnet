@@ -128,14 +128,14 @@ None.
 
 ## Checklist
 
-- [ ] Tests first (unit over `JsonPointer.SelectJsonLd`, live over the three derive methods), failing on `749876e`
-- [ ] Fix in `JsonPointer` (+ keyword roles from `ExpandedSkolemization`)
-- [ ] Update `Bbs2023_CarriesAnAliasedIdentityAndKeepsTheTypeScope` (its `_:service` case asserted the old output)
-- [ ] Revert proof and mutants
-- [ ] Before/after RDF dataset comparison over the reproduction shapes; 2.1.0 and `749876e` reveals verify on the fix
-- [ ] Digital Bazaar interop (`tasks/check-bbs-interop`) and a reveal JSON comparison with Digital Bazaar
-- [ ] CHANGELOG, PRD FR-12, XML docs
-- [ ] dataproofs-verify, adversarial review, claim audit
+- [x] Tests first (unit over `JsonPointer.SelectJsonLd`, live over every derive method), failing on `749876e`
+- [x] Fix in `JsonPointer` (+ keyword roles from `ExpandedSkolemization`)
+- [x] Update `Bbs2023_CarriesAnAliasedIdentityAndKeepsTheTypeScope` (its `_:service` case asserted the old output)
+- [x] Revert proof and mutants
+- [x] Before/after RDF dataset comparison over the reproduction shapes; 2.1.0 and `749876e` reveals verify on the fix
+- [x] Digital Bazaar interop (`tasks/check-bbs-interop`) and a reveal JSON comparison with Digital Bazaar (scratchpad)
+- [x] CHANGELOG, PRD FR-12, XML docs
+- [x] dataproofs-verify, adversarial review (two passes), claim audit
 - [ ] PR, CI
 
 ## Verification
@@ -163,6 +163,13 @@ At `e39060f` (before the adversarial fix) and again after it:
   Jose 2,156, Legacy 633, Rdfc 1,996, Core 943); ac-6, ac-7, ac-9 exit 0 and all 16 samples exit 0; ac-1's
   `tasks/check-bbs-interop` from a scratch copy with `npm ci --ignore-scripts` (4 disclosures; holder binding both
   directions); ac-12 on osx-arm64 (four emits, compare, four cross-verifies, IL scan with self-test); whitespace clean.
+
+Final gate on `2d6fa5f` (after merging `main` at `77da290`): Release build 0 warnings and 0 errors; tests 6,439
+passed, 0 failed, 0 skipped (ApiSurface 9, DI 11, Cose 228, Jose 2,156, Legacy 633, Rdfc 2,449, Core 953); ac-6, ac-7
+and ac-9 exit 0 and all 16 samples exit 0; ac-1's `tasks/check-bbs-interop` from a fresh scratch copy with
+`npm ci --ignore-scripts` (`verify.mjs`, `holder-binding.mjs`, `pseudonym.mjs`); ac-12 on osx-arm64 (four emits,
+compare, four cross-verifies, IL scan with self-test); whitespace clean against `origin/main`. ac-10 (packaging) not
+run: no package, dependency or version changes.
 
 ## Adversarial review
 
