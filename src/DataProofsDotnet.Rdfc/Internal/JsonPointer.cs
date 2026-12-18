@@ -15,13 +15,17 @@ namespace DataProofsDotnet.Rdfc.Internal;
 /// addressed by arrays of JSON Pointers. <see cref="SelectJsonLd"/> implements the spec's
 /// <c>selectJsonLd</c> primitive (shared with <c>ecdsa-sd-2023</c>): it builds the minimal
 /// sub-document containing every value addressed by a pointer, preserving the document's
-/// <c>@context</c> and any type members on the path so the result is still JSON-LD
+/// <c>@context</c> and the identifier and type members on the path so the result is still JSON-LD
 /// processable.
 /// </para>
 /// <para>Pure functions; no shared mutable state.</para>
 /// </remarks>
 internal static class JsonPointer
 {
+    // The node keywords the compact path copies, when no expanded layout has resolved them.
+    private static readonly ExpandedSkolemization.NodeKeyword[] CompactKeywords =
+        [new("@id", Identity: true), new("id", Identity: true), new("@type", Identity: false), new("type", Identity: false)];
+
     /// <summary>
     /// Parses an RFC 6901 JSON Pointer into its reference tokens (with <c>~1</c>→<c>/</c>
     /// and <c>~0</c>→<c>~</c> unescaping). The empty pointer yields no tokens. A <c>~</c> that does not begin
@@ -87,9 +91,11 @@ internal static class JsonPointer
 
     /// <summary>
     /// Builds the JSON-LD sub-document containing only the values addressed by
-    /// <paramref name="pointers"/>, copying the document's <c>@context</c> and the
-    /// <c>type</c>/<c>@type</c> members along each addressed path (the spec's
-    /// <c>selectJsonLd</c> algorithm). Returns <c>null</c> when no pointer selects anything.
+    /// <paramref name="pointers"/>, copying the document's <c>@context</c> and the identifier and type members of
+    /// each node along each addressed path (the spec's <c>selectJsonLd</c> algorithm). An identifier is copied onto
+    /// such a node only when it is not a blank node identifier (VC Data Integrity 1.1 §4.7.14 step 2), or when its string
+    /// occurs elsewhere in the selection. A value selected whole is copied with all its members.
+    /// Returns <c>null</c> when no pointer selects anything.
     /// </summary>
     public static JsonNode? SelectJsonLd(JsonElement document, IReadOnlyList<string> pointers,
         ExpandedSkolemization? layout = null)
@@ -110,6 +116,8 @@ internal static class JsonPointer
         // Only arrays built while walking pointers contain selection holes. Deep-copied arrays
         // (notably inside @json literals) contain actual data, including meaningful nulls.
         var sparseArrays = new Dictionary<JsonArray, HashSet<int>>(ReferenceEqualityComparer.Instance);
+        // The blank node identifiers copied onto nodes along a path, by the selected object holding them.
+        var blankIdentifiers = new Dictionary<JsonObject, List<string>>(ReferenceEqualityComparer.Instance);
 
         // A pointer listed again selects nothing new, and each selection copies what it addresses, so each distinct
         // pointer is selected once: a stored base can repeat one as often as its proofValue allows (PR #89 review).
@@ -122,7 +130,7 @@ internal static class JsonPointer
                 return JsonNode.Parse(document.GetRawText());
             }
 
-            selection = SelectPath(source, tokens, selection, sparseArrays, layout);
+            selection = SelectPath(source, tokens, selection, sparseArrays, layout, blankIdentifiers);
         }
 
         if (selection is JsonObject selectionObject)
@@ -140,7 +148,69 @@ internal static class JsonPointer
         {
             CompactInOnePass(array, populated);
         }
+
+        OmitUnsharedBlankNodeIdentifiers(selection, blankIdentifiers);
         return selection;
+    }
+
+    /// <summary>
+    /// VC Data Integrity 1.1 §4.7.14 (createInitialSelection) step 2 copies a node's identifier onto its selection only
+    /// when it is not a blank node identifier. Each one copied onto a node along a path is removed here, once every
+    /// pointer is selected, unless the same string occurs elsewhere in the selection: there the identifier is what
+    /// makes the places one node, and without it the selection would canonicalize to other statements. Counting every
+    /// string in the selection, member names included, can only keep more of them.
+    /// </summary>
+    private static void OmitUnsharedBlankNodeIdentifiers(JsonNode? selection, Dictionary<JsonObject, List<string>> blankIdentifiers)
+    {
+        if (selection is null || blankIdentifiers.Count == 0)
+        {
+            return;
+        }
+
+        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+        CountStrings(selection, occurrences);
+        foreach (var (selected, keys) in blankIdentifiers)
+        {
+            foreach (var key in keys)
+            {
+                if (selected[key] is JsonValue value && value.TryGetValue<string>(out var label)
+                    && occurrences.GetValueOrDefault(label) <= 1)
+                {
+                    selected.Remove(key);
+                }
+            }
+        }
+    }
+
+    private static void CountStrings(JsonNode node, Dictionary<string, int> occurrences)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var (name, value) in obj)
+                {
+                    occurrences[name] = occurrences.GetValueOrDefault(name) + 1;
+                    if (value is not null)
+                    {
+                        CountStrings(value, occurrences);
+                    }
+                }
+
+                break;
+            case JsonArray array:
+                foreach (var item in array)
+                {
+                    if (item is not null)
+                    {
+                        CountStrings(item, occurrences);
+                    }
+                }
+
+                break;
+            case JsonValue value when value.TryGetValue<string>(out var text):
+                occurrences[text] = occurrences.GetValueOrDefault(text) + 1;
+                break;
+        }
     }
 
     /// <summary>
@@ -196,9 +266,10 @@ internal static class JsonPointer
     }
 
     // Walks one pointer path against the source, materializing the addressed value into the
-    // accumulating selection (creating intermediate containers and copying type members).
+    // accumulating selection (creating intermediate containers and copying identifier and type members).
     private static JsonNode? SelectPath(JsonNode source, IReadOnlyList<string> tokens, JsonNode? selection,
-        Dictionary<JsonArray, HashSet<int>> sparseArrays, ExpandedSkolemization? layout)
+        Dictionary<JsonArray, HashSet<int>> sparseArrays, ExpandedSkolemization? layout,
+        Dictionary<JsonObject, List<string>> blankIdentifiers)
     {
         var sourceCursor = source;
 
@@ -223,7 +294,7 @@ internal static class JsonPointer
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
-            CopyNodeKeywords(srcCursor as JsonObject, selCursor, layoutCursor as JsonObject, layout);
+            CopyNodeKeywords(srcCursor as JsonObject, selCursor, layoutCursor as JsonObject, layout, blankIdentifiers);
             srcCursor = Step(srcCursor, token)!;
             layoutCursor = Step(layoutCursor, token);
 
@@ -231,6 +302,12 @@ internal static class JsonPointer
             if (last)
             {
                 Assign(selCursor, token, DeepClone(srcCursor), sparseArrays);
+
+                // A pointer that addresses the identifier itself selects it, as any other value (§4.7.15).
+                if (selCursor is JsonObject assigned && blankIdentifiers.TryGetValue(assigned, out var copied))
+                {
+                    copied.Remove(token);
+                }
             }
             else
             {
@@ -243,21 +320,31 @@ internal static class JsonPointer
     }
 
     private static void CopyNodeKeywords(JsonObject? sourceObject, JsonNode selectionCursor,
-        JsonObject? sourceLayout, ExpandedSkolemization? layout)
+        JsonObject? sourceLayout, ExpandedSkolemization? layout, Dictionary<JsonObject, List<string>> blankIdentifiers)
     {
         if (sourceObject is null || selectionCursor is not JsonObject selected)
         {
             return;
         }
 
-        IEnumerable<string> keys = layout is null
-            ? new[] { "@id", "id", "@type", "type" }
+        IEnumerable<ExpandedSkolemization.NodeKeyword> keywords = layout is null
+            ? CompactKeywords
             : sourceLayout is null ? [] : layout.KeywordsAt(sourceLayout);
-        foreach (var key in keys)
+        foreach (var keyword in keywords)
         {
-            if (sourceObject[key] is { } value && !selected.ContainsKey(key))
+            if (sourceObject[keyword.Name] is { } value && !selected.ContainsKey(keyword.Name))
             {
-                selected[key] = DeepClone(value);
+                selected[keyword.Name] = DeepClone(value);
+                if (keyword.Identity && value is JsonValue identifier && identifier.TryGetValue<string>(out var label)
+                    && label.StartsWith("_:", StringComparison.Ordinal))
+                {
+                    if (!blankIdentifiers.TryGetValue(selected, out var copied))
+                    {
+                        blankIdentifiers.Add(selected, copied = []);
+                    }
+
+                    copied.Add(keyword.Name);
+                }
             }
         }
 

@@ -13,8 +13,9 @@ internal sealed class ExpandedSkolemization(JsonObject document)
     private readonly HashSet<JsonNode> _ordinaryMembers = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<JsonObject, List<NodeKeyword>> _nodeKeywords = new(ReferenceEqualityComparer.Instance);
 
-    public IEnumerable<string> KeywordsAt(JsonObject source)
-        => _nodeKeywords.TryGetValue(source, out var keywords) ? keywords.Select(keyword => keyword.Name) : [];
+    /// <summary>The identity and type members of <paramref name="source"/>, each with its resolved role.</summary>
+    public IEnumerable<NodeKeyword> KeywordsAt(JsonObject source)
+        => _nodeKeywords.TryGetValue(source, out var keywords) ? keywords : [];
 
     private readonly string _run = Guid.NewGuid().ToString("N");
     private readonly Dictionary<string, string?> _ids = new(StringComparer.Ordinal);
@@ -238,7 +239,8 @@ internal sealed class ExpandedSkolemization(JsonObject document)
         _ordinaryMembers.Add(literal);
     }
 
-    private sealed record NodeKeyword(string Name, bool Identity);
+    /// <summary>A member that names a node (<paramref name="Identity"/>, an alias of <c>@id</c>) or types it.</summary>
+    internal sealed record NodeKeyword(string Name, bool Identity);
     private sealed record KeywordMarker(string Iri, NodeKeyword Keyword);
     internal sealed record KeywordProbeOwner(JsonObject Source);
 
