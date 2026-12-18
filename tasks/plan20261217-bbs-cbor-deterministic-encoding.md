@@ -493,4 +493,16 @@ Gate for this round (docs and PR text only): build `--no-incremental /warnaserro
 tests 228 passed; whitespace clean; claim audit over every changed sentence (above). No adversarial pass: no code
 changed.
 
+**Added in this round at the owner's request (approved 2026-12-18): a `bbs-2023` note on presentation identity**, in the
+XML docs of `VerifyProof` and `VerifyProofWithPresentationHeader`, the README ("Identify a BBS presentation"), PRD FR-12
+and the CHANGELOG. Evidence, on `9af2624` through the public API (scratchpad `cbor/auto`):
+- two derivations with the same pointers and header give different proof values, and both verify;
+- the reveal with its members and arrays in reverse order, the proof unchanged, verifies (verification canonicalizes it);
+- the pipeline with another expected presentation header refuses with reason `PRESENTATION_HEADER_MISMATCH`;
+- a proof with `expires` verifies before it and is refused after it with reason `PROOF_EXPIRED` (the pipeline checks
+  expiry at the verification time; the direct `VerifyProof` does not read the time).
+
+Gate for the addition: build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; whitespace clean; claim
+audit over each new sentence (above).
+
 Not folded in (owner's call): none.
