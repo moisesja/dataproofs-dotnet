@@ -91,22 +91,41 @@ public sealed class JwtDateRangeEdgeTests
     }
 
     /// <summary>
-    /// The boundary is unchanged: <c>exp</c> fails only when now is strictly after exp + skew, so a
-    /// token whose exp plus the skew equals the current time is valid, also at the end of the range.
+    /// The boundaries are unchanged, also at the end of the range: exp fails only when now is
+    /// strictly after exp + skew, and nbf and iat only when now is strictly before them minus the skew.
     /// </summary>
     [Theory]
-    [InlineData("now equals exp + skew", 0, true)]
-    [InlineData("now one tick after exp + skew", 1, false)]
-    public async Task ExpBoundaryIsUnchangedAtTheEndOfTheRange(string description, long ticksAfter, bool expectValid)
+    [InlineData("exp", 0, null)]
+    [InlineData("exp", 1, "EXPIRED")]
+    [InlineData("nbf", 0, null)]
+    [InlineData("nbf", -1, "NOT_YET_VALID")]
+    [InlineData("iat", 0, null)]
+    [InlineData("iat", -1, "ISSUED_IN_FUTURE")]
+    public async Task BoundariesAreUnchangedAtTheEndOfTheRange(string claim, long ticksFromBoundary, string? expectedCode)
     {
-        DateTimeOffset exp = DateTimeOffset.FromUnixTimeSeconds(MaxSeconds - 60);
-        string jwt = await JwtHandler.SignAsync(new JwtClaims(expiresAt: exp), Key.Signer);
-        DateTimeOffset now = exp + TimeSpan.FromSeconds(60) + TimeSpan.FromTicks(ticksAfter);
+        TimeSpan skew = TimeSpan.FromSeconds(60);
+        DateTimeOffset date = DateTimeOffset.FromUnixTimeSeconds(claim == "exp" ? MaxSeconds - 60 : MaxSeconds);
+        string jwt = await JwtHandler.SignAsync(claim switch
+        {
+            "exp" => new JwtClaims(expiresAt: date),
+            "nbf" => new JwtClaims(notBefore: date),
+            _ => new JwtClaims(issuedAt: date),
+        }, Key.Signer);
+        DateTimeOffset boundary = claim == "exp" ? date + skew : date - skew;
+        DateTimeOffset now = boundary + TimeSpan.FromTicks(ticksFromBoundary);
 
         JwtVerificationResult result = JwtHandler.Verify(
-            jwt, _ => Key.PublicJwk, new JwtValidationOptions { CurrentTime = now, ClockSkew = TimeSpan.FromSeconds(60) });
+            jwt, _ => Key.PublicJwk, new JwtValidationOptions { CurrentTime = now, ClockSkew = skew });
 
-        result.IsValid.Should().Be(expectValid, description);
+        string description = $"{claim}, {ticksFromBoundary} ticks from the boundary";
+        if (expectedCode is null)
+        {
+            result.IsValid.Should().BeTrue(description);
+        }
+        else
+        {
+            result.Errors.Should().ContainSingle(description).Which.Should().StartWith(expectedCode + ":", description);
+        }
     }
 
     /// <summary>The documented comparison in 128-bit ticks, which cannot overflow.</summary>

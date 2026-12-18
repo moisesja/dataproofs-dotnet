@@ -9,7 +9,8 @@ public sealed class JwtValidationOptions
 {
     /// <summary>
     /// Allowed clock skew applied to <c>exp</c>/<c>nbf</c>/<c>iat</c> comparisons.
-    /// Defaults to 60 seconds.
+    /// Defaults to 60 seconds. It is compared with the difference between the current time and the
+    /// claim, never added to a date, so any value up to <see cref="TimeSpan.MaxValue"/> works.
     /// </summary>
     public TimeSpan ClockSkew { get; init; } = TimeSpan.FromSeconds(60);
 

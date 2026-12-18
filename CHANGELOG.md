@@ -119,6 +119,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   valid. `Cwt.SignAsync` writes every date inside the range.
   [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
+- `JwtHandler.Verify` no longer raises `ArgumentOutOfRangeException` for an `exp`, `nbf` or `iat`
+  within the clock skew of either end of the supported range (0001-01-01 to 9999-12-31), or for any
+  of them with a skew as large as `TimeSpan.MaxValue`. Its documentation says an invalid token never
+  throws. The skew is now compared with the difference between the current time and the claim
+  instead of being added to or subtracted from a date, and the results are the same wherever the old
+  comparison did not throw: a token whose `exp` plus the skew equals the current time is still
+  valid.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
+
 - `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose
   `proofValue` would exceed the 1 MiB limit, then refused it. The size depends only on inputs known before signing, so
   every base-proof overload, raw-key and key-store, and the experimental holder-binding ones, now refuses such a proof

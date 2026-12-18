@@ -191,6 +191,36 @@ new public member.
     0001-01-01 before, is refused; spec-valid but outside the supported range, with no known use, and named in
     the CHANGELOG as RELEASING.md requires.
 
+## Part 4 — JWT clock-skew comparison at the ends of the range (2026-12-18)
+
+### Intent
+
+The owner approved adding the JOSE counterpart of Part 3 to PR #108 ("add the JWT date fix to #108 now"):
+`JwtHandler.Verify` compares the clock skew without date arithmetic, with results unchanged wherever the old form
+did not throw, and the `now == exp + skew` boundary unchanged.
+
+### Evidence
+
+- **Reproduced** on `1329842` and on the published `DataProofsDotnet.Jose` 2.1.0 (scratch program, identical
+  output): with `exp` at or within 60 s of 9999-12-31T23:59:59Z and the default 60 s skew, with `nbf` or `iat` at
+  or within 60 s of 0001-01-01, or with a skew of `TimeSpan.MaxValue` for any `exp`, `nbf` or `iat`,
+  `JwtHandler.Verify` raised `ArgumentOutOfRangeException` from `exp + skew`, `nbf - skew` or `iat - skew`. Its XML
+  says invalid tokens never throw.
+- **RFC 7519 §4.1.4 / §4.1.5 / §4.1.6:** `exp` "MUST be before" the current time; `nbf` "after or equal"; `iat` is a
+  NumericDate. The library's existing comparisons (`now > exp + skew`, `now < nbf - skew`, `now < iat - skew`) are
+  kept as they are; only their arithmetic changes.
+- **Precedent:** the SD-JWT `ValidityWindow` already compares differences (`notBefore - now > skew`,
+  `now - expiry >= skew`). The JWT `exp` boundary (`>`) differs from the SD-JWT one (`>=`); that is a separate
+  behaviour question, left as it is.
+
+### Decisions
+
+14. **Difference form:** `now - exp > skew`, `nbf - now > skew`, `iat - now > skew`, exactly equivalent to the old
+    comparisons in ticks wherever those did not overflow; the difference of two `DateTimeOffset` values always fits
+    a `TimeSpan`. Lost: clamping (more code, same result).
+15. **Version: still 2.2.0.** Exceptions become results on a verify path that runs after the signature check; no
+    result changes elsewhere (differential below); no public member changes.
+
 ## Out of scope / follow-ups
 
 - Same-class sweep findings outside COSE/CWT (other COSE header parameters earlier, the JOSE half, date handling

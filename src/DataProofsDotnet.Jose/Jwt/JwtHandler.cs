@@ -25,7 +25,9 @@ public static class JwtHandler
     /// Verify a compact JWT: signature first (rejecting <c>alg="none"</c> and anything outside
     /// the allow-list), then the claims checks of <paramref name="options"/>. Returns a
     /// structured result — invalid tokens never throw (AC-3 negative-path convention);
-    /// exceptions are reserved for caller misuse (null arguments).
+    /// exceptions are reserved for caller misuse (null arguments). The clock skew is compared with
+    /// the difference between the current time and <c>exp</c>, <c>nbf</c> or <c>iat</c>, so this also
+    /// holds for dates at the ends of the supported range and for any skew.
     /// </summary>
     /// <param name="jwt">The compact JWT string.</param>
     /// <param name="resolveSignerPublicJwk">Signer kid → public JWK resolver (empty string when the header has no kid).</param>
