@@ -97,18 +97,96 @@ Milestone 2.2.0. There is no issue; the owner asked for the change in session on
 
 - [x] Reproduce on `8f7a102` and on the published 2.1.0 package
 - [x] Spec text, writers on every tag, published examples, two other implementations
-- [ ] Tests first; show they fail on the base
-- [ ] Fix in `CoseSign1.VerifyCore` (codec records the bucket)
-- [ ] `test-proof`: revert proof, mutants per guard
-- [ ] XML docs (`CoseSign1.Verify`, `Cwt.Verify`, `VcCose.Verify`, `CoseSign1Message.Algorithm`,
-      `CoseVerificationErrorCode.MissingAlgorithm`), CHANGELOG `### Changed`, PRD FR-19 and AC-4, cose-wg PROVENANCE
-- [ ] `dataproofs-verify`
-- [ ] Two adversarial passes
-- [ ] `claim-audit`
+- [x] Tests first; show they fail on the base
+- [x] Fix in `CoseSign1.VerifyCore` (codec records the bucket)
+- [x] `test-proof`: revert proof, mutants per guard
+- [x] XML docs (`CoseSign1.Verify`, `Cwt.Verify`, `VcCose.Verify`, `CoseSign1VerifyOptions.ExternalData`,
+      `CoseSign1Message.Algorithm`, `CoseVerificationErrorCode.MissingAlgorithm`), CHANGELOG `### Changed`, PRD FR-19
+      and AC-4, cose-wg PROVENANCE
+- [x] `dataproofs-verify`
+- [x] Two adversarial passes
+- [x] `claim-audit`
 - [ ] PR, hosted CI
 
 ## Verification
 
+- **Files.** `src/DataProofsDotnet.Cose`: `Internal/CoseSign1Codec.cs` (the codec records that `alg` was read from
+  the unprotected bucket), `CoseSign1Message.cs`, `CoseSign1.cs` (`VerifyCore` refuses it before reading the
+  value), XML docs in `CoseSign1.cs`, `Cwt.cs`, `VcCose.cs`, `CoseSign1VerifyOptions.cs`,
+  `CoseVerificationErrorCode.cs`. Tests: `CoseProtectedAlgorithmTests.cs` (new, 40 cases after review),
+  `CoseWgConformanceTests.cs` (sign-pass-01 moved to its own refusal test). No public API change
+  (`PublicAPI.*.txt` untouched).
+- **Revert proof** (base `src/DataProofsDotnet.Cose` from `8f7a102`, head tests at `de2a750`): 23 fail, 256 pass.
+  The 23 are the tests of the new rule, each failing for its stated reason (the message verifies, or reports
+  `UnsupportedAlgorithm` for an unsupported unprotected value). The new tests that pass on the base are the
+  guards of unchanged behaviour: the protected-`alg` controls, both-bucket refusal, the empty protected bucket with
+  no `alg`, the crit and VC-COSE check order, and this library's own signers.
+- **Mutants** (each run over the whole Cose test project; the count is the failing tests):
+
+  | Mutant | Failing |
+  |---|---|
+  | `VerifyCore` check removed | 16 |
+  | codec never sets the flag | 16 |
+  | codec always sets the flag (over-rejection) | 104 |
+  | flag inverted | 116 |
+  | check moved after the value checks | 2 |
+  | wrong code (`MalformedMessage`) | 16 |
+  | message text changed | 7 |
+  | refuse in the codec instead (Decode throws) | 19 |
+  | flag set only for integer values | 2 |
+  | check moved before the crit checks | 6 |
+  | check only for tagged messages | 3 |
+  | check skipped when a detached payload is supplied | 1 |
+  | flag skipped for unsigned-integer values | 1 |
+  | VC-COSE checks `alg` before the content type | 1 |
+
+  A probe that throws from the new branch is reached only by the new tests, so no earlier test is masked by the
+  new check.
+- **Gate** on `6ec7192`: Release build `/warnaserror` 0 warnings, 0 errors; tests 5,732 passed, 0 failed, 0
+  skipped (ApiSurface 9, DI 11, Cose 278, Jose 2,156, Legacy 633, Rdfc 1,702, Core 943); ac-6, ac-7 and
+  ac-9 coverage exit 0; all 16 samples exit 0; `git diff origin/main...HEAD --check` clean. On `de2a750` (one
+  test added): Release build 0 warnings, Cose 279 passed; ac-12 every step on osx-arm64 (four emits with their
+  runtime checks, compare, four cross-verifies, BLS resolver, IL scan with self-test); ac-10 pack at
+  `0.0.0-smoke.cosealg.*` and clean-room smoke of the five packages that have one, all passing.
+- **Earlier output.** Messages signed by the published `DataProofsDotnet.Cose` 1.0.0, 1.5.0 and 2.1.0
+  (`CoseSign1.SignAsync`, `Cwt.SignAsync`, `VcCose.EnvelopeCredentialAsync`, each of the four algorithms) all
+  verify on `de2a750`: 36 of 36.
+
 ## Adversarial review
+
+Two independent passes, each briefed without my conclusions, in a detached worktree. Every finding below was
+reproduced on head and base before it was acted on, except where marked reported.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| 1.1 | The docs said an unprotected or empty-bucket `alg` "fails with `MissingAlgorithm`"; the crit checks run first and report their own codes | P3 | yes (wording) | Narrowed in `6db5e46`; the order is pinned by six tests (the reordering mutant fails them) |
+| 1.2 | The PRD paragraph was inserted inside the paragraph that ends "Generic COSE payloads are byte strings." | P3 | yes | Fixed in `6db5e46` |
+| 1.3 | The narrowing of RFC 9052 §3.1's external-data route was stated only in the CHANGELOG | P3 | yes | Test with external data that encodes `alg` (base verifies it, head refuses it); XML on `Verify` and `ExternalData`; PRD; `6db5e46` |
+| 1.4 | "`Decode` still reports such an `alg`" is true only for supported values; a test summary claimed a control for every shape | P3 | yes (wording) | Narrowed in `6db5e46` |
+| 2.1 | The untagged, CWT `18()`, untagged CWT and detached-payload paths had no test; two mutants survived (reported) | P3 | yes (test gap) | Tests with controls in `6ec7192`; both mutants now fail |
+| 2.2 | The value-kind test summary claimed every value; an out-of-range value fails decoding instead; no unsigned value | P3 | yes | Summary narrowed to values that decode; unsigned row added; its mutant now fails |
+| 2.3 | The empty-protected test claimed to cover an empty unprotected bucket | P3 | yes | Rows added |
+| 2.4 | Control test summary wording; CHANGELOG line wrap | P3 | yes | Fixed in `6ec7192` |
+
+No P1 or P2 finding. Pass 2 reviewed the pass-1 fixes; its fixes are tests and wording, each backed by a mutant
+that fails without it, so there is no pass 3.
+
+## Claim audit
+
+| Claim | Kind | Evidence | Verdict |
+|---|---|---|---|
+| RFC 9052 §3.1 quote; §4.3 external data | citation | read in RFC 9052 text, §3.1 and §4.3 | holds |
+| The three verify APIs take `alg` only from the protected header | behaviour, absolute | rows per entry point, per tag form, per algorithm, with external data and a detached payload | holds |
+| An unprotected `alg` does not verify "whatever its value" | absolute | four value kinds that decode, four algorithms; out-of-range integers fail decoding (`MalformedMessage`, codec `OverflowException` path) | holds |
+| An empty protected header (`h''`, `h'a0'`) does not verify | behaviour | rows for both encodings, with and without other unprotected parameters, at all three entry points | holds |
+| `MissingAlgorithm` once decoding and the crit (and VC-COSE `typ`, content type) checks pass | behaviour, order | crit-order rows at three entry points; VC-COSE `typ` and content-type order tests | narrowed (pass 1), holds |
+| Refused even when `ExternalData` is set; the sender must move `alg` to the protected header | behaviour, instruction | test with external data, and its protected-`alg` control that verifies with the same data | holds |
+| `Decode` unchanged; reports a supported `alg` from either header | behaviour | Decode tests; base and head Decode output equal on the probe set | narrowed (pass 1), holds |
+| `alg` in both headers refused as `MalformedMessage`, as before | behaviour | rows at three entry points pass on the base and head | holds |
+| Signers have put `alg` in the protected header since 1.0.0; their messages still verify | history, behaviour | `EncodeProtectedHeaders` at every tag; 36 messages from published 1.0.0, 1.5.0, 2.1.0 verify; own-signer test | holds |
+| RFC 8392 A.3 still verifies; cose-wg `sign-pass-01` is refused | behaviour | `CwtTests`; `UnprotectedAlgorithmFixtureIsRefused` | holds |
+| PROVENANCE: the vector has no external data; the file is unchanged | fact | fixture JSON has no `external` member; `git diff 8f7a102 -- tests/fixtures/cose-wg/sign1-tests` empty | holds |
+| Two other implementations refuse `sign-pass-01` | interop | run in the scratchpad: `System.Security.Cryptography.Cose` 10.0.16, go-cose 1.3.0 | holds |
+| `JwsParser` takes `alg` only from the protected header | fact | `JwsParser.cs`, `sig.ProtectedHeader.Alg` | holds |
 
 ## Review
