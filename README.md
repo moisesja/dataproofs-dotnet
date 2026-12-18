@@ -265,21 +265,27 @@ Two separate questions, as for COSE messages below:
   the proof has verified, use that header and the verified content, not the proof value or the document bytes.
 - **Reusing a verification result.** A result applies only to exactly the same inputs: the same reveal document, proof
   and key, and the same verification options, including the expected presentation header and the verification time,
-  against which the pipeline checks the proof's `expires`. Otherwise verify again rather than reuse a result.
+  against which the pipeline checks the proof's `expires`. It also needs an unchanged verifier configuration: the same
+  suite, including its proof-message limit (`Bbs2023Cryptosuite.CreateWithProofMessageLimit`) and its canonicalizer and
+  document loader, and, through the pipeline, the same registered suites. Otherwise verify again rather than reuse a
+  result.
 
 ## COSE message identity
 
 Two separate questions:
 
-- **Deduplication.** After a COSE_Sign1 message, a CWT or a VC-COSE envelope has verified, identify it by its decoded
-  signed values (the payload and the protected header values; for a CWT, the issuer and `cti`, RFC 8392 §3.1.7), not by
-  its bytes. A message's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the
-  signed structure (the Sig_structure of RFC 9052 §4.4) only, so the rest of a message (its tags, the outer array, the
-  unprotected header and the length and chunking of its byte strings) has more than one encoding.
+- **Deduplication.** After a COSE_Sign1 message, a CWT or a VC-COSE envelope has verified, identify it by the
+  verification key and its decoded signed values (the payload and the protected header values), not by its bytes. A
+  message's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the signed structure
+  (the Sig_structure of RFC 9052 §4.4) only, so the rest of a message (its tags, the outer array, the unprotected header
+  and the length and chunking of its byte strings) has more than one encoding. For a CWT, the issuer and `cti` (RFC 8392
+  §3.1.7) serve as an identifier only when the token carries both and its profile makes `cti` unique for the issuer,
+  since RFC 8392 §3.1 makes no registered claim mandatory; otherwise use another signed identifier that the profile
+  defines, or do not deduplicate.
 - **Reusing a verification result.** A result applies only to exactly the same verification inputs: the same encoded
-  message (its signature included), the same key type and key, and for `CoseSign1.Verify` the same external AAD and
-  detached payload. A CWT's `exp` and `nbf`, with the clock skew, must be checked again against the current time on each
-  use. Otherwise verify again rather than reuse a result.
+  message (its signature included), the same key type and key, for `CoseSign1.Verify` the same external AAD and detached
+  payload, and for `Cwt.Verify` the same clock skew. A CWT's `exp` and `nbf`, with the clock skew, must be checked again
+  against the current time on each use. Otherwise verify again rather than reuse a result.
 
 ## Native AOT and trimming
 
