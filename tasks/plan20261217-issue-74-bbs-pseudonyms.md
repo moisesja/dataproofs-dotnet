@@ -731,4 +731,71 @@ for both pseudonym issuers on both overloads; derived-value checks on all five d
 
 ## Review
 
-(to be filled per PR review round)
+### PR #106 review, round 1 (review 6411897819 on `2365945`, 2026-12-18T14:09:07Z)
+
+One thorough review, no PR or inline comments. Before the fixes, `origin/main` (`749876e`, PR #105 merged) came in by
+merge (`6619f3a`).
+
+**Findings.**
+
+1. P2: the BBS sample's holder-binding and pseudonym sections signed `Unsigned()`, whose `credentialSubject.id` every
+   presentation then carried (`toA1`, `toA2`, `toB`, `boundToA`), so verifiers A and B could match the holder whatever
+   the pseudonyms.
+2. P2: README's pseudonym verifier read `result.ProofResults[0].Pseudonym` without checking `result.Verified`.
+
+**Reproduction on `2365945`'s inputs.** With the new id checks, the sample exits 1 ("FAILED: the holder-bound
+presentation carries no subject id and no proof id"); with the pseudonym input put back to `Unsigned()` alone, it fails
+at "no pseudonym presentation carries ...". For finding 2 the library already behaved as the reviewer describes; the
+new Rdfc test `AFailedDocumentKeepsAPseudonymInItsVerifiedProofsResultSoTheVerifierChecksTheDocument` pins it (a failed
+two-proof document whose first result carries a 48-byte pseudonym; an empty proof array; a verified document with two
+holders' proofs) and runs the README guard against each.
+
+**Is keeping the parent id expected?** Yes. VC Data Integrity 1.1 §4.7.14, createInitialSelection step 2: "If source
+has an id that is not a blank node identifier, set selection.id to its value. Note: All non-blank node identifiers in
+the path of any JSON Pointer MUST be included in the selection, this includes any root document identifier."
+`CopyNodeKeywords` is unchanged; the behaviour is documented and pinned by
+`SelectionKeepsEveryIdOnTheDisclosedPathSoPresentationsToTwoContextsShareThem` (root and subject ids at both contexts,
+neither a mandatory pointer; no subject id when no subject claim is disclosed; none for the id-free W3C input).
+
+**Fixes** (`40975f2` tests, `b279d96` sample, `b551d27` README and PRD).
+
+- Sample: the holder-binding and pseudonym sections issue from `AnonymousUnsigned()` (the subject id removed before
+  signing), with no proof `id` and only `/issuer` mandatory; `CarriesNoLinkingId` checks the root, the subject and the
+  proof for `id` and `@id` on `boundReveal`, `toA1`, `toA2`, `toB` and `boundToA`. The pipeline helper returns a
+  result only from a document that verified with one proof. The sample README explains the parent-id rule.
+- README: both verifier snippets (pseudonym, and #73's holder binding for the same gap) reject unless the document
+  verified with exactly one proof carrying the value; "Check the document, not one proof" says why; "What a pseudonym
+  does not hide" lists what stays linkable (claims, mandatory statements, signed proof options, ids and types on the
+  path, statement count, revealed indexes, label map; BBS §6.1–6.2.5, DI 1.1 §4.7.14). PRD FR-12 pseudonyms carries the
+  same caveat.
+- Core test `TheReadmeGuardsRefuseAFailedDocumentAndADocumentWithTwoProofs` (third-party suite): each clause of both
+  guards is needed.
+
+**Mutants (each fails without its fix or check).** Sample: subject id kept, proof id kept, root `id` added, subject `@id`
+added, pseudonym input only. Guards: each of the pseudonym guard's `Verified` and `Count` clauses and the holder-binding
+guard's `Verified` and `Count` clauses removed (Core test); `Count` removed (Rdfc test).
+
+**Adversarial passes.** Pass 1 (fresh sub-agent, the round's delta): no P1, no P2. Pass 2 (the fixes): no P1, no P2.
+Each finding re-run by me.
+
+**Gate** (the round's final tree): Release build with `/warnaserror` 0 warnings; 6,331 tests, 0 failed, 0 skipped
+(ApiSurface 9, DI 11, COSE 228, JOSE 2,156, Legacy 633, Core 953, RDFC 2,341); ac-6, ac-7, ac-9 (678 members, 675
+covered, 3 allowlisted) exit 0; all 16 samples exit 0; `git diff --check` clean.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1.1 | "To keep them unlinkable" ignored the derived proof's statement count, indexes and label map, the same at every verifier for one credential | P3 | yes | Reworded to "limit linkage", values listed, BBS §6.1, §6.2.1–6.2.5 |
+| 1.2 | The guard test did not need each clause | P3 | yes | Verified two-holder set (Rdfc) and a refused result carrying a pseudonym (Core) |
+| 1.3 | The sample's id check ignored `@id` | P3 | yes | Checks `id` and `@id`; mutant |
+| 1.4 | Overclaims: a subject id reaches only presentations disclosing a subject claim; "a result for each proof"; types on the path | P3 | yes | Reworded; control in the selection test |
+| 2.1 | "Credentials of one shape fall into a few classes" is false for nested credentials (25 of 25 distinct with 8 blank nodes); overlapping disclosures share labels | P3 | yes | Reworded per BBS §6.2.2 |
+| 2.2 | `lengthBBSMessages` counts non-mandatory statements; the proof length needs the indexes too | P3 | yes | Reworded |
+| 2.3 | The `RequireHolderBinding` sentence was left after the new paragraph | P3 | yes | Moved back |
+| 2.4 | The read-after-`Verified` rule named only the pipeline | P3 | yes | Covers `VerifyProofWithPseudonymContext` |
+| 2.5 | The holder-binding guard had no test | P3 | yes | Core test covers both clauses |
+| 2.6 | Stale sample text ("the last section", "always reveals ... the subject id"); the holder-binding negative did not check `Verified` | P3 | yes (made stale) | Fixed |
+
+**Not folded in (owner's call).** The README pseudonym guard does not compare `PseudonymContext` with the verifier's
+context; the snippet sets `ExpectedPseudonymContext`, which refuses any other context, and the section says to read a
+pseudonym only with its context. The sample's raw-key fixture blocks reuse one HMAC key to compare store and raw-key
+proof values (pre-existing; the presented credentials use fresh keys).
