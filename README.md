@@ -254,13 +254,17 @@ BBS draft-05 implementation, and a presentation from that implementation here.
 
 ## COSE message identity
 
-A COSE_Sign1 message's, a CWT's or a VC-COSE envelope's bytes are not unique to its content. For example, RFC 9052 §9
-restricts the encoding of the signed structure (the Sig_structure of RFC 9052 §4.4: the protected header, the external
-AAD and the payload) only, so the rest of a message (its tags, the outer array, the unprotected header and the length
-and chunking of its byte strings) has more than one encoding. To deduplicate or cache messages, key on decoded signed
-values (the payload and the protected header values; for a CWT, claims such as the issuer and `cti`, RFC 8392 §3.1.7),
-not on the token bytes, the signature or the unprotected header. A cached verification result also depends on the
-verification key and the external AAD.
+Two separate questions:
+
+- **Deduplication.** After a COSE_Sign1 message, a CWT or a VC-COSE envelope has verified, identify it by its decoded
+  signed values (the payload and the protected header values; for a CWT, the issuer and `cti`, RFC 8392 §3.1.7), not by
+  its bytes. A message's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the
+  signed structure (the Sig_structure of RFC 9052 §4.4) only, so the rest of a message (its tags, the outer array, the
+  unprotected header and the length and chunking of its byte strings) has more than one encoding.
+- **Reusing a verification result.** A result applies only to exactly the same verification inputs: the same encoded
+  message (its signature included), the same key type and key, and for `CoseSign1.Verify` the same external AAD and
+  detached payload. A CWT's `exp` and `nbf`, with the clock skew, must be checked again against the current time on each
+  use. Otherwise verify again rather than reuse a result.
 
 ## Native AOT and trimming
 

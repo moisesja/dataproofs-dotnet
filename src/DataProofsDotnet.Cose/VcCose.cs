@@ -69,10 +69,16 @@ public static class VcCose
     /// <see cref="CoseSign1Message.Payload"/> on the result's message.
     /// </summary>
     /// <remarks>
-    /// As for <see cref="CoseSign1.Verify"/>, an envelope's bytes are not unique to its content. To deduplicate or cache
-    /// envelopes, key on decoded signed values (the credential and the protected header values), not on the encoded
-    /// envelope, its signature or its unprotected header. A cached verification result also depends on the verification
-    /// key.
+    /// <para>
+    /// Deduplication: after an envelope has verified, identify it by its decoded signed values (the credential and the
+    /// protected header values), not by its bytes, which, as for <see cref="CoseSign1.Verify"/>, are not unique to its
+    /// content.
+    /// </para>
+    /// <para>
+    /// Reusing a result: a verification result applies only to exactly the same inputs, which are the same encoded
+    /// envelope (its signature included) and the same key type and key. Otherwise verify again rather than reuse a
+    /// result.
+    /// </para>
     /// </remarks>
     public static CoseSign1VerificationResult Verify(
         ReadOnlyMemory<byte> envelope,

@@ -10,10 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Documentation: COSE message identity.** The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the
-  README and PRD FR-19 now say that a message's bytes are not unique to its content (for example, RFC 9052 §9 restricts
-  the encoding of the signed structure only), and that callers that deduplicate or cache messages should key on decoded
-  signed values (the payload and the protected header values; for a CWT, claims such as the issuer and `cti`, RFC 8392
-  §3.1.7), not on the token bytes, the signature or the unprotected header. No behaviour changes.
+  README and PRD FR-19 now give two separate statements. Deduplication: after a message has verified, identify it by its
+  decoded signed values (the payload and the protected header values; for a CWT, the issuer and `cti`, RFC 8392 §3.1.7),
+  not by its bytes, which are not unique to its content (for example, RFC 9052 §9 restricts the encoding of the signed
+  structure only). Reusing a verification result: a result applies only to exactly the same verification inputs (the
+  same encoded message, signature included; the same key type and key; for `CoseSign1.Verify`, the same external AAD and
+  detached payload), and a CWT's `exp` and `nbf`, with the clock skew, must be checked again on each use; otherwise
+  verify again. No behaviour changes.
   [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
 - **Experimental: `bbs-2023` anonymous holder binding** (diagnostic `DPD0001`), the W3C optional feature that binds a
