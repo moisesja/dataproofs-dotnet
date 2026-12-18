@@ -38,7 +38,7 @@ empty array to require a zero-length header. A configured pipeline expectation a
 to every proof in the document, including a proof without a presentation header.
 The application owns header freshness and one-time use.
 
-The last section shows anonymous holder binding, an experimental API (diagnostic `DPD0001`, suppressed in the sample
+The holder-binding section shows anonymous holder binding, an experimental API (diagnostic `DPD0001`, suppressed in the sample
 with `#pragma warning disable DPD0001`) on the Blind BBS draft-05 profile. The holder creates a secret and a
 per-issuance commitment with NetCrypto; the issuer signs over the commitment with the key in the store; the holder
 checks the credential with `VerifyHolderBindingBaseProofAsync` and `VerifyHolderBindingBaseProof`, because NetCrypto
@@ -56,18 +56,31 @@ holder. The holder checks the credential with `VerifyPseudonymBaseProofAsync` an
 derives with `DerivePseudonymProof` for a context. The verifier chooses the context, here its origin as UTF-8 bytes,
 and sends it with a fresh presentation header; the verifier sets `ExpectedPseudonymContext` and
 `ExpectedPresentationHeader`, or passes the context to `VerifyProofWithPseudonymContext` and compares the result's
-`PresentationHeader` with the challenge, which that method does not check. The result's `Pseudonym`
+`PresentationHeader` with the challenge, which that method does not check. Through the pipeline, the sample reads a
+pseudonym only from a document that verified with exactly one proof: a document that fails can still list the
+results of its proofs that verified, with their pseudonyms, and a document that verifies can carry several proofs, each
+with its own pseudonym. The result's `Pseudonym`
 identifies the holder at that verifier only together with its `PseudonymContext`, which the expectation compares, so
 never read the pseudonym without requiring the context. A pseudonym does not prove freshness, which is why the header
 is required too. The sample's two presentations to verifier A carry the same pseudonym and the one to verifier B
 another; A's presentation fails for B with `PSEUDONYM_CONTEXT_MISMATCH`, as does a presentation without a pseudonym.
-The pseudonym credentials have no proof `id` and only `/issuer` is mandatory, because a proof `id` or a revealed
-subject `id` would link the holder's presentations across verifiers whatever the pseudonym. A second credential, whose
+A second credential, whose
 commitment also covers a holder-binding secret (`CreateHolderBindingPseudonymBaseProofAsync`), adds holder binding:
 the verifier also sets `RequireHolderBinding` and reads `HolderBindingProven`. That credential was issued with fresh
 entropy, so the holder has another pseudonym at verifier A. The raw-key overloads of both issuance methods give the
 same `proofValue` as the store for the same key and inputs. See the README section "Pseudonymous BBS presentations"
 for the profile and its limitations.
+
+Both optional-feature sections, holder binding and pseudonyms, issue from the sample credential with its
+`credentialSubject.id` removed before signing, with no proof `id`, and with only `/issuer` mandatory; the sample checks
+that none of their presentations carries a credential, subject or proof `id`. Leaving the subject `id` out of the
+mandatory pointers is not enough. Selection keeps the identifier of every node on the path to a disclosed claim (VC Data
+Integrity 1.1 §4.7.14, createInitialSelection: "All non-blank node identifiers in the path of any JSON Pointer MUST be
+included in the selection, this includes any root document identifier"), so disclosing `gpa` alone would disclose the
+subject's `id` with it. That `id`, a credential `id` or a proof `id` would link the holder's presentations across
+verifiers whatever the holder binding or the pseudonym (BBS §6.2.3–6.2.4). The proofs keep `created`, set to midnight
+UTC so that it is coarse (BBS §6.2.4). The derived proofs still disclose how many statements the issuer signed and
+which of them are revealed (BBS §6.2.1–6.2.2); see "What a pseudonym does not hide" in the repository README.
 
 `VerificationAdmission.cs` demonstrates a deliberately small credential service profile:
 
