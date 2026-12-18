@@ -41,6 +41,8 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
             """{"type":"T","@graph":[{"id":"urn:x","n":1}]}""" },
         { "a root without a type that holds @graph keeps its identifier", """{"id":"_:g","@graph":[{"id":"urn:x","n":1,"m":2}]}""", ["/@graph/0/n"],
             """{"id":"_:g","@graph":[{"id":"urn:x","n":1}]}""" },
+        { "a root whose type is empty keeps its identifier", """{"id":"_:g","type":[],"@graph":[{"id":"urn:x","n":1,"m":2}]}""", ["/@graph/0/n"],
+            """{"id":"_:g","type":[],"@graph":[{"id":"urn:x","n":1}]}""" },
         { "a root without a type keeps its identifier", """{"@id":"_:r","name":"A","age":3}""", ["/name"], """{"@id":"_:r","name":"A"}""" },
         { "root @id", """{"@id":"_:r","@type":"T","name":"A","age":3}""", ["/name"], """{"@type":"T","name":"A"}""" },
         { "types are kept", """{"type":"T","credentialSubject":{"id":"_:s","type":["P","Q"],"name":"A"}}""", ["/credentialSubject/name"],

@@ -162,8 +162,9 @@ internal static class JsonPointer
         return selection;
     }
 
+    // An empty type array is no type: a JSON-LD processor may drop it and leave the root holding only @graph.
     private static bool HasType(JsonObject selected, IEnumerable<ExpandedSkolemization.NodeKeyword> keywords)
-        => keywords.Any(keyword => !keyword.Identity && selected.ContainsKey(keyword.Name));
+        => keywords.Any(keyword => !keyword.Identity && selected[keyword.Name] is JsonValue or JsonArray { Count: > 0 });
 
     /// <summary>
     /// VC Data Integrity 1.1 §4.7.14 (createInitialSelection) step 2 copies a node's identifier onto its selection only
