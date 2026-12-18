@@ -24,12 +24,14 @@ public sealed class CoseSign1Message
         AlgorithmId = headers.AlgorithmId;
         AlgorithmText = headers.AlgorithmText;
         AlgorithmValueInvalid = headers.AlgorithmValueInvalid;
+        AlgorithmIsUnprotected = headers.AlgorithmIsUnprotected;
         Algorithm = headers.AlgorithmId is { } id && CoseAlgorithms.TryMap(id, out CoseAlgorithm mapped) ? mapped : null;
         ContentType = headers.ContentType;
         ContentFormat = headers.ContentFormat is >= int.MinValue and <= int.MaxValue ? (int?)headers.ContentFormat : null;
         ContentTypeIsProtected = headers.ContentTypeIsProtected;
         Type = headers.Type;
         TypeIsProtected = headers.TypeIsProtected;
+        TypeIsUnprotected = headers.TypeIsUnprotected;
         UnknownCriticalHeaderLabels = headers.UnknownCriticalLabels;
         MissingCriticalHeaderLabels = ComputeMissingCriticalLabels(headers);
     }
@@ -67,6 +69,9 @@ public sealed class CoseSign1Message
     /// <summary>
     /// The algorithm (label 1) header mapped to the supported v1 set, or <see langword="null"/>
     /// when the header is absent or carries an identifier outside <see cref="CoseAlgorithm"/>.
+    /// It is reported from either header bucket; <see cref="CoseSign1.Verify"/>,
+    /// <see cref="Cwt.Verify"/> and <see cref="VcCose.Verify"/> use it only from the protected bucket
+    /// (RFC 9052 §3.1).
     /// </summary>
     public CoseAlgorithm? Algorithm { get; }
 
@@ -76,12 +81,32 @@ public sealed class CoseSign1Message
     public ReadOnlyMemory<byte>? KeyId => _keyId is null ? null : (ReadOnlyMemory<byte>?)_keyId;
 
     /// <summary>The content type (label 3) header when it is a text string, e.g. <c>application/vc</c>.</summary>
+    /// <remarks>
+    /// Reported from either header bucket; which one is not exposed. RFC 9052 §3.1 sets no bucket for
+    /// the content type: <see cref="CoseSign1.Verify"/> and <see cref="Cwt.Verify"/> accept it in either,
+    /// while <see cref="VcCose.Verify"/>, under this library's stricter VC-JOSE-COSE profile, requires
+    /// <c>application/vc</c> in the protected bucket (W3C VC-JOSE-COSE §3.3.1 recommends that value and
+    /// makes the header optional). Only the
+    /// protected bucket is covered by the signature (RFC 9052 §4.4), so a consumer that relies on the
+    /// content type should require it in the protected bucket, whose encoded map is
+    /// <see cref="EncodedProtectedHeaders"/>.
+    /// </remarks>
     public string? ContentType { get; }
 
     /// <summary>The content type (label 3) header when it is a CoAP content-format integer.</summary>
+    /// <remarks>The bucket note on <see cref="ContentType"/> applies.</remarks>
     public int? ContentFormat { get; }
 
     /// <summary>The typ (label 16, RFC 9596) header when it is a text string, e.g. <c>application/vc+cose</c>.</summary>
+    /// <remarks>
+    /// Reported from either header bucket. Each verify API refuses a typ in the unprotected bucket
+    /// (RFC 9596 §2). <see cref="VcCose.Verify"/> reports it with
+    /// <see cref="CoseVerificationErrorCode.InvalidType"/> in its first check;
+    /// <see cref="CoseSign1.Verify"/> and <see cref="Cwt.Verify"/> report it with
+    /// <see cref="CoseVerificationErrorCode.InvalidType"/> after the crit (2) checks and the check that
+    /// the algorithm is in the protected bucket, so a message that also lacks a protected algorithm
+    /// fails with <see cref="CoseVerificationErrorCode.MissingAlgorithm"/> there.
+    /// </remarks>
     public string? Type { get; }
 
     /// <summary>The embedded payload, or <see langword="null"/> when the payload is detached (nil).</summary>
@@ -101,9 +126,21 @@ public sealed class CoseSign1Message
 
     internal bool AlgorithmValueInvalid { get; }
 
+    /// <summary>
+    /// The algorithm (1) header is in the unprotected bucket. Verification takes the algorithm only
+    /// from the protected bucket (RFC 9052 §3.1), so such a message does not verify.
+    /// </summary>
+    internal bool AlgorithmIsUnprotected { get; }
+
     internal bool ContentTypeIsProtected { get; }
 
     internal bool TypeIsProtected { get; }
+
+    /// <summary>
+    /// The typ (16) header is in the unprotected bucket, whatever its value. RFC 9596 §2 forbids
+    /// that, so such a message does not verify.
+    /// </summary>
+    internal bool TypeIsUnprotected { get; }
 
     internal IReadOnlyList<string> UnknownCriticalHeaderLabels { get; }
 

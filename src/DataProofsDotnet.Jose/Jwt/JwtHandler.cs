@@ -25,7 +25,9 @@ public static class JwtHandler
     /// Verify a compact JWT: signature first (rejecting <c>alg="none"</c> and anything outside
     /// the allow-list), then the claims checks of <paramref name="options"/>. Returns a
     /// structured result — invalid tokens never throw (AC-3 negative-path convention);
-    /// exceptions are reserved for caller misuse (null arguments).
+    /// exceptions are reserved for caller misuse (null arguments). The clock skew is compared with
+    /// the difference between the current time and <c>exp</c>, <c>nbf</c> or <c>iat</c>, so this also
+    /// holds for dates at the ends of the supported range and for any skew.
     /// </summary>
     /// <param name="jwt">The compact JWT string.</param>
     /// <param name="resolveSignerPublicJwk">Signer kid → public JWK resolver (empty string when the header has no kid).</param>
@@ -81,9 +83,13 @@ public static class JwtHandler
         var now = options.CurrentTime ?? DateTimeOffset.UtcNow;
         var skew = options.ClockSkew;
 
+        // The skew is compared with the difference of two dates, never added to or subtracted from a
+        // date: any two DateTimeOffset values differ by less than TimeSpan.MaxValue, so this cannot
+        // overflow at the ends of the range, and it gives the same result as before wherever the old
+        // sum did not overflow.
         if (claims.ExpiresAt is { } exp)
         {
-            if (now > exp + skew)
+            if (now - exp > skew)
                 errors.Add($"EXPIRED: token expired at {exp:O} (clock skew {skew}).");
         }
         else if (options.RequireExpirationTime)
@@ -91,10 +97,10 @@ public static class JwtHandler
             errors.Add("MISSING_EXPIRATION: token has no 'exp' claim but the policy requires one.");
         }
 
-        if (claims.NotBefore is { } nbf && now < nbf - skew)
+        if (claims.NotBefore is { } nbf && nbf - now > skew)
             errors.Add($"NOT_YET_VALID: token not valid before {nbf:O} (clock skew {skew}).");
 
-        if (claims.IssuedAt is { } iat && now < iat - skew)
+        if (claims.IssuedAt is { } iat && iat - now > skew)
             errors.Add($"ISSUED_IN_FUTURE: token issued at {iat:O}, which is after the current time (clock skew {skew}).");
 
         if (options.ExpectedIssuer is { } iss && !string.Equals(claims.Issuer, iss, StringComparison.Ordinal))

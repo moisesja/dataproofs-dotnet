@@ -14,7 +14,9 @@ using Base64Url = DataProofsDotnet.Jose.Base64Url;
 // signed container; what makes it a VC envelope (rather than any JWS/COSE_Sign1) is the spec's
 // media types and integrity-protected content-type headers:
 //   * JOSE half (VcJose): a compact JWS with typ=vc+jwt and cty=vc; media type application/vc+jwt.
-//   * COSE half (VcCose): a COSE_Sign1 with typ(16)=application/vc+cose and content-type(3)=application/vc.
+//   * COSE half (VcCose): a COSE_Sign1 with typ(16)=application/vc+cose and content-type(3)=application/vc,
+//     the values the spec recommends; VcCose.Verify requires both in the protected header (this
+//     library's stricter profile; the spec makes the content type optional).
 // The verifier returns the exact credential bytes back, and rejects a wrong/absent content type.
 //
 // Constructed by hand (no DI package).

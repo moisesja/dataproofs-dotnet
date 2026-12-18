@@ -208,7 +208,7 @@ suite's own `VerifyProof` checks the BBS proof alone, not proof chains.
 
 **FR-14 — JWE.** Compact and General JSON serialization, multi-recipient. Every JWE algorithm is **backed by a NetCrypto primitive; none is rolled locally.** Verified against NetCrypto's actual surface (`crypto-dotnet` `src/NetCrypto`, audited 2026-06-10): content encryption — `A256GCM` (`AesGcmCipher`), `A256CBC-HS512` (`AesCbcHmacCipher`), `XC20P` (`XChaCha20Poly1305Cipher`); key management — `A256KW` (`AesKeyWrap`), and the ECDH key-agreement variants assembled in `Jose` over NetCrypto's raw-ECDH-plus-KDF primitives (`ICryptoProvider.DeriveSharedSecret` returns the raw shared secret *Z* for X25519/P-256/P-384, and `ConcatKdf` derives the wrapping key — JOSE ECDH-ES/1PU use the NIST SP 800-56A Concat KDF (RFC 7518 §4.6), **not** HKDF, even though NetCrypto also exposes `Hkdf` for other uses). NetCrypto deliberately exposes *primitives*, not named JOSE algorithms, so `ECDH-ES+A256KW` and `ECDH-1PU+A256KW` (the latter pinned at `draft-madden-jose-ecdh-1pu-04`, required by the future didcomm adoption) are composed here — ECDH-1PU as Z = Ze‖Zs from two `DeriveSharedSecret` calls — with the APU/APV/Concat-KDF assembly ported from `didcomm-dotnet`, which already implements exactly this. (NetCrypto's ECDH covers X25519/P-256/P-384/P-521 — issue #61 *added* P-521, so curve availability is not a constraint; v1 JWE uses X25519/P-256/P-384, the curves the didcomm adoption needs, with P-521 left out of v1 scope by the FR-13 curve decision rather than by any gap.) The AC-3 checkpoint guards the standing invariant that no `Jose` algorithm bypasses NetCrypto. **(v1.1.0)** The ECDH key-agreement step also exposes an additive async `IEcdhKey` seam (`Crv` + `DeriveAsync` → raw *Z*), so a non-exporting key-store-held key (`IKeyStore` then, `ICapableKeyStore` since NetCrypto 2.0.0) can drive JWE ECDH-ES/1PU decryption and authcrypt sending without surrendering its scalar — the JWE counterpart of the AC-8 signing invariant; the in-process `RawEcdhKey` reproduces the conformance vectors byte-for-byte and the existing sync API is unchanged. **(v1.1.0)** `JweParser.Parse` decrypt is constant-work with respect to recipient-key possession: a JWE addressing a recipient the holder cannot decrypt runs the same ECDH/key-unwrap against a per-process decoy key on the envelope's `epk` curve and fails with a single uniform exception, so neither response time nor the exception distinguishes which recipient private keys the holder possesses (issue #12; the resolver's own `FindPresent`/`TryGet` timing is the caller's responsibility). **(v1.4.0, issue #28)** `JweProtectedHeader.Decode` validates the decoded protected-header octets as UTF-8 before deserialization (RFC 7516 §5.2 step 3), per the FR-13 decoded-octet rule, which applies to every base64url-decoded JSON segment in this package. **(v1.4.0, issue #30)** `JweParser.Parse`/`PeekRecipients`/`ParseAsync` apply the FR-13 unpaired-surrogate rule to the General JSON envelope text as well as to the protected header, and an empty `"protected"` member is a `MalformedJoseException` ("JWE protected header is empty."), as on the JWS side, rather than an `ArgumentException`. Key agreement fails through the same contract: a small-order X25519 `epk` or ECDH-1PU sender key (whose all-zero shared secret RFC 7748 §6.1 lets a party reject, and NetCrypto does) is the uniform `JoseCryptoException` decrypt failure, identical for held and decoy keys; an off-curve or malformed sender key from the resolver is a `JoseCryptoException`; and a `ParseCompact` caller key on a signing-only curve is a `JoseCryptoException` — instead of the raw `CryptographicException`/`ArgumentException`/`NotSupportedException` that previously escaped. `IEcdhKey.DeriveAsync` implementations should report key-agreement failures as `CryptographicException`, which the parser maps to the same uniform failure.
 
-**FR-15 — JWT and JWK.** JWT claims-set construction/validation (`exp`/`nbf`/`iat`/`iss`/`aud`/`sub` checks with configurable clock skew) atop FR-13. JWK handling: conversion to/from `Multikey` and NetCrypto key representations, JWK thumbprints (RFC 7638) using JCS-consistent member serialization, `kid` conventions. **(v1.4.0, issue #28)** `JwtClaims.Parse` validates the payload octets as UTF-8 before parsing (RFC 7519 §7.2 step 10), so a non-UTF-8 claim name or value is a `MalformedJoseException` — and from `JwtHandler.Verify` a structured `MALFORMED` failure — rather than the raw `InvalidOperationException` that previously escaped both. **(v1.4.0, issue #30)** It also rejects a JSON escape for an unpaired surrogate (FR-13), which previously threw — or, in an unregistered claim, was accepted and threw from the consumer's later read of `AdditionalClaims` — and a non-object root (`[]`, `42`, `"x"`, `true`), which threw from `JsonObject.Create`; both are `MalformedJoseException`.
+**FR-15 — JWT and JWK.** JWT claims-set construction/validation (`exp`/`nbf`/`iat`/`iss`/`aud`/`sub` checks with configurable clock skew) atop FR-13. JWK handling: conversion to/from `Multikey` and NetCrypto key representations, JWK thumbprints (RFC 7638) using JCS-consistent member serialization, `kid` conventions. **(v1.4.0, issue #28)** `JwtClaims.Parse` validates the payload octets as UTF-8 before parsing (RFC 7519 §7.2 step 10), so a non-UTF-8 claim name or value is a `MalformedJoseException` — and from `JwtHandler.Verify` a structured `MALFORMED` failure — rather than the raw `InvalidOperationException` that previously escaped both. **(v1.4.0, issue #30)** It also rejects a JSON escape for an unpaired surrogate (FR-13), which previously threw — or, in an unregistered claim, was accepted and threw from the consumer's later read of `AdditionalClaims` — and a non-object root (`[]`, `42`, `"x"`, `true`), which threw from `JsonObject.Create`; both are `MalformedJoseException`. `JwtHandler.Verify` compares `ClockSkew` with the difference between the current time and each time claim (`EXPIRED` when now − `exp` > skew, `NOT_YET_VALID` when `nbf` − now > skew, `ISSUED_IN_FUTURE` when `iat` − now > skew), so a date at either end of the supported range (-62135596800 to 253402300799 seconds) and a skew up to `TimeSpan.MaxValue` give a result, not an exception.
 
 **FR-15 Multikey conversion (issue #93).** JOSE `JwkConversion.FromMultikey` supports Ed25519, X25519, P-256, P-384, P-521, and secp256k1. For a nonempty value it throws `MalformedJoseException` when the Multikey is malformed, has an invalid EC point, or uses an unsupported key type, including BLS12-381 G1 and G2; a null or empty value throws `ArgumentNullException` or `ArgumentException`. `JwkConversion.ToMultikey` reports an invalid EC point in the JWK as `MalformedJoseException` too. Core's `PublicKeyMaterial.FromMultikey(value).ToJsonWebKey()` validates and converts BLS12-381 Multikeys to `JsonWebKey` under FR-8.
 
@@ -254,6 +254,12 @@ Text strings must contain valid UTF-8, including inside skipped values
 (RFC 8949 §§3.1, 3.2.3 and 5.3.1). Malformed header CBOR fails verification with
 `MalformedMessage`. After signature verification, malformed CBOR in the CWT
 claims set yields `MalformedClaims`, and so does a claims set that repeats a claim key.
+CWT NumericDates (`exp`, `nbf`, `iat`; RFC 8392 §2, RFC 7519 §2), integer or floating point
+(a fraction is converted to whole milliseconds, truncating toward zero), are supported from
+-62135596800 to 253402300799 seconds (0001-01-01 to 9999-12-31); a value outside that range, by
+any amount, is a malformed claims set (`MalformedClaims` from
+`Cwt.Verify`, `CoseException` from `Cwt.DecodeClaims`). `Cwt.Verify` compares `ClockSkew` with
+the difference of two dates, so the `exp` and `nbf` checks hold at the ends of the range.
 Claim keys, like header labels, are compared by value (RFC 8949 §5.6.1), whatever
 their encoding. Values the decoders do not model, such as an unknown header's value or an
 unregistered claim, are checked for valid UTF-8 and simple-value encodings but not for unique
@@ -276,6 +282,29 @@ Indefinite-length text in header labels, `crit` labels, claim keys and the `alg`
 content-type and `typ` values, and an indefinite-length `kid`, are read like their
 definite-length forms.
 Generic COSE payloads are byte strings.
+
+Verification takes the algorithm (`alg`, label 1) only from the protected header bucket
+(RFC 9052 §3.1: it "MUST be authenticated where the ability to do so exists"), also when the caller
+supplies external data. `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` do not verify a message
+that carries `alg` in the unprotected bucket, or whose protected bucket is empty. Once the message
+decodes and passes the `crit` checks, and for `VcCose.Verify` the protected `typ` and content type
+checks, the failure is `MissingAlgorithm`. A label in both buckets fails with `MalformedMessage`
+(RFC 9052 §3). `CoseSign1.Decode` reports a supported `alg` from either bucket. The signing APIs emit
+`alg` in the protected bucket.
+
+`CoseSign1.Verify` and `Cwt.Verify` also refuse a `typ` (label 16) in the unprotected bucket, whatever
+its value (RFC 9596 §2: it "MUST NOT be present in unprotected headers"), with `InvalidType`, after
+the `crit` checks and the check that `alg` is in the protected bucket, and before the `alg` value.
+`VcCose.Verify` refuses it earlier, in its own `typ` check, with the same code. `CoseSign1.Decode`
+reports a text `typ` from either bucket, and the signing APIs emit `typ` only in the protected bucket.
+RFC 9052 §3.1 sets no bucket for content type (label 3): `CoseSign1.Verify` and `Cwt.Verify` accept it
+in either, while `VcCose.Verify`, under this library's stricter VC-JOSE-COSE profile, requires
+`application/vc` in the protected bucket (W3C VC-JOSE-COSE §3.3.1 recommends that value and makes the
+header optional); `CoseSign1Message`
+reports it without saying which bucket it came from. When the message embeds a payload and the caller
+supplies a detached payload, `CoseSign1.Verify` fails with a result, never an exception:
+`PayloadMissing` once the header and algorithm checks pass, as for a detached message verified without
+one.
 
 ---
 
@@ -366,7 +395,7 @@ These criteria are written for autonomous execution by coding agents. Convention
 
 **AC-4 — COSE/CWT and VC-JOSE-COSE (COSE half) conformance.**
 *Fixtures:* `COSE_Sign1` examples from the COSE WG examples repository (`cose-wg/Examples`, pinned commit) filtered to the v1 algorithm set, vendored to `tests/fixtures/cose-wg/`; CWT examples from RFC 8392 Appendix A to `.../rfc8392/`.
-*Procedure:* verify-direction theories for all fixtures through `Cose` public APIs; creation round-trips for each v1 algorithm; CWT claims validation against the Appendix A claim sets including expiry handling. *VC-JOSE-COSE, COSE half (FR-19):* envelope a VCDM 2.0 payload as a `COSE_Sign1` and assert the spec's content type (`application/vc+cose`) and required COSE header parameters are produced and validated on the round trip; assert a wrong/absent content type is rejected.
+*Procedure:* verify-direction theories for all fixtures through `Cose` public APIs (the upstream-positive `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected bucket and is asserted refused with `MissingAlgorithm` under FR-19; its Sig_structure is still checked byte for byte); creation round-trips for each v1 algorithm; CWT claims validation against the Appendix A claim sets including expiry handling. *VC-JOSE-COSE, COSE half (FR-19):* envelope a VCDM 2.0 payload as a `COSE_Sign1` and assert that the two protected headers this library's stricter profile requires, content type (label 3) `application/vc` and typ (label 16) `application/vc+cose`, are produced and validated on the round trip (W3C VC-JOSE-COSE §3.3.1 recommends both values and makes the content type optional; RFC 9596 §2 forbids an unprotected `typ`); assert that a wrong, absent or unprotected value of either is rejected (`InvalidContentType`, `InvalidType`).
 *Pass:* job `ac-4` green.
 
 **AC-5 — didcomm JWS/JWE behavior parity. _(RETIRED.)_**

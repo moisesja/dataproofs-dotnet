@@ -172,6 +172,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   JWKs and the `IJoseCryptoProvider` primitives' keys) are taken as values too. No behaviour changes.
   [PR #107](https://github.com/moisesja/dataproofs-dotnet/pull/107)
 
+- `CoseSign1.Verify` returns a result with `PayloadMissing`, instead of throwing
+  `ArgumentException`, when the caller supplies `CoseSign1VerifyOptions.DetachedPayload` and the
+  message embeds a payload. The sender chooses whether the payload is embedded, and the method's
+  documentation promises a structured result for invalid input. `PayloadMissing` is already the code
+  for the opposite case, a detached message verified without a detached payload. The embedded
+  payload is not verified in place of the caller's, even when the bytes are equal. Code that caught
+  `ArgumentException` for this case should check the result instead.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
+
+- `Cwt.DecodeClaims` and `Cwt.Verify` refuse a NumericDate (`exp`, `nbf` or `iat`) outside the
+  supported range, -62135596800 to 253402300799 seconds (0001-01-01 to 9999-12-31), as a malformed
+  claims set: `DecodeClaims` throws `CoseException` and `Verify` returns `MalformedClaims`. Before,
+  an integer date outside the range but within the signed 64-bit range, and a floating-point date
+  from -253402300799 up to a millisecond before 0001-01-01, raised `ArgumentOutOfRangeException`
+  instead. A floating-point date less than a millisecond before 0001-01-01, which earlier releases
+  read as 0001-01-01T00:00:00Z, is refused too. RFC 8392 §2 and RFC 7519 §2 set no range; JWT and
+  SD-JWT NumericDates on the JOSE side are read with the same range. The clock-skew comparison in
+  `Cwt.Verify` no longer overflows at the ends of the range. An `exp` of 9999-12-31T23:59:59Z with a
+  `ClockSkew` of one second or more, and an `nbf` of 0001-01-01T00:00:00Z with any positive
+  `ClockSkew`, raised `ArgumentOutOfRangeException`; now that `exp` is not expired and that `nbf` is
+  valid. `Cwt.SignAsync` writes every date inside the range.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
+
+- `JwtHandler.Verify` no longer raises `ArgumentOutOfRangeException` for an `exp` within the clock
+  skew of 9999-12-31T23:59:59Z, an `nbf` or `iat` within the clock skew of 0001-01-01T00:00:00Z, or
+  any of the three with a skew of very large magnitude such as `TimeSpan.MaxValue`. Its
+  documentation says an invalid token never throws. The skew is now compared with the difference
+  between the current time and the claim instead of being added to or subtracted from a date, and
+  the results are the same wherever the old comparison did not throw: a token whose `exp` plus the
+  skew equals the current time is still valid.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
+
 - `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose
   `proofValue` would exceed the 1 MiB limit, then refused it. The size depends only on inputs known before signing, so
   every base-proof overload, raw-key and key-store, and the experimental holder-binding ones (and, since issue #74, the
@@ -591,6 +623,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   baseline fixture bytes are unchanged. Tests check byte-exact base issuance and derivation
   from the published signed base.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
+
+- **COSE: `alg` must be carried in the protected header (RFC 9052 §3.1).** RFC 9052 §3.1 says of the
+  algorithm header parameter (`alg`, label 1): "This header parameter MUST be authenticated where
+  the ability to do so exists." `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` now take `alg`
+  only from the protected header. A COSE_Sign1 that carries it in the unprotected header does not
+  verify, whatever its value, and neither does one whose protected header is empty (`h''` or
+  `h'a0'`). Once the message decodes and passes the `crit` checks, and for `VcCose.Verify` the
+  protected `typ` and content type checks, the failure is `MissingAlgorithm`. This narrows what
+  verification accepts: RFC 9052 §3.1 also allows `alg` to be authenticated through externally
+  supplied data (§4.3). Verification refuses such a message even when
+  `CoseSign1VerifyOptions.ExternalData` is set, and its sender must move `alg` into the protected
+  header. `CoseSign1.Decode` is unchanged: `CoseSign1Message.Algorithm` still reports a supported
+  `alg` found in the unprotected header. A label in both headers is refused as `MalformedMessage`,
+  as before. Since 1.0.0 this library's signers have put `alg` in the protected header, so their
+  messages still verify, and so does the RFC 8392 Appendix A.3 signed CWT. The cose-wg example
+  `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected header and is refused.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
+
+- **COSE: `typ` must not be in the unprotected header (RFC 9596 §2).** RFC 9596 §2 says that the
+  `typ` parameter "MUST NOT be present in unprotected headers." `CoseSign1.Verify` and `Cwt.Verify`
+  now refuse a COSE_Sign1 that carries `typ` (label 16) in the unprotected header, whatever its
+  value, with `InvalidType`, the code `VcCose.Verify` already returns for it. They check it after
+  the `crit` checks and the check that `alg` is in the protected header, and before the `alg` value.
+  `CoseSign1.Decode` still reports a text `typ` from either header in `CoseSign1Message.Type`. RFC
+  9052 §3.1 does not say which header carries the content type (label 3), and its handling does not
+  change: `CoseSign1.Verify` and `Cwt.Verify` accept it in either header, and `VcCose.Verify`, under
+  this library's stricter VC-JOSE-COSE profile, requires `application/vc` in the protected header
+  (W3C VC-JOSE-COSE §3.3.1 recommends that value and makes the header optional).
+  `CoseSign1Message.ContentType` does not say which header it came from, and only the protected
+  header is signed, so a consumer that relies on the content type should require it in the protected
+  header. Since 1.0.0 this library's signers have put `typ` only in the protected header. None of
+  the vendored cose-wg vectors, the RFC 9052 Appendix C and RFC 8392 Appendix A examples, or the W3C
+  VC-JOSE-COSE COSE examples whose bytes the specification shows carries a `typ`.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
 ### Security
 
