@@ -431,6 +431,55 @@ public sealed class Bbs2023HolderBindingTests
         await act.Should().ThrowAsync<ProofGenerationException>().WithMessage($"*blind BBS signature of {length} bytes, not 80*");
     }
 
+    // PR #104 review 6404327216 (P2): the proofValue's size depends only on inputs known before the store is called (the
+    // signature and the public key have fixed widths), so an oversized proof is refused before the store signs. With
+    // the W3C license, 98,267 copies of "/issuer" give a 1,048,568-character proofValue and 98,268 exceed 1,048,576.
+    [BbsTheory]
+    [InlineData(false, 98_268)]
+    [InlineData(true, 98_268)]
+    [InlineData(false, 98_267)]
+    [InlineData(true, 98_267)]
+    public async Task KeyStoreIssuanceRefusesAnOversizedProofBeforeTheStoreIsCalled(bool holderBinding, int pointerCount)
+    {
+        var (store, info) = await StoreWithVectorKeyAsync();
+        var (_, hmac) = KeyMaterial();
+        var pointers = Enumerable.Repeat("/issuer", pointerCount).ToArray();
+        var suite = Suite();
+
+        Task<DataIntegrityProof> Issue() => holderBinding
+            ? suite.CreateHolderBindingBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, pointers, W3cCommitment())
+            : suite.CreateBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, pointers);
+
+        if (pointerCount > 98_267)
+        {
+            await ((Func<Task>)Issue).Should().ThrowAsync<ProofGenerationException>()
+                .WithMessage("The bbs-2023 proofValue would exceed 1048576 characters.");
+            store.Calls.Should().BeEmpty();
+            return;
+        }
+
+        var proof = await Issue();
+        proof.ProofValue!.Length.Should().Be(1_048_568);
+        store.Calls.Should().Equal("GetInfoAsync(alias, instanceId)",
+            holderBinding ? nameof(ICapableKeyStore.SignBbsBlindAsync) : nameof(ICapableKeyStore.SignBbsAsync));
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawKeyIssuanceRefusesAnOversizedProof(bool holderBinding)
+    {
+        var (sk, hmac) = KeyMaterial();
+        var pointers = Enumerable.Repeat("/issuer", 98_268).ToArray();
+        var suite = Suite();
+
+        Func<Task> issue = holderBinding
+            ? () => suite.CreateHolderBindingBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers, W3cCommitment())
+            : () => suite.CreateBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers);
+
+        await issue.Should().ThrowAsync<ProofGenerationException>().WithMessage("The bbs-2023 proofValue would exceed 1048576 characters.");
+    }
+
     [BbsFact]
     public async Task AWrongStoreSignatureIsCaughtByTheHoldersBaseVerification()
     {

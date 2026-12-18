@@ -96,6 +96,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose
+  `proofValue` would exceed the 1 MiB limit, then refused it. The size depends only on inputs known before signing, so
+  every base-proof overload, raw-key and key-store, and the experimental holder-binding ones, now refuses such a proof
+  with the same `ProofGenerationException` before it signs or calls the store. A proof that fits is unchanged.
+  [PR #104](https://github.com/moisesja/dataproofs-dotnet/pull/104)
+
 - COSE protected and unprotected headers and CWT claims reject invalid UTF-8
   in CBOR text, including text in skipped values. Verification reports
   `MalformedMessage` for headers and `MalformedClaims` for CWT claims.
