@@ -108,12 +108,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Cwt.DecodeClaims` and `Cwt.Verify` refuse a NumericDate (`exp`, `nbf` or `iat`) outside the
   supported range, -62135596800 to 253402300799 seconds (0001-01-01 to 9999-12-31), as a malformed
   claims set: `DecodeClaims` throws `CoseException` and `Verify` returns `MalformedClaims`. Before,
-  an integer date outside the range, and some floating-point dates before 0001-01-01, raised
-  `ArgumentOutOfRangeException` instead. RFC 8392 §2 and RFC 7519 §2 set no range; the JOSE side
-  applies the same range to JWT and SD-JWT NumericDates. The clock-skew comparison in `Cwt.Verify`
-  no longer overflows at the ends of the range: with a positive `ClockSkew`, an `exp` of
-  9999-12-31T23:59:59Z is not expired and an `nbf` of 0001-01-01T00:00:00Z is valid, where both
-  raised `ArgumentOutOfRangeException` before. `Cwt.SignAsync` writes every date inside the range.
+  an integer date outside the range but within the signed 64-bit range, and a floating-point date
+  from -253402300799 up to a millisecond before 0001-01-01, raised `ArgumentOutOfRangeException`
+  instead. A floating-point date less than a millisecond before 0001-01-01, which earlier releases
+  read as 0001-01-01T00:00:00Z, is refused too. RFC 8392 §2 and RFC 7519 §2 set no range; JWT and
+  SD-JWT NumericDates on the JOSE side are read with the same range. The clock-skew comparison in
+  `Cwt.Verify` no longer overflows at the ends of the range. An `exp` of 9999-12-31T23:59:59Z with a
+  `ClockSkew` of one second or more, and an `nbf` of 0001-01-01T00:00:00Z with any positive
+  `ClockSkew`, raised `ArgumentOutOfRangeException`; now that `exp` is not expired and that `nbf` is
+  valid. `Cwt.SignAsync` writes every date inside the range.
   [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
 - `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose

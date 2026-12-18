@@ -36,6 +36,7 @@ public sealed class CwtNumericDateRangeTests
                 {
                     "integer max + 1", "integer min - 1", "int64 max", "int64 min", "uint64 max",
                     "float max + 1", "float min - 1", "float max + 0.5", "float min - 0.5",
+                    "float min - 0.0005", "float min - 1 ulp", "float max + 1 ulp",
                     "float 1e20", "float -1e20", "double max", "double min", "NaN", "+Infinity", "-Infinity",
                 })
                 {
@@ -220,6 +221,12 @@ public sealed class CwtNumericDateRangeTests
         "float min - 1" => writer => writer.WriteDouble(MinSeconds - 1),
         "float max + 0.5" => writer => writer.WriteDouble(MaxSeconds + 0.5),
         "float min - 0.5" => writer => writer.WriteDouble(MinSeconds - 0.5),
+
+        // Less than a millisecond outside the range: refused like any other value outside it, though a
+        // conversion that truncates toward zero would land on the end itself.
+        "float min - 0.0005" => writer => writer.WriteDouble(MinSeconds - 0.0005),
+        "float min - 1 ulp" => writer => writer.WriteDouble(Math.BitDecrement((double)MinSeconds)),
+        "float max + 1 ulp" => writer => writer.WriteDouble(Math.BitIncrement((double)MaxSeconds)),
         "float 1e20" => writer => writer.WriteDouble(1e20),
         "float -1e20" => writer => writer.WriteDouble(-1e20),
         "double max" => writer => writer.WriteDouble(double.MaxValue),

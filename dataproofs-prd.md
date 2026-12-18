@@ -253,8 +253,9 @@ Text strings must contain valid UTF-8, including inside skipped values
 `MalformedMessage`. After signature verification, malformed CBOR in the CWT
 claims set yields `MalformedClaims`, and so does a claims set that repeats a claim key.
 CWT NumericDates (`exp`, `nbf`, `iat`; RFC 8392 §2, RFC 7519 §2), integer or floating point
-(kept to the millisecond), are supported from -62135596800 to 253402300799 seconds (0001-01-01
-to 9999-12-31); a value outside that range is a malformed claims set (`MalformedClaims` from
+(a fraction is converted to whole milliseconds, truncating toward zero), are supported from
+-62135596800 to 253402300799 seconds (0001-01-01 to 9999-12-31); a value outside that range, by
+any amount, is a malformed claims set (`MalformedClaims` from
 `Cwt.Verify`, `CoseException` from `Cwt.DecodeClaims`). `Cwt.Verify` compares `ClockSkew` with
 the difference of two dates, so the `exp` and `nbf` checks hold at the ends of the range.
 Claim keys, like header labels, are compared by value (RFC 8949 §5.6.1), whatever

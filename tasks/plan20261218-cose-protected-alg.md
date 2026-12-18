@@ -160,11 +160,14 @@ new public member.
 - **RFC 7519 §4.1.4 / §4.1.5:** the current time "MUST be before" `exp`; for `nbf` it "MUST be after or equal to"
   the not-before time, and implementers "MAY provide for some small leeway".
 - **Before** (`b4d71da`): `CwtClaimsCodec.ReadNumericDate` passed an integer date straight to
-  `DateTimeOffset.FromUnixTimeSeconds`, and checked a floating-point date only against ±253402300799, so an
-  integer outside the `DateTimeOffset` range, or a float from -253402300799 to just below -62135596800, raised
-  `ArgumentOutOfRangeException` from `Cwt.DecodeClaims` (documented to throw `CoseException`) and `Cwt.Verify`
-  (documented to return results). `Cwt.Verify` computed `exp + clockSkew` and `nbf - clockSkew`, which raised
-  `ArgumentOutOfRangeException` for an in-range date near either end with a positive skew.
+  `DateTimeOffset.FromUnixTimeSeconds`, and checked a floating-point date only against ±253402300799 before
+  truncating it toward zero to milliseconds. So an integer outside the `DateTimeOffset` range (but inside Int64;
+  beyond Int64 the decoder already reported a malformed claims set), or a float from -253402300799 to
+  -62135596800.001, raised `ArgumentOutOfRangeException` from `Cwt.DecodeClaims` (documented to throw
+  `CoseException`) and `Cwt.Verify` (documented to return results), while a float less than a millisecond before
+  -62135596800 was read as 0001-01-01T00:00:00Z. `Cwt.Verify` computed `exp + clockSkew` and `nbf - clockSkew`,
+  which raised `ArgumentOutOfRangeException` for an `exp` at 9999-12-31T23:59:59Z with a skew of a second or more
+  and for an `nbf` at 0001-01-01T00:00:00Z with any positive skew.
 - **Precedent:** `JwtClaims` and the SD-JWT validity window use the same inclusive range, -62135596800 to
   253402300799, and the SD-JWT window already compares the skew with a difference (`ValidityWindow`).
 - **Writers:** `Cwt.SignAsync` writes `DateTimeOffset.ToUnixTimeSeconds()`, which is always inside the range.
@@ -172,18 +175,21 @@ new public member.
 ### Decisions
 
 10. **Range: -62135596800 to 253402300799 seconds inclusive**, the `DateTimeOffset` range in whole seconds, for
-    integer and floating-point dates alike, with floats kept to the millisecond as before. Same as the JOSE side.
-    Lost: accepting fractions past 23:59:59 on 9999-12-31 (they fit `DateTimeOffset` but not the JOSE rule; one rule
-    for both families is simpler).
+    integer and floating-point dates alike, judged on the value itself; a fraction is still converted to whole
+    milliseconds by truncating toward zero. Same rule as the JOSE side. Lost: accepting fractions past 23:59:59 on
+    9999-12-31, and keeping the old reading of a float less than a millisecond before 0001-01-01 as 0001-01-01
+    (both fit `DateTimeOffset` after truncation but not the JOSE rule; one rule for both families is simpler).
 11. **Failure: a malformed claims set**, so `MalformedClaims` from `Cwt.Verify` and `CoseException` from
     `Cwt.DecodeClaims`: the decoder already reported a non-finite or far-out float date this way. Lost:
     `Expired`/`NotYetValid` (the date is not in range to compare); a new code (public API).
 12. **Skew compared with a difference:** `validationTime - exp >= clockSkew` and `nbf - validationTime > clockSkew`,
     exactly equivalent to the old comparisons wherever those did not overflow; two `DateTimeOffset` values differ by
     less than `TimeSpan.MaxValue`. Lost: clamping (more code for the same result).
-13. **Version: still 2.2.0.** Nothing that verified before is refused; inputs that raised an exception now give the
-    documented result or exception. The 1.4.0 worked example treats an exception-contract change on a path that
-    takes untrusted bytes (`DecodeClaims`) as a minor.
+13. **Version: still 2.2.0.** Inputs that raised an exception now give the documented result or exception; the
+    1.4.0 worked example treats an exception-contract change on a path that takes untrusted bytes
+    (`DecodeClaims`) as a minor. One narrowing: a float less than a millisecond before 0001-01-01, read as
+    0001-01-01 before, is refused; spec-valid but outside the supported range, with no known use, and named in
+    the CHANGELOG as RELEASING.md requires.
 
 ## Out of scope / follow-ups
 

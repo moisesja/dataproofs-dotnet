@@ -195,7 +195,8 @@ internal static class CwtClaimsCodec
 
     /// <summary>
     /// Reads a NumericDate (RFC 8392 §2, RFC 7519 §2): seconds since the epoch, integer or floating
-    /// point, kept to the millisecond. A value outside the supported range is a malformed claims set.
+    /// point; a fraction is converted to whole milliseconds, truncating toward zero. A value outside the
+    /// supported range, by any amount, is a malformed claims set.
     /// </summary>
     private static DateTimeOffset ReadNumericDate(CborReader reader)
     {
