@@ -95,7 +95,9 @@ public static class CoseSign1
     /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>. A message with a typ (16) header in
     /// the unprotected bucket does not verify either (RFC 9596 §2): after the crit (2) checks and the
     /// algorithm's bucket check, and before the algorithm's value is checked, the code is
-    /// <see cref="CoseVerificationErrorCode.InvalidType"/>.
+    /// <see cref="CoseVerificationErrorCode.InvalidType"/>. A message that embeds a payload while
+    /// <paramref name="options"/> supplies a detached payload fails with
+    /// <see cref="CoseVerificationErrorCode.PayloadMissing"/>.
     /// </summary>
     /// <param name="encodedMessage">The encoded COSE_Sign1 (tag 18 or untagged).</param>
     /// <param name="keyType">The NetCrypto key type of <paramref name="publicKey"/>; must match the message's algorithm.</param>
@@ -199,7 +201,12 @@ public static class CoseSign1
 
         if (message.PayloadBytes is not null && detachedPayload is not null)
         {
-            throw new ArgumentException("The message carries an embedded payload; a detached payload must not be supplied.", nameof(detachedPayload));
+            // The sender chooses whether the payload is embedded, so this is a result, not an
+            // exception, like the opposite mismatch below.
+            return CoseSign1VerificationResult.Fail(
+                CoseVerificationErrorCode.PayloadMissing,
+                "The message carries an embedded payload, but a detached payload was supplied; the payload must be in exactly one place.",
+                message);
         }
 
         byte[]? payload = message.PayloadBytes ?? detachedPayload?.ToArray();

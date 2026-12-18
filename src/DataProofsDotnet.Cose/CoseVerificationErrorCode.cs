@@ -36,7 +36,11 @@ public enum CoseVerificationErrorCode
     /// <summary>The crit (label 2) header lists a label this implementation does not understand (RFC 9052 §3.1).</summary>
     UnknownCriticalHeader,
 
-    /// <summary>The message payload is detached (nil) and no detached payload was supplied.</summary>
+    /// <summary>
+    /// The payload is not where the verification call expects it: the message payload is detached (nil)
+    /// and no detached payload was supplied, or the message embeds a payload and a detached payload was
+    /// supplied.
+    /// </summary>
     PayloadMissing,
 
     /// <summary>The cryptographic signature does not verify.</summary>

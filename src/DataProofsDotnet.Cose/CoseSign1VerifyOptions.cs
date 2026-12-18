@@ -15,8 +15,10 @@ public sealed class CoseSign1VerifyOptions
     public ReadOnlyMemory<byte> ExternalData { get; init; }
 
     /// <summary>
-    /// The payload for a detached-payload message (message payload field is nil). Must not be
-    /// supplied when the message carries an embedded payload.
+    /// The payload for a detached-payload message (message payload field is nil). When the message
+    /// embeds a payload instead, verification fails with
+    /// <see cref="CoseVerificationErrorCode.PayloadMissing"/>, as it does when a detached message is
+    /// verified without one.
     /// </summary>
     public ReadOnlyMemory<byte>? DetachedPayload { get; init; }
 }

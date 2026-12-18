@@ -195,20 +195,32 @@ public sealed class CoseSign1RoundTripTests
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidSignature);
     }
 
-    [Fact]
-    public async Task SupplyingDetachedPayloadForEmbeddedMessageIsMisconfiguration()
+    /// <summary>
+    /// The sender decides whether the payload is embedded, so a message that embeds one while the
+    /// caller supplies a detached payload is input, not misconfiguration: verification returns a
+    /// result (the same code as the opposite mismatch) and never verifies the embedded payload in
+    /// place of the caller's, even when the two are byte-identical.
+    /// </summary>
+    [Theory]
+    [InlineData("same bytes as the embedded payload")]
+    [InlineData("different bytes")]
+    public async Task SupplyingDetachedPayloadForEmbeddedMessageFailsVerification(string detached)
     {
         KeyPair keyPair = TestCose.KeyGenerator.Generate(KeyType.P256);
         var signer = new KeyPairSigner(keyPair, TestCose.Crypto);
         byte[] encoded = await CoseSign1.SignAsync(Payload, signer, new CoseSign1SignOptions { Algorithm = CoseAlgorithm.ES256 });
+        byte[] detachedPayload = detached.StartsWith("same", StringComparison.Ordinal) ? Payload : "Different payload."u8.ToArray();
 
-        Action act = () => CoseSign1.Verify(
+        CoseSign1VerificationResult result = CoseSign1.Verify(
             encoded,
             KeyType.P256,
             keyPair.PublicKey,
-            new CoseSign1VerifyOptions { DetachedPayload = Payload });
+            new CoseSign1VerifyOptions { DetachedPayload = detachedPayload });
 
-        act.Should().Throw<ArgumentException>("an embedded payload plus a detached payload is a caller bug, not message data");
+        result.Verified.Should().BeFalse(detached);
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.PayloadMissing, detached);
+        result.Failure.Message.Should().Contain("embedded");
+        result.Message.Should().NotBeNull();
     }
 
     // ----- external AAD (RFC 9052 §4.4) -----
