@@ -334,9 +334,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`_:…`, spelled `id` or `@id`, or, with the built-in canonicalizer, an alias of `@id`) of a node on a JSON Pointer's
   path out of the reveal document, where 2.1.0 copied one spelled `id` or `@id`. Two kinds are kept: one whose string
   occurs elsewhere in the reveal, as when the reveal names one blank node in two places, which would otherwise become
-  two nodes; and the root's, when the root's selection has no type, since JSON-LD reads a top-level object that holds
-  only `@graph` as the default graph (JSON-LD 1.1 API §9.1 `expand()` step 8.1), which would otherwise lose the graph
-  the root names. Types, identifiers that are not blank node identifiers, a value selected whole (with all its
+  two nodes; and the root's, when the root's selection has no type (an empty one included), so that a root that names
+  the graph it holds keeps naming it: JSON-LD reads a top-level object that holds only `@graph` as the default graph
+  (JSON-LD 1.1 API §9.1 `expand()` step 8.1). A root without a type keeps its identifier whether or not it holds
+  `@graph`; a VC or VP always has a type. Types, identifiers that are not blank node identifiers, a value selected whole (with all its
   members, §4.7.15) and an identifier a pointer addresses are selected as before. Issuance and base-proof verification
   select the same way for their consistency checks. The reveal canonicalizes to the same RDF dataset as before, base
   proofs are unchanged, and reveals derived by 2.1.0 still verify.
