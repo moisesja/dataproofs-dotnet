@@ -329,6 +329,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that misses a label of the reveal, keep their earlier messages. `TryGetProofMetadata` still reads such a value; it
   verifies nothing. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
+- **`bbs-2023` selection copies only non-blank node identifiers** (VC Data Integrity 1.1 §4.7.14 step 2). On the
+  nodes along a JSON Pointer's path, the root included, `DeriveProof`, `DeriveProofById` and the experimental
+  `DeriveHolderBindingProof` now leave a blank node identifier (`_:…`, spelled `id`, `@id` or an alias of `@id`) out
+  of the reveal document; 2.1.0 copied it. An identifier whose string occurs elsewhere in the reveal is kept, as when
+  the reveal names one blank node in two places: leaving it out there would make one node two, and the reveal would no
+  longer match the signed statements. Types, identifiers that are not blank node identifiers, a value selected whole
+  (with all its members, blank node identifiers included, §4.7.15) and a pointer to an identifier are selected as
+  before. The reveal canonicalizes to the same RDF dataset as before, base proofs are unchanged, and reveals derived by
+  2.1.0 still verify. [PR #PRNUMBER](https://github.com/moisesja/dataproofs-dotnet/pull/PRNUMBER)
+
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
   `>= 8.25.0`, `System.Formats.Cbor` `>= 11.0.1` (Cose, Rdfc), `dotNetRdf.Core` `>= 3.5.2` and
