@@ -511,3 +511,14 @@ Pre-existing and left as it is: the `Verify` XML says exceptions are for null ar
 | The SD-JWT window already compares differences | fact | `ValidityWindow` source | holds |
 
 ## Review
+
+### Merge of `origin/main` at `5119a51` (PR #107), before any review
+
+- Merged, not rebased, as `7b7d0ee`. One conflict, in `CHANGELOG.md` `### Fixed`: both sides added entries at the
+  top; all are kept, #107's documentation-correction entry first, then this PR's three (payload placement, CWT
+  NumericDates, JWT skew).
+- Auto-merged and read together: the XML of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, PRD FR-19 and the
+  README "COSE message identity" section. #107's deduplication and reuse text names the protected header values,
+  the external AAD, the detached payload and, for CWT, the clock skew; this PR's sentences on the `alg` and `typ`
+  buckets, payload placement, the NumericDate range and the skew comparison agree with it. No wording changed.
+- `origin/main` changed no COSE or JOSE code (XML only), so the earlier proofs stand.
