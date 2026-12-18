@@ -52,7 +52,8 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// (<see cref="ICapableKeyStore.SignBbsAsync"/>), and takes no private-key bytes. The
 /// <see cref="CreateBaseProofAsync(JsonElement, DataIntegrityProof, ReadOnlyMemory{byte}, ReadOnlyMemory{byte}, IReadOnlyList{string}, CancellationToken)"/> overload takes the key as bytes; for the same key and inputs both produce
 /// the same <c>proofValue</c>.
-/// Derivation and verification use only public material.
+/// Baseline derivation and verification use only public material; holder-binding derivation and the holder's base
+/// verification also use the holder's NetCrypto state (<see cref="DeriveHolderBindingProof"/>).
 /// </para>
 /// <para>
 /// <b>Mandatory-disclosure binding.</b> The W3C suite binds the mandatory group into the BBS

@@ -18,8 +18,9 @@ multiformats (multibase, multicodec, `Multikey`) and JCS through
 are never exported — signing accepts an `ISigner`, such as one the store creates, and JWE ECDH key
 agreement accepts an opaque `IEcdhKey`, never raw private bytes. `bbs-2023`, whose multi-message signature no `ISigner` can
 produce, issues through a NetCrypto `ICapableKeyStore`
-(a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload); its other overload, for a key held as bytes, is
-the one entry point that takes raw private key material.
+(a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a `CreateHolderBindingBaseProofAsync` overload for the
+experimental holder binding); their other overloads, for a key held as bytes, are the two entry points that take raw
+private key material.
 
 ## Getting started
 
@@ -202,8 +203,13 @@ using var issuance = bbs.CreateHolderBindingCommitment(secret);
 var proof = await suite.CreateHolderBindingBaseProofAsync(document, options, issuerKey, hmacKey, mandatory,
     issuance.CommitmentWithProof);
 
-// Holder: check the received credential with its own state, then present.
+// Holder: check the received credential with its own state; present only a credential that verifies.
 var check = suite.VerifyHolderBindingBaseProof(credential, trustedIssuerKey, issuance);
+if (!check.Verified)
+{
+    throw new InvalidOperationException("The credential does not verify with the trusted issuer key and this holder state.");
+}
+
 var reveal = suite.DeriveHolderBindingProof(credential, selective, challenge, issuance);
 
 // Verifier: require holder binding and a fresh presentation header.
