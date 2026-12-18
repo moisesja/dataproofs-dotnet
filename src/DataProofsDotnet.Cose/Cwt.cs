@@ -40,7 +40,17 @@ public static class Cwt
     /// Verifies a signed CWT: accepts <c>61(18(…))</c>, <c>18(…)</c>, or an untagged COSE_Sign1;
     /// verifies the signature against the raw public key; then validates exp/nbf against
     /// <see cref="CwtValidationOptions.ValidationTime"/> with the configured clock skew.
-    /// All invalid inputs yield a structured result, never an exception.
+    /// All invalid inputs yield a structured result, never an exception. As for
+    /// <see cref="CoseSign1.Verify"/>, the algorithm (1) header is taken only from the protected
+    /// bucket (RFC 9052 §3.1): a token that carries it in the unprotected bucket does not verify,
+    /// with <see cref="CoseVerificationErrorCode.MissingAlgorithm"/> once it decodes and passes the
+    /// crit (2) checks. A token with a typ (16) header in the unprotected bucket does not verify
+    /// either (RFC 9596 §2); after the same crit (2) checks and the check that the algorithm is in
+    /// the protected bucket, the code is <see cref="CoseVerificationErrorCode.InvalidType"/>.
+    /// NumericDates (exp, nbf, iat) are supported from -62135596800 to 253402300799 seconds
+    /// (0001-01-01 to 9999-12-31); a value outside that range fails with
+    /// <see cref="CoseVerificationErrorCode.MalformedClaims"/>. The clock skew is compared without
+    /// adding it to a date, so exp and nbf at the ends of the range are judged like any other.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -91,8 +101,11 @@ public static class Cwt
 
         // RFC 8392 §3.1.4 / RFC 7519 §4.1.4: the validation time MUST be *before* exp —
         // a token is already invalid at exactly exp. nbf (§3.1.5) is inclusive: valid at exactly nbf.
+        // The skew is compared with the difference of two dates, never added to a date: any two
+        // DateTimeOffset values differ by less than TimeSpan.MaxValue, so this cannot overflow at the
+        // ends of the range, whatever the skew.
         DateTimeOffset validationTime = options?.ValidationTime ?? DateTimeOffset.UtcNow;
-        if (claims.ExpirationTime is { } exp && validationTime >= exp + clockSkew)
+        if (claims.ExpirationTime is { } exp && validationTime - exp >= clockSkew)
         {
             return CwtVerificationResult.Fail(
                 CoseVerificationErrorCode.Expired,
@@ -100,7 +113,7 @@ public static class Cwt
                 claims);
         }
 
-        if (claims.NotBefore is { } nbf && validationTime < nbf - clockSkew)
+        if (claims.NotBefore is { } nbf && nbf - validationTime > clockSkew)
         {
             return CwtVerificationResult.Fail(
                 CoseVerificationErrorCode.NotYetValid,
@@ -115,7 +128,10 @@ public static class Cwt
     /// Decodes a bare CWT claims set (the CBOR map of RFC 8392 §3) without any signature
     /// processing — e.g. the RFC 8392 Appendix A.1 example.
     /// </summary>
-    /// <exception cref="CoseException">The input is not a well-formed CWT claims set.</exception>
+    /// <exception cref="CoseException">
+    /// The input is not a well-formed CWT claims set, including a NumericDate (exp, nbf, iat) outside
+    /// -62135596800 to 253402300799 seconds (0001-01-01 to 9999-12-31).
+    /// </exception>
     public static CwtClaims DecodeClaims(ReadOnlyMemory<byte> encodedClaimsSet)
     {
         if (!CwtClaimsCodec.TryDecode(encodedClaimsSet, out CwtClaims? claims, out string? error))

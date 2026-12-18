@@ -252,6 +252,7 @@ internal static class CoseSign1Codec
         switch (label)
         {
             case AlgLabel:
+                bag.AlgorithmIsUnprotected = !isProtected; // verification refuses it (RFC 9052 §3.1)
                 switch (reader.PeekState())
                 {
                     case CborReaderState.UnsignedInteger:
@@ -311,6 +312,7 @@ internal static class CoseSign1Codec
                 break;
 
             case TypLabel:
+                bag.TypeIsUnprotected = !isProtected; // verification refuses it (RFC 9596 §2), whatever the value
                 if (reader.PeekState() is CborReaderState.TextString or CborReaderState.StartIndefiniteLengthTextString)
                 {
                     bag.Type = reader.ReadTextString();
@@ -489,6 +491,9 @@ internal sealed class HeaderBag
 
     internal bool AlgorithmValueInvalid { get; set; }
 
+    /// <summary>Whether the algorithm (1) header was read from the unprotected bucket.</summary>
+    internal bool AlgorithmIsUnprotected { get; set; }
+
     internal byte[]? KeyId { get; set; }
 
     internal string? ContentType { get; set; }
@@ -500,6 +505,9 @@ internal sealed class HeaderBag
     internal string? Type { get; set; }
 
     internal bool TypeIsProtected { get; set; }
+
+    /// <summary>Whether the typ (16) header was read from the unprotected bucket, whatever its value.</summary>
+    internal bool TypeIsUnprotected { get; set; }
 
     internal List<string> UnknownCriticalLabels { get; } = [];
 

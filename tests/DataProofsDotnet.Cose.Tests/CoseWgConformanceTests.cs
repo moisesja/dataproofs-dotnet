@@ -63,9 +63,13 @@ public sealed class CoseWgConformanceTests
 
     // ----- verify direction: positive fixtures -----
 
+    /// <summary>
+    /// Upstream positive fixtures that verify here. sign-pass-01 is upstream-positive but carries
+    /// alg only in the unprotected bucket; FR-19 refuses it (see
+    /// <see cref="UnprotectedAlgorithmFixtureIsRefused"/>).
+    /// </summary>
     public static TheoryData<string> PositiveFixtures => new()
     {
-        "sign1-tests/sign-pass-01.json",  // alg in unprotected bucket; protected wire-encoded as h'A0' ("redo protected")
         "sign1-tests/sign-pass-02.json",  // external AAD mixed into Sig_structure
         "sign1-tests/sign-pass-03.json",  // untagged COSE_Sign1
         "eddsa-examples/eddsa-sig-01.json",
@@ -90,6 +94,27 @@ public sealed class CoseWgConformanceTests
         result.Failure.Should().BeNull();
         result.Message.Should().NotBeNull();
         result.Message!.Payload!.Value.ToArray().Should().Equal("This is the content."u8.ToArray());
+    }
+
+    /// <summary>
+    /// sign-pass-01 ("Redo protected") encodes its empty protected bucket as h'A0' and carries
+    /// alg only in the unprotected bucket, with no external data. Verification takes alg only
+    /// from the protected bucket (RFC 9052 §3.1, FR-19), so this upstream-positive vector is
+    /// refused with MissingAlgorithm. Its Sig_structure stays in the byte-exactness theory below.
+    /// </summary>
+    [Fact]
+    public void UnprotectedAlgorithmFixtureIsRefused()
+    {
+        CoseWgExample example = CoseWgExample.Load("sign1-tests/sign-pass-01.json");
+        example.ExpectFail.Should().BeFalse("the fixture is an upstream positive case");
+        CoseSign1Message decoded = CoseSign1.Decode(example.Cbor);
+        decoded.EncodedProtectedHeaders.ToArray().Should().Equal([0xA0]);
+        decoded.Algorithm.Should().Be(CoseAlgorithm.ES256, "the fixture's alg is in the unprotected bucket");
+
+        CoseSign1VerificationResult result = CoseSign1.Verify(example.Cbor, example.KeyType, example.PublicKey);
+
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
     }
 
     // ----- verify direction: negative fixtures, each with its documented failure code -----

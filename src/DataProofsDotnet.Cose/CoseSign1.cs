@@ -88,6 +88,17 @@ public static class CoseSign1
     /// every invalid input — malformed bytes, unexpected tags, unsupported algorithms, unknown
     /// critical headers, and bad signatures all yield <c>Verified == false</c> with a
     /// documented <see cref="CoseVerificationFailure.Code"/>, never an exception.
+    /// The algorithm (1) header is taken only from the protected bucket (RFC 9052 §3.1), also when
+    /// <paramref name="options"/> supplies external data: a message that carries it in the
+    /// unprotected bucket, or whose protected bucket is empty, does not verify. Once the message
+    /// decodes and passes the crit (2) checks, the code is
+    /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>. A message with a typ (16) header in
+    /// the unprotected bucket does not verify either (RFC 9596 §2): after the crit (2) checks and the
+    /// check that the algorithm is in the protected bucket, and before the algorithm's value is
+    /// checked, the code is <see cref="CoseVerificationErrorCode.InvalidType"/>. A message that embeds
+    /// a payload while <paramref name="options"/> supplies a detached payload does not verify; once
+    /// the header and algorithm checks pass, the code is
+    /// <see cref="CoseVerificationErrorCode.PayloadMissing"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -149,21 +160,42 @@ public static class CoseSign1
                 message);
         }
 
-        if (message.AlgorithmText is not null || message.AlgorithmValueInvalid)
+        if (message.AlgorithmIsUnprotected)
+        {
+            // RFC 9052 §3.1: alg "MUST be authenticated where the ability to do so exists", and a
+            // COSE_Sign1 has a protected bucket. Where alg is carried is checked before its value.
+            return CoseSign1VerificationResult.Fail(
+                CoseVerificationErrorCode.MissingAlgorithm,
+                "The algorithm (1) header parameter is in the unprotected bucket; verification takes it only from the protected header bucket (RFC 9052 §3.1).",
+                message);
+        }
+
+        if (message.AlgorithmId is null && message.AlgorithmText is null && !message.AlgorithmValueInvalid)
         {
             return CoseSign1VerificationResult.Fail(
-                CoseVerificationErrorCode.UnsupportedAlgorithm,
-                message.AlgorithmText is not null
-                    ? $"COSE algorithm \"{message.AlgorithmText}\" is not in the supported set (EdDSA -8, ES256 -7, ES384 -35, ES256K -47)."
-                    : "The algorithm (1) header value is neither an integer nor a text string.",
+                CoseVerificationErrorCode.MissingAlgorithm,
+                "No algorithm (1) header parameter is present.",
+                message);
+        }
+
+        // From here on alg is in the protected bucket, as an integer, a text string or another type.
+        if (message.TypeIsUnprotected)
+        {
+            // RFC 9596 §2: "The 'typ' parameter MUST NOT be present in unprotected headers."
+            // VcCose.Verify reports the same condition with the same code before it gets here.
+            return CoseSign1VerificationResult.Fail(
+                CoseVerificationErrorCode.InvalidType,
+                "The typ (16) header parameter is in the unprotected bucket; RFC 9596 §2 allows it only in the protected header bucket.",
                 message);
         }
 
         if (message.AlgorithmId is not { } algorithmId)
         {
             return CoseSign1VerificationResult.Fail(
-                CoseVerificationErrorCode.MissingAlgorithm,
-                "No algorithm (1) header parameter is present.",
+                CoseVerificationErrorCode.UnsupportedAlgorithm,
+                message.AlgorithmText is not null
+                    ? $"COSE algorithm \"{message.AlgorithmText}\" is not in the supported set (EdDSA -8, ES256 -7, ES384 -35, ES256K -47)."
+                    : "The algorithm (1) header value is neither an integer nor a text string.",
                 message);
         }
 
@@ -186,7 +218,12 @@ public static class CoseSign1
 
         if (message.PayloadBytes is not null && detachedPayload is not null)
         {
-            throw new ArgumentException("The message carries an embedded payload; a detached payload must not be supplied.", nameof(detachedPayload));
+            // The sender chooses whether the payload is embedded, so this is a result, not an
+            // exception, like the opposite mismatch below.
+            return CoseSign1VerificationResult.Fail(
+                CoseVerificationErrorCode.PayloadMissing,
+                "The message carries an embedded payload, but a detached payload was supplied; the payload must be in exactly one place.",
+                message);
         }
 
         byte[]? payload = message.PayloadBytes ?? detachedPayload?.ToArray();
