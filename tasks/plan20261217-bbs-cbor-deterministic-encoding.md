@@ -1,4 +1,8 @@
-# Plan — bbs-2023: one CBOR encoding per proof value (RFC 8949 §4.2.1)
+# Plan — bbs-2023: one encoding and canonical components per proof value; COSE docs on message identity
+
+Part 1 (below, to `## Checklist`): one CBOR encoding per proof value (RFC 8949 §4.2.1). Part 2 (`## Part 2`), added on
+2026-12-17 at the owner's request: derived proofs carry their components as their writers build them, and the COSE docs
+say what identifies a message.
 
 Branch `fix/bbs-cbor-preferred-encoding`, worktree from PR #104's head `7109cb9` (issue #73, unmerged; it carries PR #103,
 issue #100). Evidence checked against `origin/main` at `379ab61608d4f27a96151db4767dcfe9ab3cdcb4` (2026-12-17) for the
@@ -174,8 +178,99 @@ Spike (scratchpad `cbor/spike`), each form read with the typed reads the parser 
   encoder decides: write that form, and the vector reads; refuse it, and the vector is refused as malformed. A format
   decision for #74's plan, no cost here.
 - **Same-class sweep** (other CBOR readers: COSE_Sign1, CWT): reported to the milestone orchestrator with proposed
-  homes; no change in this PR. PRD FR-19 states that those readers accept valid noncanonical encodings, as RFC 9052
-  allows.
+  homes. PRD FR-19 states that those readers accept valid noncanonical encodings, as RFC 9052 allows. The owner chose a
+  documentation note, which Part 2 adds; no COSE behaviour changes.
+
+## Part 2 — derived-proof components, and COSE message identity (owner, 2026-12-17)
+
+Owner's decision, relayed by the milestone orchestrator: "Fix these findings in this PR and branch." Base for the
+delta: `6a6a83e` (this PR's head when Part 1 was opened). Evidence re-checked on `6a6a83e` and on `origin/main` at
+`281c76a` (PR #103 merged).
+
+### Evidence
+
+**Derived proofs.** A scratch probe (scratchpad `cbor/spike2`) changes one component of the W3C derived vector (`0x03`)
+and of the Grotto holder-binding reveal (`0x05`), keeps CBOR's deterministic encoding, and calls `VerifyProof`. At both
+SHAs (the Grotto reveal at `6a6a83e` only, where holder binding exists):
+
+| Change | Result before this part |
+| --- | --- |
+| label map with an extra entry for a label the reveal does not use (new value, or a value already used) | not checked |
+| `mandatoryIndexes` reversed, or the first two swapped | not checked |
+| `mandatoryIndexes` with an index repeated | "mandatory indexes do not address the reveal document" |
+| `selectiveIndexes` reversed or swapped | BBS check fails |
+| `selectiveIndexes` with an index repeated | "not distinct non-negative positions" (`0x03`); malformed value (`0x05`) |
+| label map missing a label of the reveal | "label map does not cover the reveal document" |
+| label-map values swapped, presentation header changed | BBS check fails |
+
+**The writers.** VC Data Integrity 1.1 (W3C Working Draft, 16 December 2026, SHA-256 `7c9b8f21…3d6762`), §4.4.3
+CreateDisclosureData:
+- steps 6–8: "Compute the mandatory indexes. Initialize relativeIndex to zero." … "For each absoluteIndex in the keys in
+  groups.combined.matching … If groups.mandatory.matching has absoluteIndex as a key, then append relativeIndex to
+  mandatoryIndexes. Increment relativeIndex."
+- steps 9–11: the same for `selectiveIndexes` over `groups.mandatory.nonMatching`.
+- §4.7.19 canonicalizeAndGroup builds `matching` and `nonMatching` "For each element (nq) and index (index) in nquads",
+  so their keys come in ascending order, and both index lists are strictly ascending.
+- steps 13–15: canonicalize the combined group's deskolemized N-Quads to get `canonicalIdMap` ("This map includes the
+  canonical blank node identifiers that a verifier will produce when they canonicalize the reveal document"), then "For
+  each key (inputLabel) and value (verifierLabel) in canonicalIdMap: Add an entry to verifierLabelMap". So the label map
+  has one entry for each canonical blank-node label of the reveal, and no other.
+- §4.4.4 CreateVerifyData uses the lists as sets ("If proofData.mandatoryIndexes includes index") and the label map as a
+  lookup (§4.7.3), so the specification's verifier does not check either property; its writer always has both.
+
+`@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 (`lib/disclose.js`, steps 5, 6, 9 and 10 of its `createDisclosureData`) does
+the same, with `@digitalbazaar/di-sd-primitives` 3.3.0's `canonicalizeAndGroup` filling `matching` in N-Quad order. This
+library's derivation, from 2.0.0 on, builds both lists with ascending loops and the label map from `CanonicalIdMap` of
+the combined selection. Run, not only read: Digital Bazaar 2.0.1 signed and derived over five documents (the W3C wind
+document with its pointers, a mandatory-only reveal, every sail and board, 30 items with nested blank nodes, and two
+sails with the same statements); every base proof and reveal verifies here after this part, through `VerifyBaseProof`,
+`VerifyProof`, `VerifyProofWithPresentationHeader` and the pipeline, and .NET derives from each Digital Bazaar base.
+
+**Base proofs.** §3.2.1 serializes the issuer's `mandatoryPointers` as given. Issuance here keeps the caller's order and
+repeats (`["/issuer", "/issuer"]` is issued and stored as given), and Digital Bazaar's `sign.js` passes its
+`mandatoryPointers` option through. A rule on order or repeats would refuse both writers' output, so there is none;
+`TryGetProofMetadata`'s remarks already describe how the pointers relate to the signed statements.
+
+**COSE.** Re-encoding only the parts of a library-signed COSE_Sign1, CWT or VC-COSE envelope that are outside the
+Sig_structure (the tag heads, the outer array, the unprotected header map and the length or chunking of the byte strings)
+gives a byte-different message that `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` verify, with the same decoded
+view (the same-class sweep's probe, re-run by me on this branch). RFC 9052 §9: "The restriction applies to the encoding
+of the Sig_structure, the Enc_structure, and the MAC_structure." RFC 9052 §3: the unprotected bucket "Contains
+parameters about the current layer that are not cryptographically protected." RFC 8392 §3.1.7: the `cti` claim "has the
+same meaning and processing rules as the "jti" claim defined in Section 4.1.7 of [RFC7519], except that the value is a
+byte string."
+
+### Decisions
+
+6. **Version: still 2.2.0, a minor.** The specification's verifier does not check index order or unused labels, so the
+   refused values are spec-valid input: minor or major material, never a patch. By the 2.1.0 worked example's test, a
+   major only when a conformant peer could plausibly still send them; the specification's algorithm, Digital Bazaar and
+   this library (2.0.0 and later) never write them. The COSE change is documentation only. No public member changes.
+7. **The rule: derived components as their writers build them.** Both index lists strictly ascending, and the label
+   map's labels exactly the canonical blank-node labels of the reveal (no extra and no missing ones; missing ones were
+   already refused).
+8. **One shared point: `CreateVerifyData`.** Every derived proof of every feature goes through it, and #74's pseudonym
+   reveals will too. The label rule needs the canonicalized reveal, so it can only live there, and the order rule sits
+   beside it so the component rules are in one place. The new checks run after the existing ones, so a repeated index
+   and a missing label keep their messages (lessons 2026-12-06).
+   - In the reader (`ReadDerivedComponents`): lost for the order rule. It would split the rules across two points and
+     replace the messages of the existing repeat checks. `TryGetProofMetadata` verifies nothing, and still reads such a
+     value.
+9. **Base proofs: no rule** (evidence above).
+10. **COSE: documentation only**, in the XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the README
+    (new section "COSE message identity") and PRD FR-19, citing RFC 9052 §4.4, §9 and §3 and RFC 8392 §3.1.7.
+
+### Verification (Part 2)
+
+PART2_VERIFICATION
+
+### Adversarial review (Part 2)
+
+PART2_ADVERSARIAL
+
+### Claim audit (Part 2)
+
+PART2_CLAIMS
 
 ## Checklist
 
