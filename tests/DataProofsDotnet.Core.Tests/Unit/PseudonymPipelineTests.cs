@@ -12,7 +12,9 @@ namespace DataProofsDotnet.Core.Tests.Unit;
 /// The pipeline's <see cref="ProofVerificationOptions.ExpectedPseudonymContext"/> policy and the pseudonym members of
 /// <see cref="ProofVerificationResult"/> (issue #74), checked with a third-party suite that reports a pseudonym for the
 /// context named by a proof's <c>nonce</c> ("ctx:&lt;context&gt;"), holder binding for <c>bound</c>, and fails a proof whose
-/// <c>nonce</c> is <c>fail</c>. bbs-2023 coverage is in the Rdfc tests.
+/// <c>nonce</c> is <c>fail</c>, or one whose <c>nonce</c> contains <c>refused</c> while still reporting its pseudonym and
+/// holder binding.
+/// bbs-2023 coverage is in the Rdfc tests.
 /// </summary>
 public sealed class PseudonymPipelineTests
 {
@@ -78,6 +80,40 @@ public sealed class PseudonymPipelineTests
         var result = Pipeline.Verify(Document(Proof("fail")), Key, ExpectA);
 
         result.ProofResults.Single().Problems.Single().Message.Should().Be("The suite refused this proof.");
+    }
+
+    // PR #106 review 6411897819: the README's verifier guards. A suite can report a pseudonym or holder binding on a proof
+    // it refuses; the document then fails with a single result that carries it, and only a guard's Verified clause
+    // refuses it. A document that verifies can carry two proofs; only a guard's Count clause refuses it.
+    [Fact]
+    public void TheReadmeGuardsRefuseAFailedDocumentAndADocumentWithTwoProofs()
+    {
+        var refused = Pipeline.Verify(Document(Proof("refused ctx:https://verifier-a.example/")), Key, ExpectA);
+        refused.Verified.Should().BeFalse();
+        refused.ProofResults.Single().Pseudonym.Should().Equal(PseudonymOf(ContextA), "the suite reported it on the proof it refused");
+        Presenter(refused).Should().BeNull();
+        var two = Pipeline.Verify(Document(Proof("ctx:https://verifier-a.example/"), Proof("ctx:https://verifier-a.example/")), Key, ExpectA);
+        two.Verified.Should().BeTrue();
+        Presenter(two).Should().BeNull();
+        Presenter(Pipeline.Verify(Document(Proof("ctx:https://verifier-a.example/")), Key, ExpectA)).Should().Equal(PseudonymOf(ContextA));
+
+        var requireBinding = new ProofVerificationOptions { RequireHolderBinding = true };
+        var refusedBound = Pipeline.Verify(Document(Proof("bound refused")), Key, requireBinding);
+        refusedBound.Verified.Should().BeFalse();
+        refusedBound.ProofResults.Single().HolderBindingProven.Should().BeTrue("the suite reported it on the proof it refused");
+        BoundPresentation(refusedBound).Should().BeFalse();
+        var twoBound = Pipeline.Verify(Document(Proof("bound"), Proof("bound")), Key, requireBinding);
+        twoBound.Verified.Should().BeTrue();
+        BoundPresentation(twoBound).Should().BeFalse();
+        BoundPresentation(Pipeline.Verify(Document(Proof("bound")), Key, requireBinding)).Should().BeTrue();
+
+        static byte[]? Presenter(DocumentVerificationResult result)
+            => !result.Verified || result.ProofResults.Count != 1 || result.ProofResults[0].Pseudonym is not { Length: 48 } pseudonym
+                ? null
+                : pseudonym;
+
+        static bool BoundPresentation(DocumentVerificationResult result)
+            => !(!result.Verified || result.ProofResults.Count != 1 || !result.ProofResults[0].HolderBindingProven);
     }
 
     [Fact]
@@ -229,7 +265,7 @@ public sealed class PseudonymPipelineTests
             var context = at < 0 ? null : Encoding.UTF8.GetBytes(nonce[(at + 4)..]);
             return new()
             {
-                Verified = true,
+                Verified = !nonce.Contains("refused", StringComparison.Ordinal),
                 Proof = proof,
                 HolderBindingProven = nonce.StartsWith("bound", StringComparison.Ordinal),
                 Pseudonym = context is not null && !nonce.StartsWith("nym-less", StringComparison.Ordinal) ? PseudonymOf(context) : nonce == "nym-without-context" ? new byte[48] : null,

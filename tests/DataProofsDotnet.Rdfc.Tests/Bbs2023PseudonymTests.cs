@@ -602,6 +602,100 @@ public sealed class Bbs2023PseudonymTests
         }
     }
 
+    // PR #106 review 6411897819: a document fails as a whole when any of its proofs fails, and the per-proof result of a
+    // proof that verified still carries its pseudonym; and a document that verifies can carry several proofs, each with
+    // its own pseudonym. The README's verifier snippet therefore uses a pseudonym only from a document that verified with
+    // exactly one proof; this test pins the behaviour that guard relies on, and the guard.
+    [BbsFact]
+    public async Task AFailedDocumentKeepsAPseudonymInItsVerifiedProofsResultSoTheVerifierChecksTheDocument()
+    {
+        var secured = await IssueW3cAsync(false);
+        using var state = await W3cStateAsync(false);
+        var forA = Suite().DerivePseudonymProof(secured, Pointers("licenseSelective.json"), PresentationHeader, state, ContextA);
+        var forB = Suite().DerivePseudonymProof(secured, Pointers("licenseSelective.json"), "another challenge"u8.ToArray(), state, ContextB);
+        var both = Fx.Mutate(forA, d => d["proof"] = new JsonArray(
+            JsonNode.Parse(forA.GetProperty("proof").GetRawText()), JsonNode.Parse(forB.GetProperty("proof").GetRawText())));
+        var none = Fx.Mutate(forA, d => d["proof"] = new JsonArray());
+        var expected = new ProofVerificationOptions { ExpectedPseudonymContext = ContextA, ExpectedPresentationHeader = PresentationHeader };
+
+        var mixed = Pipeline().Verify(both, IssuerKey(), expected);
+        mixed.Verified.Should().BeFalse();
+        mixed.ProofResults[0].Verified.Should().BeTrue();
+        mixed.ProofResults[0].Pseudonym.Should().HaveCount(48, "a verified proof's result keeps its pseudonym in a failed document");
+        mixed.ProofResults[1].Problems.Single().Reason.Should().Be(ProofProblemCodes.PresentationHeaderMismatch);
+        var empty = Pipeline().Verify(none, IssuerKey(), expected);
+        empty.Verified.Should().BeFalse();
+        empty.ProofResults.Should().BeEmpty();
+
+        // The README's guard rejects both and accepts the single presentation.
+        static byte[]? Presenter(DocumentVerificationResult result)
+            => !result.Verified || result.ProofResults.Count != 1 || result.ProofResults[0].Pseudonym is not { Length: 48 } pseudonym
+                ? null
+                : pseudonym;
+        Presenter(mixed).Should().BeNull();
+        Presenter(empty).Should().BeNull();
+        Presenter(Pipeline().Verify(forA, IssuerKey(), expected)).Should().HaveCount(48);
+
+        // A document that verifies can carry two holders' proofs over the same disclosure, for the same context and
+        // header, each with its own pseudonym; the guard's Count clause refuses it.
+        var (other, otherState) = await FreshIssuanceAsync(false);
+        using (otherState)
+        {
+            var otherForA = Suite().DerivePseudonymProof(other, Pointers("licenseSelective.json"), PresentationHeader, otherState, ContextA);
+            var twoHolders = Fx.Mutate(forA, d => d["proof"] = new JsonArray(
+                JsonNode.Parse(forA.GetProperty("proof").GetRawText()), JsonNode.Parse(otherForA.GetProperty("proof").GetRawText())));
+
+            var set = Pipeline().Verify(twoHolders, IssuerKey(), expected);
+            set.Verified.Should().BeTrue(string.Join("; ", set.ProofResults.SelectMany(r => r.Problems).Select(p => p.Message)));
+            set.ProofResults.Should().HaveCount(2);
+            set.ProofResults[0].Pseudonym.Should().NotEqual(set.ProofResults[1].Pseudonym);
+            Presenter(set).Should().BeNull();
+        }
+    }
+
+    // PR #106 review 6411897819: selection keeps the identifier of every node on the path to a disclosed claim, as VC Data
+    // Integrity 1.1 section 4.7.14 (createInitialSelection) requires: "All non-blank node identifiers in the path of any
+    // JSON Pointer MUST be included in the selection, this includes any root document identifier." A credential id the
+    // issuer signs therefore reaches every presentation, and a subject id every presentation that discloses a subject
+    // claim, whatever the mandatory pointers and the pseudonym; the README tells issuers to leave such ids out.
+    [BbsFact]
+    public async Task SelectionKeepsEveryIdOnTheDisclosedPathSoPresentationsToTwoContextsShareThem()
+    {
+        const string credentialId = "urn:uuid:5f2c6a0e-8d1b-4b7e-9c3a-2e4f6a8b0c1d";
+        const string subjectId = "did:example:holder";
+        var identified = Fx.Mutate(License(), d =>
+        {
+            d["id"] = credentialId;
+            ((JsonObject)d["credentialSubject"]!)["id"] = subjectId;
+        });
+        var (sk, hmac) = KeyMaterial();
+        var secured = Embed(identified, await Suite().CreatePseudonymBaseProofAsync(identified, LicenseOptions(), sk, hmac,
+            Pointers("licenseMandatory.json"), W3cCommitment(false), W3cEntropy()));
+        using var state = await W3cStateAsync(false);
+
+        var toA = Suite().DerivePseudonymProof(secured, Pointers("licenseSelective.json"), PresentationHeader, state, ContextA);
+        var toB = Suite().DerivePseudonymProof(secured, Pointers("licenseSelective.json"), PresentationHeader, state, ContextB);
+
+        VerifiedPseudonym(toA, ContextA).Should().NotEqual(VerifiedPseudonym(toB, ContextB));
+        foreach (var reveal in new[] { toA, toB })
+        {
+            reveal.GetProperty("id").GetString().Should().Be(credentialId, "the root document identifier is on every path");
+            reveal.GetProperty("credentialSubject").GetProperty("id").GetString().Should().Be(subjectId,
+                "the subject is on the path to the disclosed licence claims, and neither id is a mandatory pointer");
+        }
+
+        // Kept because it is on the path, not always: a presentation that discloses no subject claim (only the mandatory
+        // issuer and expiration date) keeps the credential id and not the subject id.
+        var noSubjectClaim = Suite().DerivePseudonymProof(secured, [], PresentationHeader, state, ContextA);
+        noSubjectClaim.GetProperty("id").GetString().Should().Be(credentialId);
+        noSubjectClaim.TryGetProperty("credentialSubject", out _).Should().BeFalse();
+
+        // Negative control: the W3C input carries neither id, and its presentation carries none.
+        var plain = await DeriveW3cAsync(false, ContextA);
+        plain.TryGetProperty("id", out _).Should().BeFalse();
+        plain.GetProperty("credentialSubject").TryGetProperty("id", out _).Should().BeFalse();
+    }
+
     // ------------------------------------------------------------------ policies
 
     [BbsFact]
