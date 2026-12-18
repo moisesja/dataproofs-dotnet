@@ -215,15 +215,22 @@ if (!check.Verified)
 
 var reveal = suite.DeriveHolderBindingProof(credential, selective, challenge, issuance);
 
-// Verifier: require holder binding and a fresh presentation header.
+// Verifier: require holder binding and a fresh presentation header, and accept the document only if it verified, with
+// exactly the one holder-bound proof it expects.
 var result = pipeline.Verify(reveal, trustedIssuerKey,
     new ProofVerificationOptions { RequireHolderBinding = true, ExpectedPresentationHeader = challenge });
+if (!result.Verified || result.ProofResults.Count != 1 || !result.ProofResults[0].HolderBindingProven)
+{
+    throw new InvalidOperationException("Expected one verified holder-bound BBS presentation.");
+}
 ```
 
 `ProofVerificationResult.HolderBindingProven` reports a verified holder-binding proof. With `RequireHolderBinding`,
 the pipeline refuses any other proof that verifies, a baseline `bbs-2023` proof included, with the reason
 `HOLDER_BINDING_REQUIRED`; a proof that fails keeps its own result. Holder binding proves knowledge of the secret bound at issuance. It does not identify the
-holder, and a presentation can be replayed unless the verifier also requires a fresh presentation header.
+holder, and a presentation can be replayed unless the verifier also requires a fresh presentation header. The holder
+secret stays hidden, but an `id` on the path to a disclosed claim, the credential's own included, does not: see "What
+a pseudonym does not hide" below, which applies to holder-bound presentations too.
 
 Limitations of NetCrypto 2.0.0 that callers see:
 
@@ -301,11 +308,23 @@ if (!check.Verified)
 var context = "https://verifier-a.example/"u8.ToArray();
 var reveal = suite.DerivePseudonymProof(credential, selective, challenge, request, context);
 
-// Verifier A: require its own context and a fresh presentation header, then track the pseudonym.
+// Verifier A: require its own context and a fresh presentation header; use the pseudonym only if the whole document
+// verified, with exactly one proof.
 var result = pipeline.Verify(reveal, trustedIssuerKey,
     new ProofVerificationOptions { ExpectedPseudonymContext = context, ExpectedPresentationHeader = challenge });
-var pseudonym = result.ProofResults[0].Pseudonym;
+if (!result.Verified || result.ProofResults.Count != 1 ||
+    result.ProofResults[0].Pseudonym is not { Length: 48 } pseudonym)
+{
+    throw new InvalidOperationException("Expected one verified BBS pseudonym presentation.");
+}
 ```
+
+**Check the document, not one proof.** A document verifies only if it has at least one proof and every proof
+verifies. A document that fails can still list the results of its proofs that verified, with their pseudonyms, and a
+document that verifies can carry several proofs, each with its own pseudonym, another credential's included. So read
+`Pseudonym`, `PseudonymContext` or `HolderBindingProven` only from a document whose `Verified` is true, and require
+exactly the one proof the presentation should carry; from `VerifyProofWithPseudonymContext`, read them only from a
+result whose `Verified` is true.
 
 **The context.** It is bytes, chosen by the verifier and told to the holder, or chosen by the holder (§4.2); pass a
 text identifier as its UTF-8 encoding. It is carried in the derived proof, which is verified against it. A verified
@@ -317,10 +336,26 @@ with its context:
 a verifier that does not require its own context can be shown a pseudonym made for another one. After verification, a
 verifier may key a presenter on the pair (`PseudonymContext`, `Pseudonym`); a pseudonym identifies the presenter, not a
 presentation (see "Identify a BBS presentation" below). A pseudonym identifies
-a presenter within a context; it does not prove freshness, so require a fresh presentation header too. A proof `id` the
-issuer signs, or a revealed statement that identifies the subject, links presentations whatever the pseudonym (BBS
-§6.2). `RequireHolderBinding` refuses a
-pseudonym proof without holder binding (`HOLDER_BINDING_REQUIRED`).
+a presenter within a context; it does not prove freshness, so require a fresh presentation header too.
+`RequireHolderBinding` refuses a pseudonym proof without holder binding (`HOLDER_BINDING_REQUIRED`).
+
+**What a pseudonym does not hide.** A pseudonym replaces an identifier; it does not hide what else a presentation
+discloses. Every presentation of one credential shows each verifier the same values for the claims it discloses, the
+mandatory statements, the proof options the issuer signed (`id`, `created`, `expires` and the others; BBS §6.2.4), and
+the identifier and type of every node on the path to a disclosed claim. Selection keeps those identifiers (VC Data
+Integrity 1.1 §4.7.14: "All non-blank node identifiers in the path of any JSON Pointer MUST be included in the
+selection, this includes any root document identifier"), so a credential `id` is in every presentation, and if the
+credential subject has an `id`, disclosing any claim about the subject discloses that `id` too, whatever the mandatory
+pointers say. The derived proof also carries the number of non-mandatory statements the issuer signed
+(`lengthBBSMessages`; with the revealed indexes it fixes the BBS proof's length), the indexes of the revealed
+statements and the label map. Presentations of one credential that disclose the same claims carry the same values,
+presentations that disclose overlapping claims share the labels of the nodes they both disclose, the root's included,
+and the more nested objects a credential has, the closer these values come to identifying it (BBS §6.1,
+§6.2.1–6.2.2). An identifier links presentations at different verifiers whatever their pseudonyms, and these values
+can too. To limit linkage, issue pseudonym credentials without a credential or
+subject `id` or another unique value, without a proof `id`, with coarse proof options and with few nested objects, and
+disclose as little as the verifier needs (BBS §6.2.2–6.2.5). The BBS sample follows the advice on identifiers and proof
+options.
 
 **The entropy.** `signerNymEntropy` is required, 32 bytes, a scalar above zero and below the group order. Create a
 fresh value for every issuance; reuse one only to reissue to the same holder with the same pseudonymous identity, as
