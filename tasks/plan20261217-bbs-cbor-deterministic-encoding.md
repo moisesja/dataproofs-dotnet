@@ -263,15 +263,79 @@ byte string."
 
 ### Verification (Part 2)
 
-PART2_VERIFICATION
+Files: `src/DataProofsDotnet.Rdfc/DataIntegrity/Bbs2023Cryptosuite.cs` (`CreateVerifyData`, `IsAscending`); tests in
+`Bbs2023DerivedComponentsTests.cs` (new), `TestSupport/DerivedComponentVariants.cs` (new) and one test in
+`Bbs2023HolderBindingTests.cs`; XML docs in `CoseSign1.cs`, `Cwt.cs`, `VcCose.cs`; README, PRD FR-12 and FR-19, CHANGELOG.
+
+**Tests.** `TheDerivedVerifiersRefuseIndexesOutOfOrderAndUnusedLabels` runs over four reveals (the W3C vector, one derived
+here, an all-mandatory one and one with two entries in each list) and the holder-binding test over the Grotto reveal.
+Each rewrites the label map with an unused label (a new value, and a value in use), reverses each index list and swaps
+every adjacent pair, keeps the deterministic encoding, and asserts the message on `VerifyProof`,
+`VerifyProofWithPresentationHeader` and both pipeline methods, and that `TryGetProofMetadata` still reads the value.
+`TheEarlierChecksKeepTheirMessages` checks the cover, repeat and count checks alone and with indexes out of order and an
+unused label added. `ARevealWithIndistinguishableBlankNodesVerifies` is the positive control for blank nodes the
+canonicalization cannot tell apart.
+
+**Revert proof** (the three new checks removed, the rest at the head): 5 of the 7 tests fail; the 2 that pass are the
+guards. Before the fix, on `6a6a83e`'s source, the first three tests failed and the two guards passed.
+
+**Mutants** (the new tests, or the 888 `Bbs2023` tests where noted):
+
+| Mutant | Failing tests |
+| --- | --- |
+| no mandatory order check / no selective order check / no label check (each alone, 888 tests) | 3 each (all variant tests) |
+| the label check refuses equal counts / "ascending" means descending (over-rejection, 888 tests) | 165 / 163 |
+| order checked on the first pair only / last pair skipped | 4 each |
+| mandatory order checked only when the selective list is not empty | 1 (the all-mandatory reveal) |
+| order not checked for lists of two or fewer | 1 (the two-of-each reveal) |
+| the new checks moved before the count check | 1 (`TheEarlierChecksKeepTheirMessages`) |
+| "ascending" allows equal neighbours | 0: equivalent, since the earlier checks already refuse a repeated index |
+
+**Masking check:** the three new refusal branches were instrumented and the whole Rdfc suite run (1,934 tests at
+`0f38334`): they fired only in the new tests. The check code has not changed since, except a comment.
+
+**Writers, run:** Digital Bazaar 2.0.1 signed and derived over five documents (scratchpad `cbor/js/db-derive.mjs`); every
+base and reveal verifies here, and .NET derives from each Digital Bazaar base.
+
+**Gate:** see the final run in the Review section.
 
 ### Adversarial review (Part 2)
 
-PART2_ADVERSARIAL
+Two passes by fresh sub-agents with the request, the diff, the specification text and the review checklist, not my
+conclusions. Neither found a P1 or P2: no writer output was newly refused (library, Digital Bazaar 2.0.1 sign and derive
+over dozens of shapes, released 2.0.0 and 2.1.0 reveals, the W3C and Grotto vectors), no exception path is new, no
+existing test is masked, and the merge of #104's size preflight kept one base encoder. I re-ran each finding before acting
+on it.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| P2-1.1 | The order variants (reversed, first two swapped) let a check of the first pair only, or one that skips the last pair, or one that skips the mandatory list when the selective list is empty, pass | P3 (tests) | yes | Fixed in `e81cbb0`: every adjacent swap, and an all-mandatory reveal |
+| P2-1.2 | The COSE docs named the signature and the protected header bytes among the keys | P3 (wording) | yes | Fixed in `e81cbb0`: decoded signed values, not the token bytes, the signature or the unprotected header |
+| P2-1.3 | "A decoded value" also covers unprotected header values | P3 (wording) | yes | Fixed in `e81cbb0` |
+| P2-1.4 | The plan's title said "canonical components"; the rule fixes index order and the label set | P3 (wording) | yes | Fixed in `e81cbb0` |
+| P2-2.1 | No test used a two-element index list | P3 (tests) | yes | Fixed in `b9ed6bf`: a two-of-each reveal |
+| P2-2.2 | Moving the new checks just before the count check went unnoticed | P3 (tests) | yes | Fixed in `b9ed6bf`: each earlier check, with the new problems added |
+| P2-2.3 | A code comment and two test names said "any other arrangement" | P3 (wording) | yes | Fixed in `b9ed6bf`: another order or another set of labels |
+| P2-2.4 | The COSE reasons read as exhaustive | P3 (wording) | yes | Fixed in `b9ed6bf`: given as examples |
+| P2-2.5 | The suggested cache key left out the verification key and the external AAD | P3 (wording) | yes | Fixed in `b9ed6bf` (checked: the same bytes verify with AAD X and not with Y, and not under another key) |
+| P2-2.6 | `Cwt.Verify`'s result carries the registered claims only, so "the decoded signed content" had no complete source | P3 (docs) | yes | Fixed in `b9ed6bf`: the issuer and `cti`, and the XML says which claims the result holds |
+
+Points outside this PR's scope from both passes went to the milestone orchestrator.
 
 ### Claim audit (Part 2)
 
-PART2_CLAIMS
+| Claim | File | Kind | Evidence | Verdict |
+| --- | --- | --- | --- | --- |
+| Derived verification refuses indexes out of ascending order and an unused label, on four named entry points, baseline and holder-binding | CHANGELOG, PRD FR-12 | behaviour, N entry points | the two variant tests assert each message on each entry point | holds |
+| §4.4.3 steps 6–11 and 13–15 build ascending lists and one label-map entry per reveal label | CHANGELOG, PRD, code comment, plan | citation | `di11.txt`, steps counted from the HTML list | holds |
+| This library's derivation in 2.0.0 and later and Digital Bazaar 2.0.1 write those properties, so their reveals are not refused | CHANGELOG | interop, absolute | code at v2.0.0, v2.1.0 and head; the Rdfc suite; Digital Bazaar sign and derive over five documents, read here | holds for the tested shapes (scope as stated in the plan) |
+| A repeated index and a missing label keep their messages | CHANGELOG, PRD | behaviour | `TheEarlierChecksKeepTheirMessages`, including with the new problems added | holds |
+| `TryGetProofMetadata` still reads such a value | CHANGELOG, PRD | behaviour | asserted in the variant tests | holds |
+| A COSE message's bytes are not unique to its content (RFC 9052 §9, §4.4, §3 quotes) | XML docs, README, PRD FR-19, CHANGELOG | behaviour, citation | the sweep's probe re-run by me on this branch; RFC text | holds |
+| Not the signature, not the unprotected header | same | behaviour | RFC 9052 §3 (the unprotected bucket is "not cryptographically protected"); probes in the scratchpad (`cbor/ecdsa`, and the sweep probe's unprotected-map rows), re-run by me | holds |
+| A cached result also depends on the verification key and the external AAD | XML docs, README, PRD | behaviour | my probe: AAD X true, AAD Y false, another key false | holds |
+| `CwtVerificationResult.Claims` holds the registered claims only | `Cwt.Verify` XML | behaviour | `CwtClaims` has iss, sub, aud, exp, nbf, iat and cti only | holds |
+| RFC 8392 §3.1.7 `cti` | XML docs, README, PRD, CHANGELOG | citation | `rfc8392.txt` line 325 | holds |
 
 ## Checklist
 
