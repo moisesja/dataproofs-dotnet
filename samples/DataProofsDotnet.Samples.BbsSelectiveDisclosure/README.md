@@ -38,6 +38,15 @@ empty array to require a zero-length header. A configured pipeline expectation a
 to every proof in the document, including a proof without a presentation header.
 The application owns header freshness and one-time use.
 
+The last section shows anonymous holder binding, an experimental API (diagnostic `DPD0001`, suppressed in the sample
+with `#pragma warning disable DPD0001`) on the Blind BBS draft-05 profile. The holder creates a secret and a
+per-issuance commitment with NetCrypto; the issuer signs over the commitment with the key in the store; the holder
+checks the credential with `VerifyHolderBindingBaseProofAsync` and `VerifyHolderBindingBaseProof`, because NetCrypto
+2.0.0 gives the issuer no way to verify a blind signature, and presents with `DeriveHolderBindingProof`; the verifier sets
+`RequireHolderBinding` with a presentation header, and a baseline presentation then fails with
+`HOLDER_BINDING_REQUIRED`. Another holder's state cannot derive. See the README section
+"Bind a BBS credential to its holder" for the profile and its limitations.
+
 `VerificationAdmission.cs` demonstrates a deliberately small credential service profile:
 
 | Boundary | Example policy |

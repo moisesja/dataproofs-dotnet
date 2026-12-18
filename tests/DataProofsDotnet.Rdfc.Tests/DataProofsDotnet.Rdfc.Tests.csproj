@@ -5,6 +5,8 @@
     <IsTestProject>true</IsTestProject>
     <RootNamespace>DataProofsDotnet.Rdfc.Tests</RootNamespace>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The bbs-2023 anonymous holder binding API is experimental (issue #73). -->
+    <NoWarn>$(NoWarn);DPD0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -47,6 +49,8 @@
     <Content Include="../fixtures/constructed/bbs-2023-input-validation/*.json" LinkBase="fixtures/constructed/bbs-2023-input-validation" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/constructed/rdfc-timestamp-validation/*.json" LinkBase="fixtures/constructed/rdfc-timestamp-validation" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/contexts/**/*" LinkBase="fixtures/contexts" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../fixtures/w3c-ccg/vdl-vocab/*.jsonld" LinkBase="fixtures/w3c-ccg/vdl-vocab" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../fixtures/generated/bbs-2023-holder-binding/*.json" LinkBase="fixtures/generated/bbs-2023-holder-binding" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

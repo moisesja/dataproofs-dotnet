@@ -26,6 +26,16 @@ public sealed record ProofVerificationResult
 
     private readonly ByteContent _presentationHeader;
 
+    /// <summary>
+    /// <see langword="true"/> when the verifying cryptosuite established that the proof is bound to a holder secret.
+    /// The built-in suites set it only for a verified <c>bbs-2023</c> derived proof with the anonymous holder binding
+    /// feature, whose presenter proved knowledge of the secret the holder committed to at issuance, and for a
+    /// holder-binding base proof that the holder verified with that secret; a registered third-party suite can set it
+    /// too. It does not identify the holder, and a proof can be replayed unless the verifier also requires a fresh
+    /// presentation header.
+    /// </summary>
+    public bool HolderBindingProven { get; init; }
+
     /// <summary>The problems that caused verification to fail; empty on success.</summary>
     public IReadOnlyList<ProofProblem> Problems { get; init; } = [];
 

@@ -217,6 +217,25 @@ internal sealed class Bbs2023Path : ISmokePath
             "derived proof reveals the selected claim and withholds the other");
         Gate.Expect(VerifyReveal(suite, reveal, key), "bbs-2023 derived proof verifies");
         report.Artifact("dataIntegrity.bbs2023.reveal", new() { ["reveal"] = Wrap(reveal) });
+
+        // Anonymous holder binding (issue #73, experimental): issue over a holder's commitment, verify the base with the
+        // holder's state, derive, and verify with holder binding required.
+#pragma warning disable DPD0001
+        Gate.Expect(suite.IsHolderBindingAvailable, "bbs-2023 holder binding is available where NetCrypto ships BBS");
+        IBbsHolderBindingProvider holderBinding = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+        using var holderSecret = holderBinding.CreateHolderBindingSecret();
+        using var issuance = holderBinding.CreateHolderBindingCommitment(holderSecret);
+        var boundBase = Embed(BbsCredential(), await suite.CreateHolderBindingBaseProofAsync(
+            BbsCredential(), options, key.PrivateKey, HmacKey, Mandatory, issuance.CommitmentWithProof));
+        Gate.Expect(suite.VerifyHolderBindingBaseProof(boundBase, publicKey, issuance).Verified,
+            "bbs-2023 holder-binding base proof verifies with the holder's state");
+        var boundReveal = suite.DeriveHolderBindingProof(boundBase, Selective, PresentationHeader, issuance);
+#pragma warning restore DPD0001
+        var bound = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023())
+            .Verify(boundReveal, publicKey, new() { RequireHolderBinding = true, ExpectedPresentationHeader = PresentationHeader });
+        Gate.Expect(bound.Verified && bound.ProofResults.Single().HolderBindingProven,
+            "bbs-2023 holder-binding derived proof verifies with holder binding required");
+        report.Artifact("dataIntegrity.bbs2023.holderBoundReveal", new() { ["reveal"] = Wrap(boundReveal) });
     }
 
     public Task VerifyAsync(Report report)
@@ -243,6 +262,12 @@ internal sealed class Bbs2023Path : ISmokePath
         Gate.Expect(result.Verified && result.ProofResults.Single().PresentationHeader is { } header
             && header.AsSpan().SequenceEqual(PresentationHeader),
             "bbs-2023 derived proof from the other run verifies with the expected presentation header");
+        var bound = new DataIntegrityProofPipeline(registry).Verify(
+            report.ArtifactElement("dataIntegrity.bbs2023.holderBoundReveal", "reveal"),
+            PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Bbs().PublicKey),
+            new() { RequireHolderBinding = true });
+        Gate.Expect(bound.Verified && bound.ProofResults.Single().HolderBindingProven,
+            "bbs-2023 holder-binding derived proof from the other run verifies with holder binding required");
         return Task.CompletedTask;
     }
 

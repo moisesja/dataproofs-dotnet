@@ -1,7 +1,7 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **653**
-- Covered by at least one sample: **650**
+- Public members across 6 packages: **665**
+- Covered by at least one sample: **662**
 - Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
@@ -156,6 +156,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes (type)`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.CryptographicVerificationFailed`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.DataLossDetectionError`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.HolderBindingRequired`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidChallengeError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidDomainError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.InvalidVerificationMethod`
@@ -164,6 +165,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofGenerationError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofTransformationError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofVerificationError`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnexpectedBbsFeature`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnexpectedProofKind`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnsupportedBbsFeature`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnsupportedProofSuite`
@@ -180,11 +182,13 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.RequireHolderBinding`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult (type)`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult..ctor()`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Failure`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.FailureWithReason`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationResult.HolderBindingProven`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Proof`
@@ -607,20 +611,28 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite..ctor(IRdfCanonicalizer)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateBaseProofAsync`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateHolderBindingBaseProofAsync`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateHolderBindingBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateWithProofMessageLimit`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CryptosuiteName`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveHolderBindingProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProofById`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsHolderBindingAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.TryGetProofMetadata`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyBaseProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyBaseProofAsync`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyHolderBindingBaseProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyHolderBindingBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Feature (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofKind (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata (type)`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata.Feature`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata.Kind`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata.MandatoryPointers`
 - `DataProofsDotnet.Rdfc.DataIntegrity.EcdsaRdfc2019Cryptosuite (type)`

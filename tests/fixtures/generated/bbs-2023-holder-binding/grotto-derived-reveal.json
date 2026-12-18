@@ -1,0 +1,56 @@
+{
+  "@context": [
+    "https://www.w3.org/2018/credentials/v1",
+    "https://w3id.org/security/data-integrity/v2",
+    "https://w3id.org/vdl/v1",
+    "https://w3id.org/vdl/aamva/v1"
+  ],
+  "type": [
+    "VerifiableCredential",
+    "Iso18013DriversLicenseCredential"
+  ],
+  "issuer": {
+    "id": "did:key:z6MkjxvA4FNrQUhr8f7xhdQuP1VPzErkcnfxsRaU5oFgy2E5",
+    "name": "Utopia Department of Motor Vehicles",
+    "url": "https://dmv.utopia.example/",
+    "image": "https://dmv.utopia.example/logo.png"
+  },
+  "expirationDate": "2028-11-15T12:00:00-06:00",
+  "credentialSubject": {
+    "type": "LicensedDriver",
+    "driversLicense": {
+      "type": "Iso18013DriversLicense",
+      "issuing_country": "UA",
+      "driving_privileges": [
+        {
+          "codes": [
+            {
+              "code": "D"
+            }
+          ],
+          "vehicle_category_code": "D",
+          "issue_date": "2019-01-01",
+          "expiry_date": "2027-01-01"
+        },
+        {
+          "codes": [
+            {
+              "code": "C"
+            }
+          ],
+          "vehicle_category_code": "C",
+          "issue_date": "2019-01-01",
+          "expiry_date": "2017-01-01"
+        }
+      ]
+    }
+  },
+  "proof": {
+    "type": "DataIntegrityProof",
+    "cryptosuite": "bbs-2023",
+    "created": "2023-08-15T23:36:38Z",
+    "verificationMethod": "did:key:zUC7DerdEmfZ8f4pFajXgGwJoMkV1ofMTmEG5UoNvnWiPiLuGKNeqgRpLH2TV4Xe5mJ2cXV76gRN7LFQwapF1VFu6x2yrr5ci1mXqC1WNUrnHnLgvfZfMH7h6xP6qsf9EKRQrPQ#zUC7DerdEmfZ8f4pFajXgGwJoMkV1ofMTmEG5UoNvnWiPiLuGKNeqgRpLH2TV4Xe5mJ2cXV76gRN7LFQwapF1VFu6x2yrr5ci1mXqC1WNUrnHnLgvfZfMH7h6xP6qsf9EKRQrPQ",
+    "proofPurpose": "assertionMethod",
+    "proofValue": "u2V0FhlkDeAAAAAAAAANwh1QhVAVkNRRVJPSfSi93rEW-hea_Z57-V_2yvw9TBE_szJnfGVJaX0sFbQ4BVCwLhA46zXguov6tou_sJ0CfstSrFuy_f74e4PKRCrseRsR6GKmptT28L8wZoNBM9CCAgqhc8_aoELmh0T6YyVlXgjqdNKjtuPx043rqXbuyFMExQefGf1K84_6lpfE7F7eRbRtdXmqfzUXEbSnJ2uaNseHaX-JC-maC2oadoF2c8D1QNp_v7kgKgDaHYs6iJk_HWeXfi-D6WB79Yb8LNA52J1_zp2fFQ9E55YlzQsIlD0jyDu3TA0NDLxrpp3NXJ2idYOi-g4Wc1GXEbHMy_uzXPKLG-PTonDeUzMvSe_WIPltGmVvQMf8PKJtLTlWLmhCrRsGo8KFb65Q8z3Lh6UfTZEzcuogDYuoFrHia4fPs8-v0VWBetbaogq6jGglZOurtLebhN4Qit6FDGOwpFvKhTTUx71TBGrO0Xhs4L-_7d6pAXNBtns30mcuol-jSUvKbQL2dT8g0ACFofyaqIUPSOB7X6FH0CiwetwlXnbW8v-P6Z3OV-zbCbyP4xfUIgdovCv56FB1L4cj14LnDmZN_8VYVAAw4gglxKrtuYqemnngSwck5OAyrFpMs3aUQD1kU9f_CpwVPQOWMK3LhXEdH_msIJlQKfzcnYvbUrsND-ephJrI-nBg00OpkGjdsOOgrD0smNzbayIvtZmTS8iMNe3WGSYYMWeyRsQ7yHXjdGwJuwzA87aThnOvoyaa0DAnlWs830Y9Y6XtJ8E9Q5yjm6G8vd23O_PSfY-nDwrUdJCJYO4rGuop_2nitJ74pICKiSVLaUJVU8v-DTM8Jh46QMc45YEXiOyhypC9UB8QAgr1IJ_8ljFSc2EhsjAS5dGA8FKQOv4J1Nm3qlKHXbwDBdiGQnSzWHiGJT6GtewpgeZSjjz7GRnjzXsGhzJ2er82_aV-pPYrdSSP47j2fl06sFvy0iZ3P30ga3TOmO6P9yp0kFSdLcLSMeF1wqmbrQcyZbfel3NI-6c5DDnQAjg9MMz1Tbg55aOkFwsty6Af29C3vTGoCa_-MDefY6lPFfIN0TwT78icSkLJ_YTRJTmQnqeetkDcIWMrosxqeqQqX70hwumTTf6Ssl5wEOYXNQbPltjpR9Y6c_JNpj_tNQPCFoaMAAQECAgCHAAECBQYICYYAAQUHChBEETN3qhc"
+  }
+}

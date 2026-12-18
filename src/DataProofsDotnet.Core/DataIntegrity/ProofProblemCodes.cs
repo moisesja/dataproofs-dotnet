@@ -51,9 +51,18 @@ public static class ProofProblemCodes
     public const string UnexpectedProofKind = "UNEXPECTED_PROOF_KIND";
 
     /// <summary>
-    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies an unimplemented feature.
+    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies a feature this library
+    /// does not implement, or that this host's BBS library does not provide (a <c>bbs-2023</c> holder-binding proof on
+    /// a host without NetCrypto's holder-binding operations).
     /// </summary>
     public const string UnsupportedBbsFeature = "UNSUPPORTED_BBS_FEATURE";
+
+    /// <summary>
+    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies a supported feature that
+    /// the verification operation does not accept, such as a holder-binding base proof given to the baseline base-proof
+    /// verifier.
+    /// </summary>
+    public const string UnexpectedBbsFeature = "UNEXPECTED_BBS_FEATURE";
 
     /// <summary>
     /// Reason for <see cref="ProofVerificationError"/> when the cryptographic verifier rejects the proof.
@@ -66,4 +75,10 @@ public static class ProofProblemCodes
     /// authenticated presentation header is missing or differs from the expected bytes.
     /// </summary>
     public const string PresentationHeaderMismatch = "PRESENTATION_HEADER_MISMATCH";
+
+    /// <summary>
+    /// Reason for <see cref="ProofVerificationError"/> when <see cref="ProofVerificationOptions.RequireHolderBinding"/>
+    /// is set and a proof verifies without proving holder binding.
+    /// </summary>
+    public const string HolderBindingRequired = "HOLDER_BINDING_REQUIRED";
 }

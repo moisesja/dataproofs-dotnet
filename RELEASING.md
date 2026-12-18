@@ -121,6 +121,18 @@ library's own earlier output is among what is now rejected.
 Any minor release carrying a wire-format correction MUST describe the observable delta in the
 CHANGELOG and state what a consumer has to do about it.
 
+**Experimental features (issue #73).** A public member marked
+`System.Diagnostics.CodeAnalysis.ExperimentalAttribute` is outside the API rules above, and so is the wire profile it
+produces or accepts, including where a non-experimental member accepts it: such a member, and that profile, can change
+or go away in a minor release. The CHANGELOG names every such change and what a consumer has to do. Today this covers
+diagnostic `DPD0001`, `bbs-2023` anonymous holder binding: the `Bbs2023Cryptosuite` holder-binding members and the
+holder-binding proof values (headers `0xd95d04` and `0xd95d05`) that they emit and that `VerifyProof`,
+`VerifyProofWithPresentationHeader` and the pipeline accept. The profile follows a W3C optional feature that the specification marks at risk, over Blind BBS draft-05, which
+drafts -06 and -07 already replaced; moving to a later draft changes the emitted bytes and refuses draft-05 proofs,
+which these rules would otherwise make a major. The type and members it added outside the experimental API
+(`ProofVerificationResult.HolderBindingProven`, `ProofVerificationOptions.RequireHolderBinding`, `Bbs2023Feature`,
+`Bbs2023ProofMetadata.Feature` and the two reason constants) follow the ordinary rules.
+
 **Worked example — 1.2.0 (issue #17).** `JwsBuilder` stopped emitting the unprotected
 `"header": {"kid": …}` object, because carrying the same `kid` there *and* in the protected header
 violates RFC 7515 §7.2 disjointness and made every signed envelope unverifiable to nimbus-jose-jwt.

@@ -364,6 +364,7 @@ public sealed class DataIntegrityProofPipeline
 
         // Read once for the whole operation, ahead of context policy and resolver callbacks; the getter returns a copy.
         var expectedPresentationHeader = options.ExpectedPresentationHeader;
+        var requireHolderBinding = options.RequireHolderBinding;
 
         // URI preflight: refuse unlisted @context values named directly in the document before
         // any proof processing can load them. The loader separately establishes trust in the
@@ -380,7 +381,8 @@ public sealed class DataIntegrityProofPipeline
             cancellationToken.ThrowIfCancellationRequested();
             var result = await VerifySingleProofAsync(
                 securedDocument, proofElements, proofElement, keyProvider, options, cancellationToken).ConfigureAwait(false);
-            results.Add(PresentationHeaderVerification.Require(result, expectedPresentationHeader));
+            results.Add(HolderBindingVerification.Require(
+                PresentationHeaderVerification.Require(result, expectedPresentationHeader), requireHolderBinding));
         }
 
         return new DocumentVerificationResult
