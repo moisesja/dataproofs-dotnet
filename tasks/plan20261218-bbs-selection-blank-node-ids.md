@@ -10,7 +10,8 @@ bbs-2023 selection must not copy blank node identifiers into a reveal. VC Data I
 (createInitialSelection) step 2 copies a node's `id` into the selection only when it is not a blank node identifier.
 
 Done when:
-1. A reveal derived through `DeriveProof`, `DeriveProofById` and `DeriveHolderBindingProof` no longer carries a blank
+1. A reveal derived through `DeriveProof`, `DeriveProofById` and `DeriveHolderBindingProof` (and, after PR #106
+   merged, `DerivePseudonymProof`) no longer carries a blank
    node identifier on the nodes along a pointer's path, under `id`, `@id` or an alias of `@id`, the root included.
 2. The reveal canonicalizes to the same RDF dataset as before, and still verifies here and on the pinned Digital Bazaar
    stack; the W3C vectors and the pinned Grotto fixtures still pass.
@@ -206,13 +207,13 @@ and `Issue36DataLossTests` fail, each of the five derivations among them.
 | --- | --- | --- | --- | --- |
 | The four derive methods (`DerivePseudonymProof` for both pseudonym features) leave out a path node's blank identifier spelled `id`, `@id` or (built-in canonicalizer) an alias of `@id` | CHANGELOG, PRD, XML remark | behaviour × 5 derivations | `Reveal_LeavesOutBlankNodeIdentifiersOnPathNodes` (5 shapes × 5 derivations), `ExpandedLayout_*`, unit cases | holds |
 | 2.1.0 copied one spelled `id` or `@id` | CHANGELOG | behaviour | the 2.1.0 packages in the reproduction table; 2.1.0 refuses the alias shape | narrowed (was "copied it", aliases included) |
-| One whose string occurs elsewhere in the reveal is kept; a shared node would otherwise become two | CHANGELOG, PRD, XML remark | behaviour | `Reveal_KeepsABlankNodeIdentifierItNamesInMoreThanOnePlace` (4 shapes × 3 methods, removing it fails verification), unit cases incl. a string value and a member name | narrowed ("because leaving them out would change the statements" was overbroad for a label that only appears as data) |
-| The root's is kept when its selection has no type, an empty one included, whether or not it holds `@graph`; JSON-LD reads a top-level object holding only `@graph` as the default graph | CHANGELOG, PRD, XML remark | behaviour + citation | JSON-LD 1.1 API §9.1 `expand()` step 8.1, read at the W3C Recommendation (list position 8.1 counted); `Reveal_KeepsTheIdentifierOfARootWithoutATypeThatNamesItsGraph` (3 shapes × 3 methods × 2 canonicalizer paths, base verification included), unit cases | holds |
+| One whose string occurs elsewhere in the reveal is kept; a shared node would otherwise become two | CHANGELOG, PRD, XML remark | behaviour | `Reveal_KeepsABlankNodeIdentifierItNamesInMoreThanOnePlace` (4 shapes × 5 derivations, removing it fails verification), unit cases incl. a string value and a member name | narrowed ("because leaving them out would change the statements" was overbroad for a label that only appears as data) |
+| The root's is kept when its selection has no type, an empty one included, whether or not it holds `@graph`; JSON-LD reads a top-level object holding only `@graph` as the default graph | CHANGELOG, PRD, XML remark | behaviour + citation | JSON-LD 1.1 API §9.1 `expand()` step 8.1, read at the W3C Recommendation (list position 8.1 counted); `Reveal_KeepsTheIdentifierOfARootWithoutATypeThatNamesItsGraph` (3 shapes × 5 derivations × 2 canonicalizer paths, base verification included), unit cases | holds |
 | Types, non-blank identifiers, a value selected whole and an identifier a pointer addresses are selected as before | CHANGELOG, PRD, XML remark | behaviour | unit cases at the shared `SelectJsonLd` (each passes on `749876e` except where a path node's blank identifier is in the expectation) | holds |
 | Issuance and base verification select the same way for their checks | CHANGELOG | code fact | `PrepareBaseProof`, `PrepareBaseVerification` and `CreateDisclosureData` call `Group` | holds |
 | The reveal canonicalizes to the same RDF dataset as before | CHANGELOG | scope | 36 reveals over 18 shapes byte-identical to `749876e`; the live test's canonical comparison; the adversary's generated corpus (reported) | holds, scoped by those runs |
 | Base proofs are unchanged | CHANGELOG | scope | 18 deterministic base proofs byte-identical; the W3C base vector test; the adversary's corpus (reported) | holds, scoped by those runs |
 | Reveals derived by 2.1.0 still verify | CHANGELOG | behaviour | 11 reveals from the 2.1.0 packages and 36 from `749876e` verify on the current code; the live test verifies each earlier reveal | holds |
-| The test's earlier reveals are what `749876e` derived | test comment | fact | the revert run printed all 15 (5 shapes × 3 methods), equal to the strings | holds (2.1.0 removed from the comment) |
+| The test's earlier reveals are what `749876e` derived | test comment | fact | the revert run printed all 15 (5 shapes × the 3 derive methods then on `main`), equal to the strings | holds (2.1.0 removed from the comment) |
 
 ## Review
