@@ -289,6 +289,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   library are in this encoding, so its own earlier output is not refused for it, and so are the W3C test vectors for
   these headers and the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR
   encoder writes another encoding must write the deterministic one for its proof values to be read.
+  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
