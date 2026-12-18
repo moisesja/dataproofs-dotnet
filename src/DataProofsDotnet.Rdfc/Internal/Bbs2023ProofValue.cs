@@ -26,6 +26,11 @@ namespace DataProofsDotnet.Rdfc.Internal;
 /// five components (§3.2.1 step 3); a holder-binding derived proof adds <c>lengthBBSMessages</c> as a sixth (§3.2.3
 /// step 2.2), and its <c>bbsProof</c> is a Blind BBS draft-05 proof, framed by an 8-byte length.
 /// </para>
+/// <para>
+/// The components are written in CBOR's core deterministic encoding (RFC 8949 §4.2.1), and a parsed value must be in
+/// that same encoding: every parse goes through <see cref="ReadComponents"/>, which refuses any other encoding of the
+/// components as a malformed proof value.
+/// </para>
 /// <para>Stateless; each call uses a fresh writer/reader.</para>
 /// </remarks>
 internal static class Bbs2023ProofValue
@@ -107,7 +112,18 @@ internal static class Bbs2023ProofValue
         Bbs2023Feature feature = Bbs2023Feature.Baseline)
     {
         ArgumentNullException.ThrowIfNull(mandatoryPointers);
+        return Encode(BaseHeaderOf(feature), EncodeBaseComponents(bbsSignature, bbsHeader, publicKey, hmacKey, mandatoryPointers));
+    }
 
+    // The base proof's components array (§3.2.1 steps 2-3 and 6), for the serializer and for the reader's comparison
+    // (ReadComponents). Both features have the same five components.
+    private static byte[] EncodeBaseComponents(
+        ReadOnlySpan<byte> bbsSignature,
+        ReadOnlySpan<byte> bbsHeader,
+        ReadOnlySpan<byte> publicKey,
+        ReadOnlySpan<byte> hmacKey,
+        IReadOnlyList<string> mandatoryPointers)
+    {
         var writer = new CborWriter();
         writer.WriteStartArray(5);
         writer.WriteByteString(bbsSignature);
@@ -122,8 +138,7 @@ internal static class Bbs2023ProofValue
 
         writer.WriteEndArray();
         writer.WriteEndArray();
-
-        return Encode(BaseHeaderOf(feature), writer.Encode());
+        return writer.Encode();
     }
 
     public const int BbsSignatureLength = 80;
@@ -173,11 +188,16 @@ internal static class Bbs2023ProofValue
         }
     }
 
-    // The whole value must be the one CBOR array, at derivation as at verification (PR #89 review).
     private static BaseProofComponents ReadBaseProof(ReadOnlyMemory<byte> payload, Bbs2023Feature feature)
-    {
-        var reader = new CborReader(payload);
+        => ReadComponents(
+            payload,
+            reader => ReadBaseComponents(reader, feature),
+            components => EncodeBaseComponents(
+                components.BbsSignature, components.BbsHeader, components.PublicKey, components.HmacKey, components.MandatoryPointers));
 
+    // The whole value must be the one CBOR array, at derivation as at verification (PR #89 review).
+    private static BaseProofComponents ReadBaseComponents(CborReader reader, Bbs2023Feature feature)
+    {
         var count = reader.ReadStartArray();
         if (count != 5)
         {
@@ -226,6 +246,22 @@ internal static class Bbs2023ProofValue
         ArgumentNullException.ThrowIfNull(mandatoryIndexes);
         ArgumentNullException.ThrowIfNull(selectiveIndexes);
 
+        return Encode(
+            DerivedHeaderOf(feature),
+            EncodeDerivedComponents(bbsProof, labelMap, mandatoryIndexes, selectiveIndexes, presentationHeader, feature, lengthBbsMessages));
+    }
+
+    // The derived proof's components array (§3.2.3 steps 2-3), for the serializer and for the reader's comparison
+    // (ReadComponents): five components, and lengthBBSMessages as a sixth with holder binding.
+    private static byte[] EncodeDerivedComponents(
+        ReadOnlySpan<byte> bbsProof,
+        IReadOnlyDictionary<string, string> labelMap,
+        IReadOnlyList<int> mandatoryIndexes,
+        IReadOnlyList<int> selectiveIndexes,
+        ReadOnlySpan<byte> presentationHeader,
+        Bbs2023Feature feature,
+        int lengthBbsMessages)
+    {
         var holderBinding = feature == Bbs2023Feature.HolderBinding;
         var writer = new CborWriter();
         writer.WriteStartArray(holderBinding ? 6 : 5);
@@ -240,8 +276,7 @@ internal static class Bbs2023ProofValue
         }
 
         writer.WriteEndArray();
-
-        return Encode(DerivedHeaderOf(feature), writer.Encode());
+        return writer.Encode();
     }
 
     /// <summary>Parses a <c>u2V0D…</c> derived proof <c>proofValue</c> (§3.2.4).</summary>
@@ -384,6 +419,25 @@ internal static class Bbs2023ProofValue
         return components;
     }
 
+    // The one place a proof value's CBOR payload is read, for every header, base or derived: the layout's reader reads the
+    // components, and the serializer's encoder for that layout must write them back as exactly the bytes received. That
+    // encoder writes CBOR's core deterministic encoding (RFC 8949 §4.2.1: shortest-form integers and lengths, definite
+    // lengths only, label-map keys in ascending order, which for unsigned integers is the bytewise order) and no tags, so
+    // a value has one encoding. Any other, such as a longer argument, an indefinite-length string or array, label-map keys
+    // out of order, a tag or a byte after the array, is a malformed proof value, and so is a value the encoder cannot
+    // write (a label above int.MaxValue). RFC 8949 §4.2 leaves such a check to the protocol; the W3C text asks only to
+    // "CBOR-encode components per [RFC8949]". A new header's layout passes its reader and its encoder here.
+    private static T ReadComponents<T>(ReadOnlyMemory<byte> payload, Func<CborReader, T> read, Func<T, byte[]> encode)
+    {
+        var components = read(new CborReader(payload));
+        if (!payload.Span.SequenceEqual(encode(components)))
+        {
+            throw new FormatException("A bbs-2023 proofValue must use CBOR's deterministic encoding (RFC 8949 §4.2.1).");
+        }
+
+        return components;
+    }
+
     // Every proofValue read, base or derived, is one CBOR array with nothing after it, so verification and the
     // metadata API agree on what a proof value is (PR #89 review).
     private static void RequireCompleteValue(CborReader reader)
@@ -399,8 +453,15 @@ internal static class Bbs2023ProofValue
             or OverflowException or CborContentException;
 
     private static DerivedProofComponents ReadDerivedProof(ReadOnlyMemory<byte> payload, Bbs2023Feature feature)
+        => ReadComponents(
+            payload,
+            reader => ReadDerivedComponents(reader, feature),
+            components => EncodeDerivedComponents(
+                components.BbsProof, components.LabelMap, components.MandatoryIndexes, components.SelectiveIndexes,
+                components.PresentationHeader, components.Feature, components.LengthBbsMessages));
+
+    private static DerivedProofComponents ReadDerivedComponents(CborReader reader, Bbs2023Feature feature)
     {
-        var reader = new CborReader(payload);
         var holderBinding = feature == Bbs2023Feature.HolderBinding;
 
         var count = reader.ReadStartArray();

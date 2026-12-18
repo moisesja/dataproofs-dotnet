@@ -298,6 +298,77 @@ public sealed class Bbs2023HolderBindingTests
         Bbs2023Cryptosuite.TryGetProofMetadata(mutated.Encode(), out _).Should().BeFalse();
     }
 
+    // ------------------------------------------------------------------ one CBOR encoding per value (RFC 8949 §4.2.1)
+
+    // Every rewrite of one item of the proof value (Bbs2023DeterministicEncodingTests) is refused by every holder-binding
+    // entry point, with the result it gives any malformed proof value.
+    [BbsFact]
+    public async Task TheHolderBaseVerifiersAndDerivationRefuseEveryVariantOfAHolderBindingBase()
+    {
+        using var holder = await W3cHolderAsync();
+        var suite = Suite();
+        var selective = Pointers("licenseSelective.json");
+
+        suite.VerifyHolderBindingBaseProof(PublishedBase(), IssuerKey(), holder).Verified.Should().BeTrue();
+        (await suite.VerifyHolderBindingBaseProofAsync(PublishedBase(), IssuerResolver(), holder)).Verified.Should().BeTrue();
+        suite.DeriveHolderBindingProof(PublishedBase(), selective, PresentationHeader, holder).ValueKind.Should().Be(JsonValueKind.Object);
+
+        foreach (var variant in CborEncodingVariants.Of(PublishedProofValue()))
+        {
+            var changed = CborEncodingVariants.WithProofValue(PublishedBase(), variant.ProofValue);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(
+                suite.VerifyHolderBindingBaseProof(changed, IssuerKey(), holder), Bbs2023DeterministicEncodingTests.BaseMessage, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(
+                await suite.VerifyHolderBindingBaseProofAsync(changed, IssuerResolver(), holder),
+                Bbs2023DeterministicEncodingTests.BaseMessage, variant);
+            FluentActions.Invoking(() => suite.DeriveHolderBindingProof(changed, selective, PresentationHeader, holder))
+                .Should().Throw<ProofGenerationException>(variant.ToString()).WithMessage(Bbs2023DeterministicEncodingTests.DeriveMessage);
+        }
+    }
+
+    [BbsFact]
+    public async Task TheDerivedVerifiersRefuseEveryVariantOfAHolderBindingReveal()
+    {
+        var document = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(document);
+        var header = Derived.Decode(proof.ProofValue!).Ph;
+        var suite = Suite();
+        var pipeline = Pipeline();
+        const string message = Bbs2023DeterministicEncodingTests.DerivedMessage;
+
+        suite.VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
+        suite.VerifyProofWithPresentationHeader(unsecured, proof, IssuerKey(), header).Verified.Should().BeTrue();
+        pipeline.Verify(document, IssuerKey()).Verified.Should().BeTrue();
+        (await pipeline.VerifyAsync(document, IssuerResolver())).Verified.Should().BeTrue();
+
+        foreach (var variant in CborEncodingVariants.Of(proof.ProofValue!))
+        {
+            var changed = proof with { ProofValue = variant.ProofValue };
+            var changedDocument = CborEncodingVariants.WithProofValue(document, variant.ProofValue);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(suite.VerifyProof(unsecured, changed, IssuerKey()), message, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(
+                suite.VerifyProofWithPresentationHeader(unsecured, changed, IssuerKey(), header), message, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(pipeline.Verify(changedDocument, IssuerKey()), message, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(await pipeline.VerifyAsync(changedDocument, IssuerResolver()), message, variant);
+        }
+    }
+
+    [BbsFact]
+    public async Task TheHolderBindingProofsThisLibraryMakesAreDeterministic()
+    {
+        var issued = await IssueAsync(W3cCommitment());
+        var reveal = await DeriveFromPublishedAsync();
+
+        foreach (var proofValue in new[] { CborEncodingVariants.ProofValueOf(issued), CborEncodingVariants.ProofValueOf(reveal) })
+        {
+            CborItem.IsDeterministic(CborEncodingVariants.Decode(proofValue).AsSpan(3)).Should().BeTrue();
+            Bbs2023Cryptosuite.TryGetProofMetadata(proofValue, out _).Should().BeTrue();
+        }
+
+        var (proof, unsecured) = Split(reveal);
+        Suite().VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
+    }
+
     // ------------------------------------------------------------------ classification (Decision 8)
 
     public static TheoryData<string, string?> DerivedVerifierHeaders => new()
