@@ -485,7 +485,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as before. Since 1.0.0 this library's signers have put `alg` in the protected header, so their
   messages still verify, and so does the RFC 8392 Appendix A.3 signed CWT. The cose-wg example
   `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected header and is refused.
-  [PR #NNN](https://github.com/moisesja/dataproofs-dotnet/pull/NNN)
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
 ### Security
 

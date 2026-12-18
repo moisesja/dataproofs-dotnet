@@ -106,7 +106,7 @@ Milestone 2.2.0. There is no issue; the owner asked for the change in session on
 - [x] `dataproofs-verify`
 - [x] Two adversarial passes
 - [x] `claim-audit`
-- [ ] PR, hosted CI
+- [x] PR [#108](https://github.com/moisesja/dataproofs-dotnet/pull/108); hosted CI below
 
 ## Verification
 
