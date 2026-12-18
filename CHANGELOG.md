@@ -96,6 +96,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CoseSign1.Verify` returns a result with `PayloadMissing`, instead of throwing
+  `ArgumentException`, when the caller supplies `CoseSign1VerifyOptions.DetachedPayload` and the
+  message embeds a payload. The sender chooses whether the payload is embedded, and the method's
+  documentation promises a structured result for invalid input. `PayloadMissing` is already the code
+  for the opposite case, a detached message verified without a detached payload. The embedded
+  payload is not verified in place of the caller's, even when the bytes are equal. Code that caught
+  `ArgumentException` for this case should check the result instead.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
+
 - `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose
   `proofValue` would exceed the 1 MiB limit, then refused it. The size depends only on inputs known before signing, so
   every base-proof overload, raw-key and key-store, and the experimental holder-binding ones, now refuses such a proof
@@ -485,6 +494,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as before. Since 1.0.0 this library's signers have put `alg` in the protected header, so their
   messages still verify, and so does the RFC 8392 Appendix A.3 signed CWT. The cose-wg example
   `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected header and is refused.
+  [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
+
+- **COSE: `typ` must not be in the unprotected header (RFC 9596 §2).** RFC 9596 §2 says that the
+  `typ` parameter "MUST NOT be present in unprotected headers." `CoseSign1.Verify` and `Cwt.Verify`
+  now refuse a COSE_Sign1 that carries `typ` (label 16) in the unprotected header, whatever its
+  value, with `InvalidType`, the code `VcCose.Verify` already returns for it. They check it after
+  the `crit` checks and the `alg` bucket check, before the `alg` value. `CoseSign1.Decode` still
+  reports a text `typ` from either header in `CoseSign1Message.Type`. Content type (label 3) may be
+  carried in either header (RFC 9052 §3.1), and its handling does not change.
+  `CoseSign1Message.ContentType` does not say which header it came from, and only the protected
+  header is signed, so a consumer that relies on the content type should require it in the protected
+  header. Since 1.0.0 this library's signers have put `typ` only in the protected header. None of
+  the vendored cose-wg vectors, the RFC 9052 Appendix C and RFC 8392 Appendix A examples, or the W3C
+  VC-JOSE-COSE COSE examples carries a `typ`.
   [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
 ### Security

@@ -88,6 +88,55 @@ Milestone 2.2.0. There is no issue; the owner asked for the change in session on
    byte-exactness theory (it still exercises the `h'a0'` normalization). PROVENANCE.md and PRD AC-4 say so. The
    vendored file is not changed.
 
+## Part 2 — `typ` in the unprotected bucket; payload placement as a result (2026-12-18)
+
+### Intent
+
+The milestone orchestrator asked, before any review of PR #108, to add two COSE verify-path conformance items of
+the same class to this PR: refuse `typ` (label 16) in the unprotected bucket in `CoseSign1.Verify` and
+`Cwt.Verify`, with `CoseSign1.Decode` still reporting it and content type unchanged but documented; and report a
+caller-supplied detached payload for a message that embeds a payload as a result, not an `ArgumentException`.
+No new public member.
+
+### Evidence
+
+- **RFC 9596 §2:** "The "typ" parameter MUST NOT be present in unprotected headers." The same section: "The "typ"
+  (type) header parameter is ignored by COSE implementations (libraries implementing [RFC9052] and this
+  specification), other than being passed through to applications using those implementations." The value is
+  "either an unsigned integer as registered in the "CoAP Content-Formats" registry [CoAP.ContentFormats] or a
+  string content type value."
+- **RFC 9052 §3.1, content type:** no bucket requirement; RFC 9052 §4.4 signs only the protected bucket
+  (`body_protected`).
+- **Before:** on `7f7a5ef`, `CoseSign1.Verify` and `Cwt.Verify` verify a message whose `typ` is in the unprotected
+  bucket; `VcCose.Verify` refuses it with `InvalidType`. `CoseSign1.Verify` throws `ArgumentException` when
+  `CoseSign1VerifyOptions.DetachedPayload` is supplied and the message embeds a payload; its XML says it returns a
+  structured result for every invalid input, never an exception. `CoseSign1RoundTripTests` asserted the throw.
+- **Writers:** `EncodeProtectedHeaders` writes `typ` only into the protected map at every tag from `v1.0.0` to
+  `v2.1.0`; the unprotected map holds only `kid`.
+- **Published examples:** none of the vendored cose-wg vectors, RFC 9052 Appendix C, RFC 8392 Appendix A or the
+  W3C VC-JOSE-COSE COSE examples carries a `typ` in either bucket.
+- **JOSE half:** `JwsParser` reports both directions of the payload-placement mismatch with the same error
+  (`MalformedJoseException`); COSE already uses `PayloadMissing` for the nil-payload direction.
+
+### Decisions
+
+6. **`typ` in the unprotected bucket fails with `InvalidType`,** whatever its value, at the same enforcement point
+   as `alg` (`VerifyCore`), after the crit checks and the `alg` bucket check, before the `alg` value. Reason:
+   `VcCose.Verify` already returns `InvalidType` for this condition, so all three entry points give one code; its
+   XML is generalized. Lost: `MalformedMessage` (two codes for one condition across the entry points); refusing
+   in the codec (`Decode` would stop passing `typ` through, which RFC 9596 §2 describes for libraries); a new
+   enum member (public API).
+7. **Content type unchanged.** `CoseSign1Message.ContentType` and `ContentFormat` XML now say the bucket is not
+   exposed and that only the protected bucket is signed. Lost: exposing the bucket (new public API).
+8. **Embedded payload plus a caller's detached payload returns `PayloadMissing`.** The sender chooses where the
+   payload travels, so it is input; `PayloadMissing` is the code for the opposite direction of the same mismatch,
+   and JOSE uses one error for both directions. Lost: `MalformedMessage` (the message is well formed; the
+   mismatch is between the message and the call); documenting an `<exception>` (keeps a throw on a path the
+   sender controls, against the method's XML).
+9. **Version: still 2.2.0.** The `typ` refusal narrows the accept-set only to input RFC 9596 §2 forbids (patch
+   material under RELEASING.md). The payload change replaces an exception with a result on a path the sender
+   controls, which the 1.4.0 worked example treats as a minor. Neither changes a public member.
+
 ## Out of scope / follow-ups
 
 - Same-class sweep findings (other COSE header parameters, the JOSE half) are reported to the owner for routing;

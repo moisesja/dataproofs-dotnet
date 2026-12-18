@@ -271,6 +271,15 @@ checks, the failure is `MissingAlgorithm`. A label in both buckets fails with `M
 (RFC 9052 §3). `CoseSign1.Decode` reports a supported `alg` from either bucket. The signing APIs emit
 `alg` in the protected bucket.
 
+The three verify APIs also refuse a `typ` (label 16) in the unprotected bucket, whatever its value
+(RFC 9596 §2: it "MUST NOT be present in unprotected headers"), with `InvalidType`, after the `crit`
+checks and the `alg` bucket check and before the `alg` value; `VcCose.Verify` reports it with its own
+`typ` check. `CoseSign1.Decode` reports a text `typ` from either bucket, and the signing APIs emit
+`typ` only in the protected bucket. Content type (label 3) may be in either bucket (RFC 9052 §3.1);
+`CoseSign1Message` reports it without saying which. `CoseSign1.Verify` returns `PayloadMissing`, never
+an exception, when the message embeds a payload and the caller supplies a detached payload, as it
+does for a detached message verified without one.
+
 ---
 
 ## 7. Functional requirements — composition, examples, hygiene
