@@ -59,12 +59,12 @@ JsonElement Unsigned() => JsonSerializer.Deserialize<JsonElement>(
 string[] mandatoryPointers = ["/issuer", "/credentialSubject/id"];
 
 // The credentials of the holder-binding and pseudonym sections come from the same credential without its subject id,
-// carry no proof id, and make only the issuer mandatory. Selection keeps the id of every node on the path to a
-// disclosed claim (VC Data Integrity 1.1 section 4.7.14, createInitialSelection: "All non-blank node identifiers in the
-// path of any JSON Pointer MUST be included in the selection"), so a subject id in the signed credential reaches every
-// presentation that discloses a subject claim, and a proof id is in every derived proof: either links presentations
-// whatever the holder binding or the pseudonym (BBS sections 6.2.3 and 6.2.4). The issuer leaves the id out before
-// signing.
+// carry no proof id, and make only the issuer mandatory. Selection keeps every id that is not a blank node identifier
+// on the path to a disclosed claim (VC Data Integrity 1.1 section 4.7.14, createInitialSelection: "All non-blank node
+// identifiers in the path of any JSON Pointer MUST be included in the selection"), so a subject id in the signed
+// credential, such as its DID, reaches every presentation that discloses a subject claim, and a proof id is in every
+// derived proof: either links presentations whatever the holder binding or the pseudonym (BBS sections 6.2.3 and
+// 6.2.4). The issuer leaves the id out before signing.
 JsonElement AnonymousUnsigned() => Mutate(Unsigned(), document => ((JsonObject)document["credentialSubject"]!).Remove("id"));
 string[] anonymousMandatory = ["/issuer"];
 

@@ -229,8 +229,9 @@ if (!result.Verified || result.ProofResults.Count != 1 || !result.ProofResults[0
 the pipeline refuses any other proof that verifies, a baseline `bbs-2023` proof included, with the reason
 `HOLDER_BINDING_REQUIRED`; a proof that fails keeps its own result. Holder binding proves knowledge of the secret bound at issuance. It does not identify the
 holder, and a presentation can be replayed unless the verifier also requires a fresh presentation header. The holder
-secret stays hidden, but an `id` on the path to a disclosed claim, the credential's own included, does not: see "What
-a pseudonym does not hide" below, which applies to holder-bound presentations too.
+secret stays hidden, but an identifier that is not a blank node identifier on the path to a disclosed claim, the
+credential's own included, does not: see "What a pseudonym does not hide" below, which applies to holder-bound
+presentations too.
 
 Limitations of NetCrypto 2.0.0 that callers see:
 
@@ -342,13 +343,16 @@ a presenter within a context; it does not prove freshness, so require a fresh pr
 **What a pseudonym does not hide.** A pseudonym replaces an identifier; it does not hide what else a presentation
 discloses. Every presentation of one credential shows each verifier the same values for the claims it discloses, the
 mandatory statements, the proof options the issuer signed (`id`, `created`, `expires` and the others; BBS §6.2.4), and
-the identifier and type of every node on the path to a disclosed claim. Selection keeps those identifiers (VC Data
-Integrity 1.1 §4.7.14: "All non-blank node identifiers in the path of any JSON Pointer MUST be included in the
-selection, this includes any root document identifier"), so a credential `id` is in every presentation, and if the
-credential subject has an `id`, disclosing any claim about the subject discloses that `id` too, whatever the mandatory
-pointers say. The derived proof also carries the number of non-mandatory statements the issuer signed
-(`lengthBBSMessages`; with the revealed indexes it fixes the BBS proof's length), the indexes of the revealed
-statements and the label map. Presentations of one credential that disclose the same claims carry the same values,
+the type, and any identifier that is not a blank node identifier, of every node on the path to a disclosed claim.
+Selection keeps those identifiers (VC Data Integrity 1.1 §4.7.14: "All non-blank node identifiers in the path of any
+JSON Pointer MUST be included in the selection, this includes any root document identifier"), so a credential `id`
+that is not a blank node identifier is in every presentation, and if the credential subject has such an `id`,
+disclosing any claim about the subject discloses that `id` too, whatever the mandatory pointers say. A blank node
+identifier is kept in four cases: its string occurs elsewhere in the reveal, as when the reveal names that node in
+another place; it names a root without a type; it is inside a value selected whole; or a pointer addresses it. The
+derived proof also carries the number of non-mandatory statements the issuer signed (`lengthBBSMessages`; with the
+revealed indexes it fixes the BBS proof's length), the indexes of the revealed statements and the label map.
+Presentations of one credential that disclose the same claims carry the same values,
 presentations that disclose overlapping claims share the labels of the nodes they both disclose, the root's included,
 and the more nested objects a credential has, the closer these values come to identifying it (BBS §6.1,
 §6.2.1–6.2.2). An identifier links presentations at different verifiers whatever their pseudonyms, and these values

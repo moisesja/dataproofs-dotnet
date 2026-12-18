@@ -653,11 +653,12 @@ public sealed class Bbs2023PseudonymTests
         }
     }
 
-    // PR #106 review 6411897819: selection keeps the identifier of every node on the path to a disclosed claim, as VC Data
-    // Integrity 1.1 section 4.7.14 (createInitialSelection) requires: "All non-blank node identifiers in the path of any
-    // JSON Pointer MUST be included in the selection, this includes any root document identifier." A credential id the
-    // issuer signs therefore reaches every presentation, and a subject id every presentation that discloses a subject
-    // claim, whatever the mandatory pointers and the pseudonym; the README tells issuers to leave such ids out.
+    // PR #106 review 6411897819: selection keeps every identifier that is not a blank node identifier on the path to a
+    // disclosed claim, as VC Data Integrity 1.1 section 4.7.14 (createInitialSelection) requires: "All non-blank node
+    // identifiers in the path of any JSON Pointer MUST be included in the selection, this includes any root document
+    // identifier." Such a credential id the issuer signs therefore reaches every presentation, and such a subject id
+    // every presentation that discloses a subject claim, whatever the mandatory pointers and the pseudonym; the README
+    // tells issuers to leave such ids out.
     [BbsFact]
     public async Task SelectionKeepsEveryIdOnTheDisclosedPathSoPresentationsToTwoContextsShareThem()
     {

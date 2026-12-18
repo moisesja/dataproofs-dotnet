@@ -225,4 +225,20 @@ and `Issue36DataLossTests` fail, each of the five derivations among them.
 | Reveals derived by 2.1.0 still verify | CHANGELOG | behaviour | 11 reveals from the 2.1.0 packages and 36 from `749876e` verify on the current code; the live test verifies each earlier reveal | holds |
 | The test's earlier reveals are what `749876e` derived | test comment | fact | the revert run printed all 15 (5 shapes × the 3 derive methods then on `main`), equal to the strings | holds (2.1.0 removed from the comment) |
 
+### README and sample text from PR #106
+
+PR #106's README, its sample README, the sample's comment, a test comment and the PRD's FR-12 pseudonym paragraph said
+selection keeps "the identifier" of every node on the path to a disclosed claim. Each now says what it keeps: the type,
+and any identifier that is not a blank node identifier. The README lists the four cases in which a blank node
+identifier is kept. The sample signs no blank node identifier and removes the subject's DID before signing its
+holder-binding and pseudonym credentials, so its `CarriesNoLinkingId` checks are unaffected; the sample exits 0.
+
+| Claim | Where | Evidence | Verdict |
+| --- | --- | --- | --- |
+| An identifier that is not a blank node identifier on the path to a disclosed claim, the credential's own included, stays visible to holder-bound presentations | README, holder binding | unit "non-blank identifiers are kept"; `SelectionKeepsEveryIdOnTheDisclosedPath…` (urn:uuid root, DID subject); the same selection serves `DeriveHolderBindingProof` | holds |
+| The type, and any identifier that is not a blank node identifier, of every node on the path; a non-blank credential `id` is in every presentation, and a subject's when a subject claim is disclosed | README, PRD FR-12 pseudonyms | unit "types are kept" and "non-blank identifiers are kept"; `SelectionKeepsEveryIdOnTheDisclosedPath…` | holds |
+| A blank node identifier is kept in four cases: its string occurs elsewhere in the reveal, a root without a type, inside a value selected whole, a pointer addresses it | README | `Reveal_KeepsABlankNodeIdentifierItNamesInMoreThanOnePlace`, the string and member-name unit cases; `Reveal_KeepsTheIdentifierOfARootWithoutATypeThatNamesItsGraph` and the typeless and empty-type root unit cases; "a value selected whole keeps its identifiers"; "a pointer to the identifier selects it" | holds |
+| Disclosing `gpa` alone would disclose the subject's `id`, `did:example:abcdefgh` | sample README | the sample's credential; non-blank identifiers are kept | holds |
+| A subject id in the signed credential, such as its DID, reaches every presentation that discloses a subject claim | sample comment, test comment | as above | holds |
+
 ## Review
