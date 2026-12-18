@@ -500,14 +500,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `typ` parameter "MUST NOT be present in unprotected headers." `CoseSign1.Verify` and `Cwt.Verify`
   now refuse a COSE_Sign1 that carries `typ` (label 16) in the unprotected header, whatever its
   value, with `InvalidType`, the code `VcCose.Verify` already returns for it. They check it after
-  the `crit` checks and the `alg` bucket check, before the `alg` value. `CoseSign1.Decode` still
-  reports a text `typ` from either header in `CoseSign1Message.Type`. Content type (label 3) may be
-  carried in either header (RFC 9052 §3.1), and its handling does not change.
+  the `crit` checks and the check that `alg` is in the protected header, and before the `alg` value.
+  `CoseSign1.Decode` still reports a text `typ` from either header in `CoseSign1Message.Type`. RFC
+  9052 §3.1 sets no header for content type (label 3), and its handling does not change.
   `CoseSign1Message.ContentType` does not say which header it came from, and only the protected
   header is signed, so a consumer that relies on the content type should require it in the protected
   header. Since 1.0.0 this library's signers have put `typ` only in the protected header. None of
   the vendored cose-wg vectors, the RFC 9052 Appendix C and RFC 8392 Appendix A examples, or the W3C
-  VC-JOSE-COSE COSE examples carries a `typ`.
+  VC-JOSE-COSE COSE examples whose bytes the specification shows carries a `typ`.
   [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
 ### Security

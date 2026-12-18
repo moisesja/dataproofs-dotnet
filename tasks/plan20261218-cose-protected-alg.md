@@ -114,14 +114,16 @@ No new public member.
 - **Writers:** `EncodeProtectedHeaders` writes `typ` only into the protected map at every tag from `v1.0.0` to
   `v2.1.0`; the unprotected map holds only `kid`.
 - **Published examples:** none of the vendored cose-wg vectors, RFC 9052 Appendix C, RFC 8392 Appendix A or the
-  W3C VC-JOSE-COSE COSE examples carries a `typ` in either bucket.
+  W3C VC-JOSE-COSE COSE examples whose bytes the specification shows (protected `{1: -35}`, empty unprotected)
+  carries a `typ` in either bucket.
 - **JOSE half:** `JwsParser` reports both directions of the payload-placement mismatch with the same error
   (`MalformedJoseException`); COSE already uses `PayloadMissing` for the nil-payload direction.
 
 ### Decisions
 
 6. **`typ` in the unprotected bucket fails with `InvalidType`,** whatever its value, at the same enforcement point
-   as `alg` (`VerifyCore`), after the crit checks and the `alg` bucket check, before the `alg` value. Reason:
+   as `alg` (`VerifyCore`), after the crit checks and the check that `alg` is in the protected bucket (absent
+   or unprotected both fail it with `MissingAlgorithm`), before the `alg` value. Reason:
    `VcCose.Verify` already returns `InvalidType` for this condition, so all three entry points give one code; its
    XML is generalized. Lost: `MalformedMessage` (two codes for one condition across the entry points); refusing
    in the codec (`Decode` would stop passing `typ` through, which RFC 9596 §2 describes for libraries); a new
@@ -134,8 +136,9 @@ No new public member.
    mismatch is between the message and the call); documenting an `<exception>` (keeps a throw on a path the
    sender controls, against the method's XML).
 9. **Version: still 2.2.0.** The `typ` refusal narrows the accept-set only to input RFC 9596 §2 forbids (patch
-   material under RELEASING.md). The payload change replaces an exception with a result on a path the sender
-   controls, which the 1.4.0 worked example treats as a minor. Neither changes a public member.
+   material under RELEASING.md). The payload change replaces an exception with a result on a path reachable
+   before the signature is checked; the 1.4.0 worked example treats a change of the exception contract on such a
+   path as a minor. Neither changes a public member.
 
 ## Out of scope / follow-ups
 

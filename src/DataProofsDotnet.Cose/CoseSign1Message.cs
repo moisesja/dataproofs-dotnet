@@ -81,8 +81,8 @@ public sealed class CoseSign1Message
 
     /// <summary>The content type (label 3) header when it is a text string, e.g. <c>application/vc</c>.</summary>
     /// <remarks>
-    /// Reported from either header bucket; which one is not exposed. RFC 9052 §3.1 allows the content
-    /// type in either bucket, and verification accepts both. Only the protected bucket is covered by the
+    /// Reported from either header bucket; which one is not exposed. RFC 9052 §3.1 sets no bucket for
+    /// the content type, and verification accepts both. Only the protected bucket is covered by the
     /// signature (RFC 9052 §4.4), so a consumer that relies on the content type should require it in the
     /// protected bucket, whose encoded map is <see cref="EncodedProtectedHeaders"/>.
     /// </remarks>

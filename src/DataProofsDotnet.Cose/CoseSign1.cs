@@ -94,9 +94,10 @@ public static class CoseSign1
     /// decodes and passes the crit (2) checks, the code is
     /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>. A message with a typ (16) header in
     /// the unprotected bucket does not verify either (RFC 9596 §2): after the crit (2) checks and the
-    /// algorithm's bucket check, and before the algorithm's value is checked, the code is
-    /// <see cref="CoseVerificationErrorCode.InvalidType"/>. A message that embeds a payload while
-    /// <paramref name="options"/> supplies a detached payload fails with
+    /// check that the algorithm is in the protected bucket, and before the algorithm's value is
+    /// checked, the code is <see cref="CoseVerificationErrorCode.InvalidType"/>. A message that embeds
+    /// a payload while <paramref name="options"/> supplies a detached payload does not verify; once
+    /// the header and algorithm checks pass, the code is
     /// <see cref="CoseVerificationErrorCode.PayloadMissing"/>.
     /// </summary>
     /// <param name="encodedMessage">The encoded COSE_Sign1 (tag 18 or untagged).</param>

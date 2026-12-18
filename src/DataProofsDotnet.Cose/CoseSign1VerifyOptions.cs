@@ -16,9 +16,10 @@ public sealed class CoseSign1VerifyOptions
 
     /// <summary>
     /// The payload for a detached-payload message (message payload field is nil). When the message
-    /// embeds a payload instead, verification fails with
-    /// <see cref="CoseVerificationErrorCode.PayloadMissing"/>, as it does when a detached message is
-    /// verified without one.
+    /// embeds a payload instead, verification fails, with
+    /// <see cref="CoseVerificationErrorCode.PayloadMissing"/> once the header and algorithm checks
+    /// pass, as when a detached message is verified without one. A <see langword="null"/>
+    /// <c>byte[]</c> assigned here converts to an empty, non-null value, which counts as supplied.
     /// </summary>
     public ReadOnlyMemory<byte>? DetachedPayload { get; init; }
 }

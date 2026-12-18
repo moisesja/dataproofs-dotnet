@@ -429,17 +429,28 @@ public sealed class CoseHeaderBucketTests
     /// The typ bucket check does not depend on the value: values RFC 9596 does not define, and a
     /// non-preferred encoding of label 16, are refused in the unprotected bucket all the same.
     /// </summary>
-    [Theory]
-    [InlineData("byte string")]
-    [InlineData("negative integer")]
-    [InlineData("null")]
-    [InlineData("map")]
-    [InlineData("floating-point value")]
-    [InlineData("chunked text")]
-    [InlineData("label encoded as 0x18 0x10")]
-    public async Task TypeInUnprotectedBucketFailsWhateverItsValue(string valueKind)
+    public static TheoryData<EntryPoint, string> TypeValueKinds
     {
-        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa)), writer =>
+        get
+        {
+            var data = new TheoryData<EntryPoint, string>();
+            foreach (EntryPoint entryPoint in new[] { EntryPoint.CoseSign1, EntryPoint.Cwt })
+            {
+                foreach (string kind in new[] { "byte string", "negative integer", "null", "map", "floating-point value", "chunked text", "label encoded as 0x18 0x10" })
+                {
+                    data.Add(entryPoint, kind);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(TypeValueKinds))]
+    public async Task TypeInUnprotectedBucketFailsWhateverItsValue(EntryPoint entryPoint, string valueKind)
+    {
+        byte[] message = await SignAsync(entryPoint, EdKey, ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa)), writer =>
         {
             writer.WriteStartMap(1);
             if (valueKind.StartsWith("label", StringComparison.Ordinal))
@@ -469,25 +480,43 @@ public sealed class CoseHeaderBucketTests
             writer.WriteEndMap();
         });
 
-        CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
 
-        result.Verified.Should().BeFalse(valueKind);
-        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidType, valueKind);
+        verified.Should().BeFalse(valueKind);
+        failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidType, valueKind);
     }
 
     /// <summary>
-    /// Check order: the crit (2) checks and the check that alg is in the protected bucket (absent
-    /// or unprotected both fail it) come before the typ bucket check, and the typ bucket check
-    /// comes before the alg value check.
+    /// Check order for <see cref="CoseSign1.Verify"/> and <see cref="Cwt.Verify"/>: the crit (2)
+    /// checks and the check that alg is in the protected bucket (absent or unprotected both fail
+    /// it) come before the typ bucket check, and the typ bucket check comes before the alg value
+    /// check. <see cref="VcCose.Verify"/> checks typ first.
     /// </summary>
+    public static TheoryData<EntryPoint, string, CoseVerificationErrorCode> TypeOrderCases
+    {
+        get
+        {
+            var data = new TheoryData<EntryPoint, string, CoseVerificationErrorCode>();
+            foreach (EntryPoint entryPoint in new[] { EntryPoint.CoseSign1, EntryPoint.Cwt })
+            {
+                data.Add(entryPoint, "crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader);
+                data.Add(entryPoint, "alg also unprotected", CoseVerificationErrorCode.MissingAlgorithm);
+                data.Add(entryPoint, "protected bucket empty (h'')", CoseVerificationErrorCode.MissingAlgorithm);
+                data.Add(entryPoint, "protected bucket empty (h'a0')", CoseVerificationErrorCode.MissingAlgorithm);
+                data.Add(entryPoint, "protected alg unsupported", CoseVerificationErrorCode.InvalidType);
+                data.Add(entryPoint, "protected alg is text", CoseVerificationErrorCode.InvalidType);
+            }
+
+            // VC-JOSE-COSE checks typ first, before the crit and alg checks.
+            data.Add(EntryPoint.VcCose, "crit lists an unknown label", CoseVerificationErrorCode.InvalidType);
+            data.Add(EntryPoint.VcCose, "alg also unprotected", CoseVerificationErrorCode.InvalidType);
+            return data;
+        }
+    }
+
     [Theory]
-    [InlineData("crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader)]
-    [InlineData("alg also unprotected", CoseVerificationErrorCode.MissingAlgorithm)]
-    [InlineData("protected bucket empty (h'')", CoseVerificationErrorCode.MissingAlgorithm)]
-    [InlineData("protected bucket empty (h'a0')", CoseVerificationErrorCode.MissingAlgorithm)]
-    [InlineData("protected alg unsupported", CoseVerificationErrorCode.InvalidType)]
-    [InlineData("protected alg is text", CoseVerificationErrorCode.InvalidType)]
-    public async Task TypeBucketCheckOrder(string otherDefect, CoseVerificationErrorCode expected)
+    [MemberData(nameof(TypeOrderCases))]
+    public async Task TypeBucketCheckOrder(EntryPoint entryPoint, string otherDefect, CoseVerificationErrorCode expected)
     {
         var writer = new CborWriter(CborConformanceMode.Lax);
         byte[]? emptyProtected = otherDefect switch
@@ -538,12 +567,12 @@ public sealed class CoseHeaderBucketTests
                 w.WriteEndMap();
             }
             : UnprotectedTypeAndKid("application/example+cose");
-        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, emptyProtected ?? writer.Encode(), unprotected);
+        byte[] message = await SignAsync(entryPoint, EdKey, emptyProtected ?? writer.Encode(), unprotected);
 
-        CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
 
-        result.Verified.Should().BeFalse();
-        result.Failure!.Code.Should().Be(expected, otherDefect);
+        verified.Should().BeFalse();
+        failure!.Code.Should().Be(expected, otherDefect);
     }
 
     [Fact]
