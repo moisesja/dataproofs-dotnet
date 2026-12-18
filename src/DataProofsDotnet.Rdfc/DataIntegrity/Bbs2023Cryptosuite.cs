@@ -52,8 +52,9 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// (<see cref="ICapableKeyStore.SignBbsAsync"/>), and takes no private-key bytes. The
 /// <see cref="CreateBaseProofAsync(JsonElement, DataIntegrityProof, ReadOnlyMemory{byte}, ReadOnlyMemory{byte}, IReadOnlyList{string}, CancellationToken)"/> overload takes the key as bytes; for the same key and inputs both produce
 /// the same <c>proofValue</c>.
-/// Baseline derivation and verification use only public material; holder-binding derivation and the holder's base
-/// verification also use the holder's NetCrypto state (<see cref="DeriveHolderBindingProof"/>).
+/// Baseline derivation and verification use only public material; holder-binding and pseudonym derivation and the
+/// holder's base verification also use the holder's NetCrypto state (<see cref="DeriveHolderBindingProof"/>,
+/// <see cref="DerivePseudonymProof"/>).
 /// </para>
 /// <para>
 /// <b>Mandatory-disclosure binding.</b> The W3C suite binds the mandatory group into the BBS
@@ -159,9 +160,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// The 1 MiB <c>proofValue</c> character limit and any separate document-processing or application
     /// admission limits still apply. With an available BBS provider, an over-limit result reports the
     /// total message count and the configured limit before calling the verifier. If the provider is
-    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates. A holder-binding derived proof
-    /// (experimental) is also bound by NetCrypto 2.0.0's cap of 4,096 issuer messages for that profile: a larger limit,
-    /// <see cref="int.MaxValue"/> included, still refuses more, and the result then reports 4,096.
+    /// unavailable at this stage, <see cref="BbsUnavailableException"/> propagates. A holder-binding or pseudonym derived
+    /// proof (experimental) is also bound by NetCrypto 2.0.0's cap of 4,096 issuer messages for those profiles: a larger
+    /// limit, <see cref="int.MaxValue"/> included, still refuses more, and the result then reports 4,096.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxProofMessageCount"/> is negative.</exception>
     public static Bbs2023Cryptosuite CreateWithProofMessageLimit(

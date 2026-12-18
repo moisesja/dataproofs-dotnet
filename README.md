@@ -290,9 +290,15 @@ var proof = await suite.CreatePseudonymBaseProofAsync(document, options, issuerK
     request.CommitmentWithProof, entropy);
 // the issuer sends the document with this proof (credential) to the holder
 
-// Holder: check the received credential with its own state, then present to verifier A.
-var context = "https://verifier-a.example/"u8.ToArray();
+// Holder: check the received credential with its own state; present only a credential that verifies.
 var check = suite.VerifyPseudonymBaseProof(credential, trustedIssuerKey, request);
+if (!check.Verified)
+{
+    throw new InvalidOperationException("The credential does not verify with the trusted issuer key and this holder state.");
+}
+
+// Holder: present to verifier A, for its context.
+var context = "https://verifier-a.example/"u8.ToArray();
 var reveal = suite.DerivePseudonymProof(credential, selective, challenge, request, context);
 
 // Verifier A: require its own context and a fresh presentation header, then track the pseudonym.

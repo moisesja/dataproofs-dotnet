@@ -29,7 +29,8 @@ import {
 
 const argument = name => {
   const index = process.argv.indexOf(name);
-  if(index >= 0 && process.argv[index + 1] === undefined) {
+  // A missing value, or the next option where a value belongs, is refused before anything runs.
+  if(index >= 0 && (process.argv[index + 1] === undefined || process.argv[index + 1].startsWith('--'))) {
     throw new Error(`${name} needs a value.`);
   }
   return index < 0 ? undefined : process.argv[index + 1];
@@ -38,6 +39,7 @@ const argument = name => {
 // Resolved once against this process's working directory, as holder-binding.mjs does, so a relative path names the
 // same checkout for the files read here and for the .NET peer, which runs in that checkout.
 const root = resolve(argument('--repo') ?? fileURLToPath(new URL('../../', import.meta.url)));
+const writeFixture = argument('--write-fixture');
 const grottoLib = argument('--grotto') ? join(argument('--grotto'), 'lib')
   : dirname(fileURLToPath(import.meta.resolve('@grottonetworking/bbs-signatures')));
 const {API_ID_PSEUDONYM_BBS_SHA, bytesToHex, hexToBytes} = await import(pathToFileURL(join(grottoLib, 'BBS.js')));
@@ -249,9 +251,9 @@ try {
       `${label}: .NET verification results ${JSON.stringify(results)}`);
   }
 
-  if(argument('--write-fixture')) {
+  if(writeFixture) {
     for(const [name, feature] of Object.entries(FEATURES)) {
-      writeFileSync(join(argument('--write-fixture'), feature.fixture), JSON.stringify(grottoReveals[name], null, 2) + '\n');
+      writeFileSync(join(writeFixture, feature.fixture), JSON.stringify(grottoReveals[name], null, 2) + '\n');
     }
   }
 
