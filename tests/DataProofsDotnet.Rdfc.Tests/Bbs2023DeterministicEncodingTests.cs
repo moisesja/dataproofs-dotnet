@@ -92,7 +92,7 @@ public sealed class Bbs2023DeterministicEncodingTests
                 .Should().Contain(["argument in 1 byte", "indefinite length", "tag 55799"], header);
             if (header is "0x03" or "0x05")
             {
-                variants.Select(v => v.Form).Should().Contain(["map keys out of order", "map key repeated"]);
+                variants.Select(v => v.Form).Should().Contain(["map keys out of order", "map key repeated", "label above int.MaxValue"]);
             }
         }
     }

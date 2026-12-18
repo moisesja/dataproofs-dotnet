@@ -278,7 +278,7 @@ internal sealed record CborEncodingVariant(string Form, string Component, string
 /// <summary>
 /// Every single-item rewrite of a bbs-2023 proof value's CBOR payload: each item's argument in each longer width,
 /// each string and container with an indefinite length, a tag on each item, the label map's keys out of order or
-/// repeated, trailing bytes, and an extra or repeated component.
+/// repeated, a label above what the serializer writes, trailing bytes, and an extra or repeated component.
 /// </summary>
 internal static class CborEncodingVariants
 {
@@ -361,6 +361,16 @@ internal static class CborEncodingVariants
             {
                 // Tag 64 (RFC 8746, uint8 typed array) is what some encoders put on a byte array.
                 yield return Variant("tag 64", component, where, With(i => i with { Tag = 64 }), false);
+            }
+
+            if (item.Major == 5 && item.Items.Length >= 2)
+            {
+                // Deterministically encoded, but above the int labels the serializer writes: the last key, so the keys
+                // stay in order, and the first value.
+                yield return Variant("label above int.MaxValue", component, where,
+                    With(i => i with { Items = i.Items.SetItem(i.Items.Length - 2, i.Items[^2] with { Value = 1UL << 31 }) }), false);
+                yield return Variant("label above int.MaxValue", component, where,
+                    With(i => i with { Items = i.Items.SetItem(1, i.Items[1] with { Value = 1UL << 31 }) }), false);
             }
 
             if (item.Major == 5 && item.Items.Length >= 4)
