@@ -470,6 +470,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the published signed base.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
+- **COSE: `alg` must be carried in the protected header (RFC 9052 §3.1).** RFC 9052 §3.1 says of
+  the algorithm header parameter (`alg`, label 1): "This header parameter MUST be authenticated where
+  the ability to do so exists." `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` now take `alg`
+  only from the protected header. A COSE_Sign1 that carries it in the unprotected header fails with
+  `MissingAlgorithm`, whatever its value, and so does one whose protected header is empty (`h''` or
+  `h'a0'`). `VcCose.Verify` still checks the protected `typ` and content type first.
+  `CoseSign1.Decode` is unchanged and still reports such an `alg` in `CoseSign1Message.Algorithm`. A
+  label in both headers is refused as `MalformedMessage`, as before. This narrows what verification
+  accepts: RFC 9052 §3.1 also allows `alg` to be authenticated through externally supplied data
+  (§4.3), and a sender that relies on that must move `alg` into the protected header. Since 1.0.0
+  this library's signers have put `alg` in the protected header, so their messages still verify, and
+  so does the RFC 8392 Appendix A.3 signed CWT. The cose-wg example `sign1-tests/sign-pass-01.json`
+  carries `alg` only in the unprotected header and is refused.
+  [PR #NNN](https://github.com/moisesja/dataproofs-dotnet/pull/NNN)
+
 ### Security
 
 - **Dependencies lifted for CVE-2026-128145.** Advisory

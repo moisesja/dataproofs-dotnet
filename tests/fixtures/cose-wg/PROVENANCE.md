@@ -24,7 +24,7 @@ of scope.
 
 | File | Structure | Alg / curve | Kind |
 |---|---|---|---|
-| `sign1-tests/sign-pass-01.json` | COSE_Sign1 | ES256 / P-256 | positive (redo protected) |
+| `sign1-tests/sign-pass-01.json` | COSE_Sign1 | ES256 / P-256 | positive upstream (redo protected); refused here, see below |
 | `sign1-tests/sign-pass-02.json` | COSE_Sign1 | ES256 / P-256 | positive (external AAD) |
 | `sign1-tests/sign-pass-03.json` | COSE_Sign1 | ES256 / P-256 | positive (untagged) |
 | `sign1-tests/sign-fail-01.json` | COSE_Sign1 | ES256 / P-256 | negative (wrong CBOR tag) |
@@ -36,6 +36,12 @@ of scope.
 | `eddsa-examples/eddsa-sig-01.json` | COSE_Sign1 | EdDSA / Ed25519 | positive |
 | `ecdsa-examples/ecdsa-sig-01.json` | COSE_Sign1 | ES256 / P-256 | positive |
 | `ecdsa-examples/ecdsa-sig-02.json` | COSE_Sign1 | ES384 / P-384 | positive |
+
+Note: `sign1-tests/sign-pass-01.json` encodes its empty protected bucket as `h'a0'` and
+carries `alg` only in the unprotected bucket, with no external data. This library takes `alg`
+only from the protected bucket (RFC 9052 §3.1, PRD FR-19), so verification refuses this
+upstream-positive vector with `MissingAlgorithm` (`CoseWgConformanceTests`). Its Sig_structure
+is still checked byte for byte. The file itself is unchanged.
 
 Note: `sign1-tests/sign-fail-05.json` does **not exist upstream** at the pinned
 commit (the upstream numbering skips 05); it is not a dropped file.

@@ -260,6 +260,14 @@ malformed input with `CoseException`. Readers accept valid noncanonical encoding
 Indefinite-length text in header labels, `crit` labels, claim keys and the `alg`,
 content-type and `typ` values, and an indefinite-length `kid`, are read like their
 definite-length forms.
+
+Verification takes the algorithm (`alg`, label 1) only from the protected header bucket
+(RFC 9052 §3.1: it "MUST be authenticated where the ability to do so exists"). `CoseSign1.Verify`,
+`Cwt.Verify` and `VcCose.Verify` refuse a message that carries `alg` in the unprotected bucket, or
+whose protected bucket is empty, with `MissingAlgorithm`; `VcCose.Verify` checks the protected `typ`
+and content type first. A label in both buckets fails with `MalformedMessage` (RFC 9052 §3).
+`CoseSign1.Decode` reports `alg` from either bucket. The signing APIs emit `alg` in the
+protected bucket.
 Generic COSE payloads are byte strings.
 
 ---
@@ -351,7 +359,7 @@ These criteria are written for autonomous execution by coding agents. Convention
 
 **AC-4 — COSE/CWT and VC-JOSE-COSE (COSE half) conformance.**
 *Fixtures:* `COSE_Sign1` examples from the COSE WG examples repository (`cose-wg/Examples`, pinned commit) filtered to the v1 algorithm set, vendored to `tests/fixtures/cose-wg/`; CWT examples from RFC 8392 Appendix A to `.../rfc8392/`.
-*Procedure:* verify-direction theories for all fixtures through `Cose` public APIs; creation round-trips for each v1 algorithm; CWT claims validation against the Appendix A claim sets including expiry handling. *VC-JOSE-COSE, COSE half (FR-19):* envelope a VCDM 2.0 payload as a `COSE_Sign1` and assert the spec's content type (`application/vc+cose`) and required COSE header parameters are produced and validated on the round trip; assert a wrong/absent content type is rejected.
+*Procedure:* verify-direction theories for all fixtures through `Cose` public APIs (the upstream-positive `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected bucket and is asserted refused with `MissingAlgorithm` under FR-19; its Sig_structure is still checked byte for byte); creation round-trips for each v1 algorithm; CWT claims validation against the Appendix A claim sets including expiry handling. *VC-JOSE-COSE, COSE half (FR-19):* envelope a VCDM 2.0 payload as a `COSE_Sign1` and assert the spec's content type (`application/vc+cose`) and required COSE header parameters are produced and validated on the round trip; assert a wrong/absent content type is rejected.
 *Pass:* job `ac-4` green.
 
 **AC-5 — didcomm JWS/JWE behavior parity. _(RETIRED.)_**
