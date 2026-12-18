@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Documentation: COSE message identity.** The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the
   README and PRD FR-19 now say that RFC 9052 §9 restricts the encoding of the signed structure only, so a message's bytes
-  are not unique to its content, and that callers that deduplicate or cache messages should key on a decoded value such
-  as a CWT's `cti` (RFC 8392 §3.1.7), or on the signature or the signed content, not on the token bytes. No behaviour
-  changes. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+  are not unique to its content, and that callers that deduplicate or cache messages should key on the decoded signed
+  content (the payload and the protected header values; for a CWT, a claim such as `cti`, RFC 8392 §3.1.7), not on the
+  token bytes, the signature or the unprotected header. No behaviour changes. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
 - **Experimental: `bbs-2023` anonymous holder binding** (diagnostic `DPD0001`), the W3C optional feature that binds a
   credential to a secret only the holder knows, on the Blind BBS draft-05 profile
@@ -297,7 +297,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   encoder writes another encoding must write the deterministic one for its proof values to be read.
   [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
-- **`bbs-2023` derived proofs must carry their components as their writers build them.** Derived verification
+- **`bbs-2023` derived proofs must list their indexes in ascending order and label exactly the reveal's blank nodes.**
+  Derived verification
   (`VerifyProof`, `VerifyProofWithPresentationHeader` and both pipeline methods, baseline and holder-binding) now
   refuses with `PROOF_VERIFICATION_ERROR` a proof value whose mandatory or selective indexes are not in ascending order
   ("The derived proof's mandatory indexes are not in ascending order.", or "selective"), or whose label map has a label

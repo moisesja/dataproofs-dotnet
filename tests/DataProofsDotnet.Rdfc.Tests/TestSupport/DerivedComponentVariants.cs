@@ -42,18 +42,38 @@ internal static class DerivedComponentVariants
         yield return ("label map with an unused label and a used value",
             Value(1, map.Add(Integer(nextKey)).Add(map[1])), UnusedLabel);
 
-        if (mandatory.Length >= 2)
+        foreach (var (component, list, kind, message) in new[] { (2, mandatory, "mandatory", MandatoryOrder), (3, selective, "selective", SelectiveOrder) })
         {
-            yield return ("mandatory indexes reversed", Value(2, [.. mandatory.Reverse()]), MandatoryOrder);
-            yield return ("mandatory indexes, first two swapped",
-                Value(2, mandatory.SetItem(0, mandatory[1]).SetItem(1, mandatory[0])), MandatoryOrder);
+            if (list.Length < 2)
+            {
+                continue;
+            }
+
+            // Every adjacent pair swapped in turn, so a check that skips a position is caught, and the list reversed.
+            yield return ($"{kind} indexes reversed", Value(component, [.. list.Reverse()]), message);
+            for (var i = 0; i + 1 < list.Length; i++)
+            {
+                yield return ($"{kind} indexes {i} and {i + 1} swapped",
+                    Value(component, list.SetItem(i, list[i + 1]).SetItem(i + 1, list[i])), message);
+            }
+        }
+    }
+
+    /// <summary>The messages <see cref="Of"/> yields for a proof value, given its list lengths.</summary>
+    public static IReadOnlySet<string> MessagesFor(string proofValue)
+    {
+        var root = CborEncodingVariants.Payload(proofValue);
+        var messages = new HashSet<string>(StringComparer.Ordinal) { UnusedLabel };
+        if (root.Items[2].Items.Length >= 2)
+        {
+            messages.Add(MandatoryOrder);
         }
 
-        if (selective.Length >= 2)
+        if (root.Items[3].Items.Length >= 2)
         {
-            yield return ("selective indexes reversed", Value(3, [.. selective.Reverse()]), SelectiveOrder);
-            yield return ("selective indexes, first two swapped",
-                Value(3, selective.SetItem(0, selective[1]).SetItem(1, selective[0])), SelectiveOrder);
+            messages.Add(SelectiveOrder);
         }
+
+        return messages;
     }
 }

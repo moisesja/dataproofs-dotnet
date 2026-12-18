@@ -1,8 +1,9 @@
-# Plan — bbs-2023: one encoding and canonical components per proof value; COSE docs on message identity
+# Plan — bbs-2023: deterministic CBOR, ordered indexes and exact label-map keys in proof values; COSE docs on message identity
 
 Part 1 (below, to `## Checklist`): one CBOR encoding per proof value (RFC 8949 §4.2.1). Part 2 (`## Part 2`), added on
-2026-12-17 at the owner's request: derived proofs carry their components as their writers build them, and the COSE docs
-say what identifies a message.
+2026-12-17 at the owner's request: derived proofs must list their indexes in ascending order and their label map must
+have exactly the reveal's blank-node labels as keys, as their writers build them; and the COSE docs say what identifies
+a message.
 
 Branch `fix/bbs-cbor-preferred-encoding`, worktree from PR #104's head `7109cb9` (issue #73, unmerged; it carries PR #103,
 issue #100). Evidence checked against `origin/main` at `379ab61608d4f27a96151db4767dcfe9ab3cdcb4` (2026-12-17) for the
@@ -246,9 +247,9 @@ byte string."
    refused values are spec-valid input: minor or major material, never a patch. By the 2.1.0 worked example's test, a
    major only when a conformant peer could plausibly still send them; the specification's algorithm, Digital Bazaar and
    this library (2.0.0 and later) never write them. The COSE change is documentation only. No public member changes.
-7. **The rule: derived components as their writers build them.** Both index lists strictly ascending, and the label
-   map's labels exactly the canonical blank-node labels of the reveal (no extra and no missing ones; missing ones were
-   already refused).
+7. **The rule: two properties the writers always give derived components.** Both index lists strictly ascending, and
+   the label map's keys exactly the canonical blank-node labels of the reveal (no extra and no missing ones; missing ones
+   were already refused).
 8. **One shared point: `CreateVerifyData`.** Every derived proof of every feature goes through it, and #74's pseudonym
    reveals will too. The label rule needs the canonicalized reveal, so it can only live there, and the order rule sits
    beside it so the component rules are in one place. The new checks run after the existing ones, so a repeated index

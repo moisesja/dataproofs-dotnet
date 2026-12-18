@@ -93,8 +93,9 @@ public static class CoseSign1
     /// The signature covers the Sig_structure (RFC 9052 §4.4): the protected header bytes, the external AAD and the
     /// payload. RFC 9052 §9 restricts the encoding of that structure only, so the rest of a message (its tag, the outer
     /// array, the unprotected header and the length and chunking of its byte strings) has more than one encoding, and a
-    /// message's bytes are not unique to its content. To deduplicate or cache messages, key on what is signed (the
-    /// signature, or the protected header and the payload), not on the encoded message.
+    /// message's bytes are not unique to its content. To deduplicate or cache messages, key on the decoded signed content
+    /// (the payload and the protected header values), not on the encoded message, its signature or its unprotected
+    /// header.
     /// </remarks>
     /// <param name="encodedMessage">The encoded COSE_Sign1 (tag 18 or untagged).</param>
     /// <param name="keyType">The NetCrypto key type of <paramref name="publicKey"/>; must match the message's algorithm.</param>

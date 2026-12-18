@@ -250,8 +250,8 @@ The signature of a COSE_Sign1 message, a CWT or a VC-COSE envelope covers the si
 RFC 9052 §4.4: the protected header, the external AAD and the payload). RFC 9052 §9 restricts the encoding of that
 structure only, so the rest of a message (its tags, the outer array, the unprotected header and the length and chunking
 of its byte strings) has more than one encoding, and a message's bytes are not unique to its content. To deduplicate or
-cache messages, key on a decoded value, such as a CWT's `cti` claim (RFC 8392 §3.1.7), or on the signature or the signed
-content, not on the token bytes.
+cache messages, key on the decoded signed content (the payload and the protected header values; for a CWT, a claim such
+as `cti`, RFC 8392 §3.1.7), not on the token bytes, the signature or the unprotected header.
 
 ## Native AOT and trimming
 

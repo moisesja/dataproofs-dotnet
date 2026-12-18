@@ -366,7 +366,7 @@ public sealed class Bbs2023HolderBindingTests
         suite.VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
 
         var variants = DerivedComponentVariants.Of(proof.ProofValue!).ToList();
-        variants.Select(v => v.Message).Distinct().Should().HaveCount(3);
+        variants.Select(v => v.Message).Distinct().Should().BeEquivalentTo(DerivedComponentVariants.MessagesFor(proof.ProofValue!));
         foreach (var (name, proofValue, message) in variants)
         {
             var changed = proof with { ProofValue = proofValue };

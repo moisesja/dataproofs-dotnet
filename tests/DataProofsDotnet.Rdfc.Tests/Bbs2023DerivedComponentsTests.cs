@@ -19,13 +19,18 @@ public sealed class Bbs2023DerivedComponentsTests
 {
     private static readonly byte[] PresentationHeader = Convert.FromHexString("113377aa");
 
-    public static TheoryData<string> Reveals => new() { "published", "derived here" };
+    public static TheoryData<string> Reveals => new() { "published", "derived here", "all mandatory" };
 
     [BbsTheory]
     [MemberData(nameof(Reveals))]
     public async Task TheDerivedVerifiersRefuseComponentsItsWritersNeverProduce(string reveal)
     {
-        var document = reveal == "published" ? Vector("derivedRevealDocument.json") : await DeriveWindAsync();
+        var document = reveal switch
+        {
+            "published" => Vector("derivedRevealDocument.json"),
+            "derived here" => await DeriveWindAsync(),
+            _ => new Bbs2023Cryptosuite().DeriveProof(await IssueAsync(Vector("windDoc.json"), [""]), [], PresentationHeader),
+        };
         var (proof, unsecured) = Split(document);
         var (key, resolver) = KeysOf(document);
         var suite = new Bbs2023Cryptosuite();
@@ -37,7 +42,11 @@ public sealed class Bbs2023DerivedComponentsTests
         (await pipeline.VerifyAsync(document, resolver)).Verified.Should().BeTrue();
 
         var variants = DerivedComponentVariants.Of(proof.ProofValue!).ToList();
-        variants.Select(v => v.Message).Distinct().Should().HaveCount(3);
+        variants.Select(v => v.Message).Distinct().Should().BeEquivalentTo(DerivedComponentVariants.MessagesFor(proof.ProofValue!));
+        if (reveal == "all mandatory")
+        {
+            Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!).SelectiveIndexes.Should().BeEmpty();
+        }
         foreach (var (name, proofValue, message) in variants)
         {
             var changed = proof with { ProofValue = proofValue };
