@@ -77,7 +77,9 @@ Optional-feature vector sets (same file naming scheme per directory; spec
 The September draft assigns `0xd95d06` / `0xd95d07` to pseudonym in §4.4. The unchanged
 `Pseudonym/` vectors use the holder-binding pseudonym headers and omit `nym_domain` from the derived
 encoding. W3C tracks these differences in [#216](https://github.com/w3c/vc-di-bbs/issues/216) and
-[#217](https://github.com/w3c/vc-di-bbs/issues/217). The pseudonym modes are outside the tests.
+[#217](https://github.com/w3c/vc-di-bbs/issues/217). `Bbs2023PseudonymTests` (issue #74) uses their inputs (`commitmentInfo.json`,
+`FeatureInputs/`) and their published pseudonym and disclosure components; their proof values, in another layout and
+with a CBOR tag on `signer_nym_entropy`, are refused.
 
 `HolderBinding/` and its `FeatureInputs/` are used by `Bbs2023HolderBindingTests` (issue #73) on the Blind BBS draft-05
 profile. The base proof, `addSignedSDBase.json`, is reproduced byte for byte. The derived proof,

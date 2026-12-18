@@ -1148,14 +1148,15 @@ public sealed class Bbs2023ConformanceTests
 
     [BbsTheory]
     // Issue #73: 0x04 is a holder-binding base proof, the other kind; 0x05 is a supported derived header whose
-    // placeholder payload is malformed, so it has no reason. The published HolderBinding vector is in
-    // Bbs2023HolderBindingTests.
+    // placeholder payload is malformed, so it has no reason. Issue #74 does the same for the pseudonym headers: 0x06 and
+    // 0x08 are base proofs, 0x07 and 0x09 malformed derived proofs. The published vectors are in
+    // Bbs2023HolderBindingTests and Bbs2023PseudonymTests.
     [InlineData(0x04, "UNEXPECTED_PROOF_KIND")]
     [InlineData(0x05, null)]
-    [InlineData(0x06, "UNSUPPORTED_BBS_FEATURE")]
-    [InlineData(0x07, "UNSUPPORTED_BBS_FEATURE")]
-    [InlineData(0x08, "UNSUPPORTED_BBS_FEATURE")]
-    [InlineData(0x09, "UNSUPPORTED_BBS_FEATURE")]
+    [InlineData(0x06, "UNEXPECTED_PROOF_KIND")]
+    [InlineData(0x07, null)]
+    [InlineData(0x08, "UNEXPECTED_PROOF_KIND")]
+    [InlineData(0x09, null)]
     [InlineData(0x0a, null)]
     public void VerificationClassifiesKnownOptionalHeaders(byte header, string? expectedReason)
     {

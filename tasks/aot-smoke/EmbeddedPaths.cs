@@ -163,6 +163,11 @@ internal sealed class Bbs2023Path : ISmokePath
     private static readonly string[] Mandatory = ["/issuer", "/credentialSubject/id"];
     private static readonly string[] Selective = ["/credentialSubject/gpa"];
     private static readonly byte[] PresentationHeader = [0x11, 0x33, 0x77, 0xaa];
+    private static readonly byte[] PseudonymContext = Utf8("https://verifier.example/");
+
+    // The two pseudonym features (issue #74): the artifact name and the label each is reported under.
+    private static readonly (string Name, string Label, bool HolderBinding)[] PseudonymFeatures =
+        [("pseudonym", "pseudonym", false), ("holderBindingPseudonym", "holder-binding pseudonym", true)];
 
     public string Name => "bbs-2023 — base proof, derive, verify";
 
@@ -236,6 +241,43 @@ internal sealed class Bbs2023Path : ISmokePath
         Gate.Expect(bound.Verified && bound.ProofResults.Single().HolderBindingProven,
             "bbs-2023 holder-binding derived proof verifies with holder binding required");
         report.Artifact("dataIntegrity.bbs2023.holderBoundReveal", new() { ["reveal"] = Wrap(boundReveal) });
+
+        // Pseudonyms (issue #74, experimental), without and with holder binding: issue over the holder's commitment and
+        // fresh issuer entropy, verify the base with the holder's state, derive for a context, and verify with that
+        // context required. The pseudonym is recorded so the other run can check it gets the same one.
+#pragma warning disable DPD0001
+        Gate.Expect(suite.IsPseudonymAvailable, "bbs-2023 pseudonyms are available where NetCrypto ships BBS");
+        IBbsPseudonymProvider nym = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+        using var nymSecret = nym.CreatePseudonymSecret();
+        foreach (var (name, label, bindsHolder) in PseudonymFeatures)
+        {
+            using var nymIssuance = nym.CreatePseudonymCommitment(nymSecret, bindsHolder ? holderSecret : null);
+            var entropy = nym.CreatePseudonymIssuerEntropy();
+            var nymBase = Embed(BbsCredential(), bindsHolder
+                ? await suite.CreateHolderBindingPseudonymBaseProofAsync(
+                    BbsCredential(), options, key.PrivateKey, HmacKey, Mandatory, nymIssuance.CommitmentWithProof, entropy)
+                : await suite.CreatePseudonymBaseProofAsync(
+                    BbsCredential(), options, key.PrivateKey, HmacKey, Mandatory, nymIssuance.CommitmentWithProof, entropy));
+            Gate.Expect(suite.VerifyPseudonymBaseProof(nymBase, publicKey, nymIssuance).Verified,
+                $"bbs-2023 {label} base proof verifies with the holder's state");
+            var nymReveal = suite.DerivePseudonymProof(nymBase, Selective, PresentationHeader, nymIssuance, PseudonymContext);
+            var presented = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023()).Verify(
+                nymReveal, publicKey, new()
+                {
+                    ExpectedPseudonymContext = PseudonymContext,
+                    ExpectedPresentationHeader = PresentationHeader,
+                    RequireHolderBinding = bindsHolder,
+                });
+            Gate.Expect(presented.Verified && presented.ProofResults.Single() is { Pseudonym: { Length: 48 } } result
+                && result.HolderBindingProven == bindsHolder,
+                $"bbs-2023 {label} derived proof verifies with its context required");
+            report.Artifact($"dataIntegrity.bbs2023.{name}Reveal", new()
+            {
+                ["reveal"] = Wrap(nymReveal),
+                ["pseudonym"] = Hex(presented.ProofResults.Single().Pseudonym!),
+            });
+        }
+#pragma warning restore DPD0001
     }
 
     public Task VerifyAsync(Report report)
@@ -268,6 +310,18 @@ internal sealed class Bbs2023Path : ISmokePath
             new() { RequireHolderBinding = true });
         Gate.Expect(bound.Verified && bound.ProofResults.Single().HolderBindingProven,
             "bbs-2023 holder-binding derived proof from the other run verifies with holder binding required");
+        foreach (var (name, label, bindsHolder) in PseudonymFeatures)
+        {
+            var artifact = $"dataIntegrity.bbs2023.{name}Reveal";
+            var presented = new DataIntegrityProofPipeline(registry).Verify(
+                report.ArtifactElement(artifact, "reveal"),
+                PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Bbs().PublicKey),
+                new() { ExpectedPseudonymContext = PseudonymContext, RequireHolderBinding = bindsHolder });
+            Gate.Expect(presented.Verified && presented.ProofResults.Single().Pseudonym is { } pseudonym
+                && Hex(pseudonym) == report.ArtifactString(artifact, "pseudonym"),
+                $"bbs-2023 {label} derived proof from the other run verifies for its context, with the pseudonym that run saw");
+        }
+
         return Task.CompletedTask;
     }
 

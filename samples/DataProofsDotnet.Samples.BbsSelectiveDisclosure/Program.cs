@@ -54,8 +54,19 @@ JsonElement Unsigned() => JsonSerializer.Deserialize<JsonElement>(
     }
     """);
 
-// The issuer always reveals the credential type and the subject id (mandatory pointers).
+// The baseline issuer always reveals the issuer and the subject id (mandatory pointers); the holder-binding and pseudonym
+// sections use their own (below).
 string[] mandatoryPointers = ["/issuer", "/credentialSubject/id"];
+
+// The credentials of the holder-binding and pseudonym sections come from the same credential without its subject id,
+// carry no proof id, and make only the issuer mandatory. Selection keeps the id of every node on the path to a
+// disclosed claim (VC Data Integrity 1.1 section 4.7.14, createInitialSelection: "All non-blank node identifiers in the
+// path of any JSON Pointer MUST be included in the selection"), so a subject id in the signed credential reaches every
+// presentation that discloses a subject claim, and a proof id is in every derived proof: either links presentations
+// whatever the holder binding or the pseudonym (BBS sections 6.2.3 and 6.2.4). The issuer leaves the id out before
+// signing.
+JsonElement AnonymousUnsigned() => Mutate(Unsigned(), document => ((JsonObject)document["credentialSubject"]!).Remove("id"));
+string[] anonymousMandatory = ["/issuer"];
 
 try
 {
@@ -90,6 +101,10 @@ try
         VerificationMethod = $"did:key:{issuerKey.MultibasePublicKey}#{issuerKey.MultibasePublicKey}",
         ProofPurpose = ProofPurposes.AssertionMethod,
     };
+
+    // The holder-binding and pseudonym sections: no proof id (see AnonymousUnsigned). They keep created, at midnight UTC
+    // so that it is coarse (BBS section 6.2.4).
+    DataIntegrityProof anonymousOptions = baseOptions with { Id = null };
 
     DataIntegrityProof baseProof = await suite.CreateBaseProofAsync(
         Unsigned(), baseOptions, keyStore, issuerAlias, issuerKey.InstanceId, hmacKey, mandatoryPointers);
@@ -306,9 +321,9 @@ try
         // ISSUER: signs over the holder's public commitment, with the key in the store. The store's blind signature
         // cannot be checked by the issuer (NetCrypto 2.0.0), so the holder checks it on receipt, below.
         DataIntegrityProof boundBase = await suite.CreateHolderBindingBaseProofAsync(
-            Unsigned(), baseOptions, keyStore, issuerAlias, issuerKey.InstanceId, RandomNumberGenerator.GetBytes(32),
-            mandatoryPointers, issuance.CommitmentWithProof);
-        JsonElement boundCredential = Embed(Unsigned(), boundBase);
+            AnonymousUnsigned(), anonymousOptions, keyStore, issuerAlias, issuerKey.InstanceId, RandomNumberGenerator.GetBytes(32),
+            anonymousMandatory, issuance.CommitmentWithProof);
+        JsonElement boundCredential = Embed(AnonymousUnsigned(), boundBase);
         Check(Bbs2023Cryptosuite.TryGetProofMetadata(boundBase.ProofValue, out var boundMetadata)
             && boundMetadata.Kind == Bbs2023ProofKind.Base && boundMetadata.Feature == Bbs2023Feature.HolderBinding,
             "the base proof's header selects anonymous holder binding (u2V0E)");
@@ -319,6 +334,7 @@ try
             "the holder verifies the bound credential with its own state");
         JsonElement boundReveal = suite.DeriveHolderBindingProof(
             boundCredential, ["/credentialSubject/gpa"], presentationHeader, issuance);
+        Check(CarriesNoLinkingId(boundReveal), "the holder-bound presentation carries no credential, subject or proof id");
 
         // VERIFIER: requires holder binding, and a fresh presentation header, since holder binding alone proves
         // knowledge of the secret, not freshness.
@@ -327,7 +343,7 @@ try
         DocumentVerificationResult bound = bindingPipeline.Verify(boundReveal, issuerPublicKey, bindingPolicy);
         Check(bound.Verified && bound.ProofResults.Single().HolderBindingProven, "a holder-bound presentation verifies and proves holder binding");
         DocumentVerificationResult unbound = bindingPipeline.Verify(reveal, issuerPublicKey, bindingPolicy);
-        Check(unbound.ProofResults.Single().Problems.Single().Reason == ProofProblemCodes.HolderBindingRequired,
+        Check(!unbound.Verified && unbound.ProofResults.Single().Problems.Single().Reason == ProofProblemCodes.HolderBindingRequired,
             "a baseline presentation fails when holder binding is required");
 
         // A baseline holder API refuses the other feature's proofs, and says so.
@@ -355,7 +371,7 @@ try
         using KeyPair boundFixtureKey = keyGen.Generate(KeyType.Bls12381G2);
         var fixturePublicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, boundFixtureKey.PublicKey);
         string fixtureMultikey = fixturePublicKey.ToMultikey();
-        var fixtureOptions = baseOptions with { VerificationMethod = $"did:key:{fixtureMultikey}#{fixtureMultikey}" };
+        var fixtureOptions = anonymousOptions with { VerificationMethod = $"did:key:{fixtureMultikey}#{fixtureMultikey}" };
         var fixtureResolver = new StaticVerificationMethodResolver([new ResolvedVerificationMethod
         {
             Id = fixtureOptions.VerificationMethod!,
@@ -366,17 +382,184 @@ try
         using IBbsHolderBindingCommitment fixtureIssuance = holderBinding.CreateHolderBindingCommitment(holderSecret);
         byte[] boundFixtureScalar = boundFixtureKey.PrivateKey;
         DataIntegrityProof boundFromBytes = await suite.CreateHolderBindingBaseProofAsync(
-            Unsigned(), fixtureOptions, boundFixtureScalar, RandomNumberGenerator.GetBytes(32), mandatoryPointers,
+            AnonymousUnsigned(), fixtureOptions, boundFixtureScalar, RandomNumberGenerator.GetBytes(32), anonymousMandatory,
             fixtureIssuance.CommitmentWithProof);
         CryptographicOperations.ZeroMemory(boundFixtureScalar);
         Check(boundFromBytes.ProofValue!.StartsWith("u2V0E", StringComparison.Ordinal)
-            && (await suite.VerifyHolderBindingBaseProofAsync(Embed(Unsigned(), boundFromBytes), fixtureResolver, fixtureIssuance, holderPolicy)).Verified,
+            && (await suite.VerifyHolderBindingBaseProofAsync(Embed(AnonymousUnsigned(), boundFromBytes), fixtureResolver, fixtureIssuance, holderPolicy)).Verified,
             "the raw-key overload issues a holder-binding base proof that its holder verifies");
         Console.WriteLine("  holder-bound credential: issued over a commitment, verified by its holder, presented with holder binding required");
     }
     else
     {
         Console.WriteLine("  NOTE: this native BBS library has no Blind BBS holder binding; skipping.");
+    }
+#pragma warning restore DPD0001
+
+    // --- 5. Pseudonyms (issue #74; experimental, DPD0001) ---
+    // The holder shows each verifier a pseudonym: the same in every presentation of this credential to that verifier,
+    // and different at another verifier. The issuer signs over the holder's committed nym secret and entropy the issuer
+    // draws for this issuance. The profile is BBS per-verifier linkability draft-05 as NetCrypto 2.0.0 implements it;
+    // the W3C feature is at risk and later drafts changed the proof format, so the API is experimental and its wire
+    // profile can change in a minor release.
+    Console.WriteLine();
+    Console.WriteLine("=== pseudonyms (experimental) ===");
+#pragma warning disable DPD0001
+    if (suite.IsPseudonymAvailable)
+    {
+        // HOLDER: a long-lived nym secret, and one commitment per issuance; both stay in NetCrypto handles. A wallet that
+        // must survive restarts keeps them with BbsHolderStateCustody instead.
+        IBbsPseudonymProvider nym = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+        using IBbsPseudonymSecret nymSecret = nym.CreatePseudonymSecret();
+        using IBbsPseudonymCommitment nymIssuance = nym.CreatePseudonymCommitment(nymSecret);
+
+        // ISSUER: fresh entropy for every issuance, which the base proof carries to the holder, and the key in the store,
+        // over the credential without a subject id, with no proof id and only the issuer mandatory (see
+        // AnonymousUnsigned): a subject id or a proof id would link the holder's presentations across verifiers whatever
+        // the pseudonym.
+        DataIntegrityProof nymOptions = anonymousOptions;
+        string[] nymMandatory = anonymousMandatory;
+        DataIntegrityProof nymBase = await suite.CreatePseudonymBaseProofAsync(
+            AnonymousUnsigned(), nymOptions, keyStore, issuerAlias, issuerKey.InstanceId, RandomNumberGenerator.GetBytes(32),
+            nymMandatory, nymIssuance.CommitmentWithProof, nym.CreatePseudonymIssuerEntropy());
+        JsonElement nymCredential = Embed(AnonymousUnsigned(), nymBase);
+        Check(Bbs2023Cryptosuite.TryGetProofMetadata(nymBase.ProofValue, out var nymMetadata)
+            && nymMetadata.Kind == Bbs2023ProofKind.Base && nymMetadata.Feature == Bbs2023Feature.Pseudonym
+            && nymBase.ProofValue!.StartsWith("u2V0G", StringComparison.Ordinal),
+            "the base proof's header selects pseudonyms (u2V0G)");
+
+        // HOLDER: as with holder binding, only the holder can verify the signature, with its own state.
+        Check((await suite.VerifyPseudonymBaseProofAsync(nymCredential, resolver, nymIssuance, holderPolicy)).Verified
+            && suite.VerifyPseudonymBaseProof(nymCredential, issuerPublicKey, nymIssuance).Verified,
+            "the holder verifies the pseudonym credential with its own state");
+
+        // VERIFIERS: each chooses its context, here its origin as UTF-8, and sends it with a fresh presentation header for
+        // each request.
+        byte[] verifierA = "https://verifier-a.example/"u8.ToArray();
+        byte[] verifierB = "https://verifier-b.example/"u8.ToArray();
+        byte[] challengeA1 = RandomNumberGenerator.GetBytes(16);
+        byte[] challengeA2 = RandomNumberGenerator.GetBytes(16);
+        byte[] challengeB = RandomNumberGenerator.GetBytes(16);
+
+        // HOLDER: two presentations to A, revealing different claims, and one to B.
+        JsonElement toA1 = suite.DerivePseudonymProof(nymCredential, ["/credentialSubject/gpa"], challengeA1, nymIssuance, verifierA);
+        JsonElement toA2 = suite.DerivePseudonymProof(nymCredential, ["/credentialSubject/alumniOf"], challengeA2, nymIssuance, verifierA);
+        JsonElement toB = suite.DerivePseudonymProof(nymCredential, ["/credentialSubject/gpa"], challengeB, nymIssuance, verifierB);
+        Check(CarriesNoLinkingId(toA1) && CarriesNoLinkingId(toA2) && CarriesNoLinkingId(toB),
+            "no pseudonym presentation carries a credential, subject or proof id");
+        DataIntegrityProof proofA1 = toA1.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
+        Check(Bbs2023Cryptosuite.TryGetProofMetadata(proofA1.ProofValue, out var presentedNym)
+            && presentedNym.Kind == Bbs2023ProofKind.Derived && presentedNym.Feature == Bbs2023Feature.Pseudonym
+            && proofA1.ProofValue!.StartsWith("u2V0H", StringComparison.Ordinal),
+            "the derived proof's header selects pseudonyms (u2V0H)");
+
+        // VERIFIER: requires its own context and the header it sent. A pseudonym identifies the holder only together with
+        // the context it was verified for, which ExpectedPseudonymContext checks; it does not prove freshness.
+        var nymPipeline = new DataIntegrityProofPipeline(CryptosuiteRegistry.CreateDefault().AddBbs2023());
+        // It reads a pseudonym only from a document that verified with exactly one proof: a document that fails can still
+        // list the results of its proofs that verified, and a document that verifies can carry several proofs, each with
+        // its own pseudonym.
+        ProofVerificationResult VerifyAt(JsonElement presentation, byte[] context, byte[] challenge, bool requireHolderBinding = false)
+        {
+            DocumentVerificationResult document = nymPipeline.Verify(presentation, issuerPublicKey, new ProofVerificationOptions
+            {
+                ExpectedPseudonymContext = context,
+                ExpectedPresentationHeader = challenge,
+                RequireHolderBinding = requireHolderBinding,
+            });
+            Check(document.Verified && document.ProofResults.Count == 1, "the presentation verifies as a document with one proof");
+            return document.ProofResults[0];
+        }
+        ProofVerificationResult atA1 = VerifyAt(toA1, verifierA, challengeA1);
+        ProofVerificationResult atA2 = VerifyAt(toA2, verifierA, challengeA2);
+        ProofVerificationResult atB = VerifyAt(toB, verifierB, challengeB);
+        Check(atA1.Verified && atA2.Verified && atB.Verified, "each presentation verifies at the verifier it was made for");
+        Check(atA1.PseudonymContext is { } verifiedContext && verifiedContext.AsSpan().SequenceEqual(verifierA),
+            "the result carries the context its pseudonym was verified for");
+        byte[] nymAtA = atA1.Pseudonym!;
+        byte[] nymAtB = atB.Pseudonym!;
+        Check(nymAtA.AsSpan().SequenceEqual(atA2.Pseudonym), "verifier A sees the same pseudonym in both presentations");
+        Check(!nymAtA.AsSpan().SequenceEqual(nymAtB), "verifier B sees a different pseudonym");
+        Console.WriteLine($"  VERIFIER A pseudonym: {Convert.ToHexString(nymAtA)[..16]}... (both presentations)");
+        Console.WriteLine($"  VERIFIER B pseudonym: {Convert.ToHexString(nymAtB)[..16]}...");
+
+        // A presentation made for A fails at B: its pseudonym was computed for A's context. B's own fresh header would
+        // refuse it as well; here B checks the context alone.
+        ProofVerificationResult forwarded = nymPipeline.Verify(toA1, issuerPublicKey,
+            new ProofVerificationOptions { ExpectedPseudonymContext = verifierB }).ProofResults.Single();
+        Check(!forwarded.Verified && forwarded.Problems.Single().Reason == ProofProblemCodes.PseudonymContextMismatch,
+            "a presentation made for verifier A fails for verifier B (PSEUDONYM_CONTEXT_MISMATCH)");
+        ProofVerificationResult withoutNym = nymPipeline.Verify(reveal, issuerPublicKey,
+            new ProofVerificationOptions { ExpectedPseudonymContext = verifierA }).ProofResults.Single();
+        Check(withoutNym.Problems.Single().Reason == ProofProblemCodes.PseudonymContextMismatch,
+            "a presentation without a pseudonym fails when a context is expected");
+
+        // The suite's direct verifier takes the context as an argument (see VerifyReveal for when to call the suite). It
+        // does not check the presentation header, so the verifier compares the result's header with its challenge.
+        JsonElement disclosedA1 = Mutate(toA1, node => node.Remove("proof"));
+        ProofVerificationResult directA = suite.VerifyProofWithPseudonymContext(disclosedA1, proofA1, issuerPublicKey, verifierA);
+        ProofVerificationResult directB = suite.VerifyProofWithPseudonymContext(disclosedA1, proofA1, issuerPublicKey, verifierB);
+        Check(directA.Verified && directA.Pseudonym is { } directNym && directNym.AsSpan().SequenceEqual(nymAtA)
+            && directA.PresentationHeader is { } directHeader && directHeader.AsSpan().SequenceEqual(challengeA1)
+            && directB.Problems.Single().Reason == ProofProblemCodes.PseudonymContextMismatch,
+            "VerifyProofWithPseudonymContext gives A the same pseudonym and refuses the presentation for B");
+
+        // Pseudonyms with anonymous holder binding: the holder's commitment also covers its holder-binding secret, so
+        // only that holder can present, and each presentation proves it.
+        IBbsHolderBindingProvider binding = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+        using IBbsHolderBindingSecret bindingSecret = binding.CreateHolderBindingSecret();
+        using IBbsPseudonymCommitment boundNymIssuance = nym.CreatePseudonymCommitment(nymSecret, bindingSecret);
+        DataIntegrityProof boundNymBase = await suite.CreateHolderBindingPseudonymBaseProofAsync(
+            AnonymousUnsigned(), nymOptions, keyStore, issuerAlias, issuerKey.InstanceId, RandomNumberGenerator.GetBytes(32),
+            nymMandatory, boundNymIssuance.CommitmentWithProof, nym.CreatePseudonymIssuerEntropy());
+        JsonElement boundNymCredential = Embed(AnonymousUnsigned(), boundNymBase);
+        Check(Bbs2023Cryptosuite.TryGetProofMetadata(boundNymBase.ProofValue, out var boundNymMetadata)
+            && boundNymMetadata.Feature == Bbs2023Feature.HolderBindingPseudonym
+            && boundNymBase.ProofValue!.StartsWith("u2V0I", StringComparison.Ordinal),
+            "the base proof's header selects pseudonyms with holder binding (u2V0I)");
+        DocumentVerificationResult boundNymReceipt = suite.VerifyPseudonymBaseProof(boundNymCredential, issuerPublicKey, boundNymIssuance);
+        Check(boundNymReceipt.Verified && boundNymReceipt.ProofResults.Single().HolderBindingProven,
+            "the holder verifies the holder-bound pseudonym credential with its own state");
+        byte[] challengeA3 = RandomNumberGenerator.GetBytes(16);
+        JsonElement boundToA = suite.DerivePseudonymProof(
+            boundNymCredential, ["/credentialSubject/gpa"], challengeA3, boundNymIssuance, verifierA);
+        Check(CarriesNoLinkingId(boundToA), "the holder-bound pseudonym presentation carries no credential, subject or proof id");
+        ProofVerificationResult boundAtA = VerifyAt(boundToA, verifierA, challengeA3, requireHolderBinding: true);
+        Check(boundAtA.Verified && boundAtA.HolderBindingProven && boundAtA.Pseudonym is not null,
+            "a holder-bound pseudonym presentation verifies with holder binding required");
+        Check(!boundAtA.Pseudonym.AsSpan().SequenceEqual(nymAtA),
+            "another credential, issued with fresh entropy, gives the holder another pseudonym at A");
+        DocumentVerificationResult unbound = nymPipeline.Verify(toA1, issuerPublicKey, new ProofVerificationOptions
+        {
+            ExpectedPseudonymContext = verifierA,
+            ExpectedPresentationHeader = challengeA1,
+            RequireHolderBinding = true,
+        });
+        Check(!unbound.Verified && unbound.ProofResults.Single().Problems.Single().Reason == ProofProblemCodes.HolderBindingRequired,
+            "a pseudonym presentation without holder binding fails when holder binding is required");
+
+        // The raw-key overloads, for a key held as bytes (a test fixture): BBS signing is deterministic, so for the same
+        // key, commitment, entropy and inputs they give the same proofValue as the store.
+        byte[] fixtureEntropy = nym.CreatePseudonymIssuerEntropy();
+        byte[] nymFixtureScalar = fixtureKey.PrivateKey;
+        DataIntegrityProof nymFromBytes = await suite.CreatePseudonymBaseProofAsync(
+            AnonymousUnsigned(), nymOptions, nymFixtureScalar, hmacKey, nymMandatory, nymIssuance.CommitmentWithProof, fixtureEntropy);
+        DataIntegrityProof boundNymFromBytes = await suite.CreateHolderBindingPseudonymBaseProofAsync(
+            AnonymousUnsigned(), nymOptions, nymFixtureScalar, hmacKey, nymMandatory, boundNymIssuance.CommitmentWithProof, fixtureEntropy);
+        CryptographicOperations.ZeroMemory(nymFixtureScalar);
+        DataIntegrityProof nymFromStore = await suite.CreatePseudonymBaseProofAsync(
+            AnonymousUnsigned(), nymOptions, keyStore, "bbs-fixture", importedFixture.InstanceId, hmacKey, nymMandatory,
+            nymIssuance.CommitmentWithProof, fixtureEntropy);
+        DataIntegrityProof boundNymFromStore = await suite.CreateHolderBindingPseudonymBaseProofAsync(
+            AnonymousUnsigned(), nymOptions, keyStore, "bbs-fixture", importedFixture.InstanceId, hmacKey, nymMandatory,
+            boundNymIssuance.CommitmentWithProof, fixtureEntropy);
+        Check(nymFromBytes.ProofValue == nymFromStore.ProofValue && boundNymFromBytes.ProofValue == boundNymFromStore.ProofValue,
+            "the raw-key and key-store overloads give the same pseudonym base proofs for the same key");
+        Console.WriteLine("  pseudonym credentials: one pseudonym per verifier context, refused for another context, with or without holder binding");
+    }
+    else
+    {
+        Console.WriteLine("  NOTE: this native BBS library has no BBS pseudonyms; skipping.");
     }
 #pragma warning restore DPD0001
 }
@@ -420,6 +603,12 @@ static JsonElement Mutate(JsonElement source, Action<JsonObject> mutate)
     mutate(node);
     return JsonSerializer.SerializeToElement(node, DataProofsJsonOptions.Default);
 }
+
+// True when a presentation carries no credential id, no subject id and no proof id, as id or @id, any of which links
+// presentations whatever the holder binding or the pseudonym (BBS sections 6.2.3 and 6.2.4).
+static bool CarriesNoLinkingId(JsonElement presentation)
+    => !new[] { presentation, presentation.GetProperty("credentialSubject"), presentation.GetProperty("proof") }
+        .Any(node => node.TryGetProperty("id", out _) || node.TryGetProperty("@id", out _));
 
 static void Check(bool condition, string what)
 {

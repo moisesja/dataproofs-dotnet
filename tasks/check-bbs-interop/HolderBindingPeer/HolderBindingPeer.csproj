@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The .NET side of the bbs-2023 anonymous holder binding cross-check (issue #73), run by ../holder-binding.mjs.
-       Not a sample: it reads the repository's W3C fixtures and prints public artifacts only. -->
+  <!-- The .NET side of the bbs-2023 anonymous holder binding (issue #73) and pseudonym (issue #74) cross-checks, run by
+       ../holder-binding.mjs and ../pseudonym.mjs. Not a sample: it reads the repository's W3C fixtures and prints public
+       artifacts only. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>DataProofsDotnet.Tools.HolderBindingPeer</RootNamespace>
-    <!-- The holder-binding API is experimental (DPD0001). -->
+    <!-- The holder-binding and pseudonym APIs are experimental (DPD0001). -->
     <NoWarn>$(NoWarn);DPD0001</NoWarn>
   </PropertyGroup>
   <ItemGroup>

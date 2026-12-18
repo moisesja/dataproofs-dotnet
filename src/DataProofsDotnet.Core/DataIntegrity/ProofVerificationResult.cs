@@ -36,6 +36,35 @@ public sealed record ProofVerificationResult
     /// </summary>
     public bool HolderBindingProven { get; init; }
 
+    /// <summary>
+    /// The pseudonym the verifying cryptosuite authenticated, or <see langword="null"/> when it authenticated none. The
+    /// built-in suites set it only for a verified <c>bbs-2023</c> derived proof with a pseudonym feature: a 48-byte
+    /// compressed BLS12-381 G1 point that is the same for every presentation the holder derives from one credential for
+    /// one context and differs between contexts. Compare it only together with <see cref="PseudonymContext"/>: a
+    /// pseudonym read without its context lets a holder present one made for another context. The result copies the
+    /// bytes when this property is set and returns a new copy each time it is read; record equality compares them by
+    /// content.
+    /// </summary>
+    public byte[]? Pseudonym
+    {
+        get => _pseudonym.Copy();
+        init => _pseudonym = new(value);
+    }
+
+    private readonly ByteContent _pseudonym;
+
+    /// <summary>
+    /// The context (the <c>bbs-2023</c> <c>nym_domain</c>) for which <see cref="Pseudonym"/> was verified, or
+    /// <see langword="null"/> when there is no pseudonym. Copied in and out as <see cref="Pseudonym"/> is.
+    /// </summary>
+    public byte[]? PseudonymContext
+    {
+        get => _pseudonymContext.Copy();
+        init => _pseudonymContext = new(value);
+    }
+
+    private readonly ByteContent _pseudonymContext;
+
     /// <summary>The problems that caused verification to fail; empty on success.</summary>
     public IReadOnlyList<ProofProblem> Problems { get; init; } = [];
 

@@ -25,7 +25,8 @@ import {
 
 const argument = name => {
   const index = process.argv.indexOf(name);
-  if(index >= 0 && process.argv[index + 1] === undefined) {
+  // A missing value, or the next option where a value belongs, is refused before anything runs.
+  if(index >= 0 && (process.argv[index + 1] === undefined || process.argv[index + 1].startsWith('--'))) {
     throw new Error(`${name} needs a value.`);
   }
   return index < 0 ? undefined : process.argv[index + 1];
@@ -34,6 +35,7 @@ const argument = name => {
 // Resolved once against this process's working directory, so a relative path names the same checkout for the files read
 // here and for the .NET peer, which runs in that checkout (PR #104 review 6404327216).
 const root = resolve(argument('--repo') ?? fileURLToPath(new URL('../../', import.meta.url)));
+const writeFixture = argument('--write-fixture');
 const grottoLib = argument('--grotto') ? join(argument('--grotto'), 'lib')
   : dirname(fileURLToPath(import.meta.resolve('@grottonetworking/bbs-signatures')));
 const {API_ID_BLIND_BBS_SHA, bytesToHex, hexToBytes} = await import(pathToFileURL(join(grottoLib, 'BBS.js')));
@@ -152,8 +154,8 @@ try {
   assert.deepEqual(lines.map(({verified, holderBindingProven}) => ({verified, holderBindingProven})),
     [{verified: true, holderBindingProven: true}, {verified: false, holderBindingProven: false}]);
 
-  if(argument('--write-fixture')) {
-    writeFileSync(argument('--write-fixture'), JSON.stringify(grottoReveal, null, 2) + '\n');
+  if(writeFixture) {
+    writeFileSync(writeFixture, JSON.stringify(grottoReveal, null, 2) + '\n');
   }
 
   console.log('bbs-2023 holder binding: 2 .NET reveals verify with Grotto Blind BBS (draft-05) and a changed claim or ' +
