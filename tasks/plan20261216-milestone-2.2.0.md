@@ -129,9 +129,9 @@ main = `5791d69`, last CI green on 2026-12-09.
 
 ### Queue
 
-- [ ] #101 deps: sub-agent, PR, reviews, merge
-- [ ] #100 JCS received-proof verification: sub-agent, PR, reviews, merge
-- [ ] #73 Blind BBS holder binding: plan approved by owner, PR, reviews, merge
+- [x] #101 deps: PR #102 merged 2026-12-17 as `b97422b`
+- [x] #100 JCS received-proof verification: PR #103 merged 2026-12-18 as `281c76a`
+- [x] #73 Blind BBS holder binding: PR #104 merged 2026-12-18 as `e85f3ff`
 - [ ] #74 BBS pseudonyms: plan approved by owner, PR, reviews, merge
 - [ ] Release prep 2.2.0: prep PR merged (no tag; dating, tag and nuget-release wait for the owner)
 
@@ -148,3 +148,44 @@ worktree is clean. Issue #101 stays open. Durable copies of the sub-agent brief 
 
 The owner resumed the run. A fresh #101 sub-agent was relaunched in the existing clean worktree, with the same
 instructions plus the NetCid 1.7.0 request.
+
+### Stopped after #101, 2026-12-17
+
+On 2026-12-17 the owner said to stop all work once #101 was fully PRed and merged, and not to continue with the next
+item.
+
+- **PR #102** (`fix/issue-101-dependency-refresh`) closed #101. The owner merged it on 2026-12-17 at 16:43Z as `b97422b`, with head `dfd44d7`.
+- **Main CI** run 50104467580 on `b97422b` passed all 12 jobs. The previous main run (49915083331, on `785b5dd`) had failed restore with NU190x.
+- **Review round 1** (6392216063): one P2, the store signer's input limit, which the migration note did not mention. Also P3s on `ToPrivateJwk`, the samples' retry guidance, the KB-JWT wording in `samples/README.md`, and `using` on six test call sites.
+  - All were fixed in `1a1bf66` and `e0c3e68`. The reply is comment 7808860601.
+  - Review 6395627462 then said "Ready to merge at `dfd44d7`".
+- **Nonblocking follow-ups** from that review:
+  1. `KeyStoreSigning/Program.cs:15–17` and `samples/README.md:15` overstate what `ISigner` supports.
+  2. The legacy JCS exception note in `DataIntegrityProofPipeline.cs:14–17` needs a qualifier.
+- **Other follow-ups** the #101 agent reported:
+  - NetCid's 1 MiB JCS limit is undocumented.
+  - The stale `tasks/smoke/*/*.csproj` versions.
+  - The dead `SHA3_256.Shake128` ban line.
+- **Owner decisions still open** (listed in the PR body):
+  - the `FromJsonWebKey` `ParamName` split;
+  - the NetCid `JsonNode` bans;
+  - whether the 10.0.405 pin should refuse 10.0.116;
+  - the unused `Microsoft.Extensions.Logging.Abstractions` pin.
+- **Cleanup:** the #101 worktree and local branch are removed. The remote branch is left for the owner.
+- **Not started:** #100, #73, #74 and the 2.2.0 release prep.
+
+### Resumed 2026-12-17
+
+The owner gave the go for the rest of the milestone and the release prep. The approved decisions stand: #73 and #74
+stop at their plans for the owner's yes, and the release is a prep PR only. #100 started from `origin/main` (`379ab61`)
+on `fix/issue-100-jcs-received-proof`.
+- 2026-12-17: PR #103 opened for #100 (round 1 review in progress). #73 plan approved by the owner: #73 and #74 ship in
+  2.2.0 on the draft-05 profiles, marked `[Experimental]` with a RELEASING.md rule for their wire format, and with a Grotto
+  cross-check. No new NetCrypto release. #73 implementation and #74 planning started.
+- 2026-12-18: PR #103 merged by the owner as `281c76a` after a ready verdict on `9259a84`; #100 closed. The owner approved
+  both #103 decisions (refuse null members in every suite, include `@context`), the #74 plan (D3 CRD layout, D5 caller entropy,
+  D6 context check, D9 keep `UNSUPPORTED_BBS_FEATURE`, D12, D13), and a separate 2.2.0 PR that makes the bbs-2023 proof-value
+  reader accept only deterministic CBOR. Queue: #104 (#73) → CBOR strictness PR → #74 → release prep.
+- 2026-12-18: PR #104 (#73) merged as `e85f3ff` after a ready verdict on `8fb7da3` (two review rounds). PR #105 (bbs-2023
+  deterministic proof values, plus a COSE docs note) is in its second round on the owner's instruction; #74 is implemented
+  locally and waits for #105's head before it opens its PR.
