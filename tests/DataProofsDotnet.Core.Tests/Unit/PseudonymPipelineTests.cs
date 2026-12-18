@@ -89,6 +89,14 @@ public sealed class PseudonymPipelineTests
     }
 
     [Fact]
+    public void AContextWithoutAPseudonymDoesNotSatisfyThePolicy()
+    {
+        var result = Pipeline.Verify(Document(Proof("nym-less ctx:https://verifier-a.example/")), Key, ExpectA);
+
+        result.ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.PseudonymContextMismatch);
+    }
+
+    [Fact]
     public void AnEmptyExpectedContextMatchesNoProof()
     {
         var result = Pipeline.Verify(
@@ -221,7 +229,7 @@ public sealed class PseudonymPipelineTests
                 Verified = true,
                 Proof = proof,
                 HolderBindingProven = nonce.StartsWith("bound", StringComparison.Ordinal),
-                Pseudonym = context is not null ? PseudonymOf(context) : nonce == "nym-without-context" ? new byte[48] : null,
+                Pseudonym = context is not null && !nonce.StartsWith("nym-less", StringComparison.Ordinal) ? PseudonymOf(context) : nonce == "nym-without-context" ? new byte[48] : null,
                 PseudonymContext = context,
             };
         }

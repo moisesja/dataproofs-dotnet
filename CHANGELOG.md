@@ -43,8 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Derivation from the W3C inputs reproduces the pseudonym the W3C vectors publish for their verifier id. Limitations
   from NetCrypto 2.0.0: the issuer cannot verify a pseudonym signature, so the key-store overloads check only the
   returned signature's length and the holder verifies the credential on receipt; no published draft-05 proof vector
-  fits its two profiles; at most 4,096 non-mandatory statements; the context is 1 byte through 1 MiB; holder state is a
-  NetCrypto handle. A cross-check against Grotto's draft-05 pseudonym implementation runs in `ac-1`.
+  fits its two profiles; at most 4,096 non-mandatory statements; the context is 1 byte through 1 MiB, and the 1 MiB
+  limit on a derived `proofValue`'s characters bounds it to about 0.75 MiB in practice; holder state is a NetCrypto
+  handle. A cross-check against Grotto's draft-05 pseudonym implementation runs in `ac-1`.
   [Issue #74](https://github.com/moisesja/dataproofs-dotnet/issues/74)
 
 - Data Integrity verification reports and can require pseudonyms: `ProofVerificationResult.Pseudonym` and
@@ -325,7 +326,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VerifyPseudonymBaseProof(Async)`; `ProofGenerationException` from `DeriveProof`, `DeriveProofById`,
   `DeriveHolderBindingProof` and `DerivePseudonymProof`; and `false` from `TryGetProofMetadata`. Proof values written by every release of this
   library are in this encoding, so its own earlier output is not refused for it, and so are the W3C test vectors for
-  these headers and the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR
+  headers `0xd95d02` to `0xd95d05` and the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR
   encoder writes another encoding must write the deterministic one for its proof values to be read.
   [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 

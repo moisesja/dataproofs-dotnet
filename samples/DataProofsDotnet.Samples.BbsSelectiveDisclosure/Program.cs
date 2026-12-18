@@ -453,11 +453,13 @@ try
         Check(withoutNym.Problems.Single().Reason == ProofProblemCodes.PseudonymContextMismatch,
             "a presentation without a pseudonym fails when a context is expected");
 
-        // The suite's direct verifier takes the context as an argument (see VerifyReveal for when to call the suite).
+        // The suite's direct verifier takes the context as an argument (see VerifyReveal for when to call the suite). It
+        // does not check the presentation header, so the verifier compares the result's header with its challenge.
         JsonElement disclosedA1 = Mutate(toA1, node => node.Remove("proof"));
         ProofVerificationResult directA = suite.VerifyProofWithPseudonymContext(disclosedA1, proofA1, issuerPublicKey, verifierA);
         ProofVerificationResult directB = suite.VerifyProofWithPseudonymContext(disclosedA1, proofA1, issuerPublicKey, verifierB);
         Check(directA.Verified && directA.Pseudonym is { } directNym && directNym.AsSpan().SequenceEqual(nymAtA)
+            && directA.PresentationHeader is { } directHeader && directHeader.AsSpan().SequenceEqual(challengeA1)
             && directB.Problems.Single().Reason == ProofProblemCodes.PseudonymContextMismatch,
             "VerifyProofWithPseudonymContext gives A the same pseudonym and refuses the presentation for B");
 

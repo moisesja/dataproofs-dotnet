@@ -947,6 +947,182 @@ public sealed class Bbs2023PseudonymTests
         FluentActions.Invoking(() => verifier.VerifyProof(unsecured, proof, IssuerKey())).Should().Throw<BbsUnavailableException>();
     }
 
+    // ------------------------------------------------------------------ guards the mutation sweep found untested
+
+    // A copy of the license credential with 4,097 extra non-mandatory statements, carrying the given base proof.
+    private static JsonElement OverCap(JsonElement secured)
+    {
+        var document = secured.Deserialize<JsonObject>()!;
+        var subject = (JsonObject)document["credentialSubject"]!;
+        for (var i = 0; i <= Bbs2023Cryptosuite.HolderBindingMaxMessages; i++)
+        {
+            subject["https://example.org/p" + i] = "v";
+        }
+
+        return JsonSerializer.SerializeToElement(document);
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(BothFeatures))]
+    public async Task PseudonymBaseVerificationOverTheProfileCapReportsTheCap(bool holderBinding)
+    {
+        var overCap = OverCap(await IssueW3cAsync(holderBinding));
+        using var state = await W3cStateAsync(holderBinding);
+
+        foreach (var result in new[]
+        {
+            Suite().VerifyPseudonymBaseProof(overCap, IssuerKey(), state),
+            await Suite().VerifyPseudonymBaseProofAsync(overCap, IssuerResolver(), state),
+        })
+        {
+            result.ProofResults.Single().Problems.Single().Message.Should().StartWith(
+                "BBS pseudonyms support at most 4096 non-mandatory statements; the document has ");
+        }
+    }
+
+    [BbsFact]
+    public async Task AHostWithoutPseudonymsThrowsItsCapabilityErrorForAnOverCapBase()
+    {
+        // FakePseudonymProvider(available: true, pseudonyms: false) reports holder binding as available.
+        var verifier = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), new FakePseudonymProvider(available: true, pseudonyms: false));
+        var overCap = OverCap(await IssueW3cAsync(false));
+        using var state = await W3cStateAsync(false);
+
+        FluentActions.Invoking(() => verifier.VerifyPseudonymBaseProof(overCap, IssuerKey(), state)).Should().Throw<BbsUnavailableException>();
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(BothFeatures))]
+    public async Task DerivationOverTheProfileCapIsRefused(bool holderBinding)
+    {
+        var overCap = OverCap(await IssueW3cAsync(holderBinding));
+        using var state = await W3cStateAsync(holderBinding);
+
+        FluentActions.Invoking(() => Suite().DerivePseudonymProof(overCap, [], PresentationHeader, state, ContextA))
+            .Should().Throw<ProofGenerationException>().WithMessage("BBS pseudonyms support at most 4096 non-mandatory statements; the document has *");
+    }
+
+    [BbsFact]
+    public async Task KeyStoreIssuanceOnAHostWithoutPseudonymsCallsNoPseudonymOperation()
+    {
+        var provider = new FakePseudonymProvider(available: true, pseudonyms: false);
+        var issuer = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), provider);
+        var (store, info) = await StoreWithVectorKeyAsync();
+        var (_, hmac) = KeyMaterial();
+
+        await FluentActions.Awaiting(() => issuer.CreatePseudonymBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac,
+                Pointers("licenseMandatory.json"), W3cCommitment(false), W3cEntropy()))
+            .Should().ThrowAsync<BbsUnavailableException>().WithMessage("*does not provide BBS pseudonyms on this host*");
+        await FluentActions.Awaiting(() => issuer.CreateHolderBindingPseudonymBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac,
+                Pointers("licenseMandatory.json"), W3cCommitment(true), W3cEntropy()))
+            .Should().ThrowAsync<BbsUnavailableException>().WithMessage("*does not provide BBS pseudonyms on this host*");
+        provider.PseudonymCalls.Should().Be(0);
+        store.Calls.Should().BeEmpty();
+    }
+
+    [BbsFact]
+    public async Task TheExpectedContextIsSnapshotBeforeCallerCallbacks()
+    {
+        var (proof, unsecured) = Split(await DeriveW3cAsync(false, ContextA));
+        byte[] expectation = [.. ContextA];
+        var suite = new Bbs2023Cryptosuite(new HookedVdlCanonicalizer(() => expectation[0] = 0));
+
+        var result = suite.VerifyProofWithPseudonymContext(unsecured, proof, IssuerKey(), expectation);
+
+        result.Verified.Should().BeTrue(string.Join("; ", result.Problems.Select(p => p.Message)));
+        result.PseudonymContext.Should().Equal(ContextA);
+        expectation[0].Should().Be(0, "the caller's canonicalizer ran and changed the caller's array");
+    }
+
+    private sealed class HookedVdlCanonicalizer(Action during) : IRdfCanonicalizer
+    {
+        private readonly RdfcDocumentCanonicalizer _inner = new(new VdlLoader());
+
+        public byte[] CanonicalizeJsonLd(JsonElement document, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
+        {
+            during();
+            return _inner.CanonicalizeJsonLd(document, hashAlgorithm);
+        }
+
+        public string CanonicalizeNQuads(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
+        {
+            during();
+            return _inner.CanonicalizeNQuads(nQuads, hashAlgorithm);
+        }
+
+        public IReadOnlyDictionary<string, string> CanonicalizeNQuadsToMap(string nQuads, RdfCanonicalizationHashAlgorithm hashAlgorithm = RdfCanonicalizationHashAlgorithm.Sha256)
+        {
+            during();
+            return _inner.CanonicalizeNQuadsToMap(nQuads, hashAlgorithm);
+        }
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(BothFeatures))]
+    public async Task AnInvalidEntropyIsRefusedBeforeTheDocumentIsProcessed(bool holderBinding)
+    {
+        // The document is also over the profile cap; the entropy is the input fault reported, before the document is
+        // transformed (ValidateBaseProofRequest runs before PrepareBaseProof).
+        var (sk, hmac) = KeyMaterial();
+        var overCap = OverCap(License());
+        Task<DataIntegrityProof> Create() => holderBinding
+            ? Suite().CreateHolderBindingPseudonymBaseProofAsync(overCap, LicenseOptions(), sk, hmac, Pointers("licenseMandatory.json"), W3cCommitment(true), new byte[32])
+            : Suite().CreatePseudonymBaseProofAsync(overCap, LicenseOptions(), sk, hmac, Pointers("licenseMandatory.json"), W3cCommitment(false), new byte[32]);
+
+        await FluentActions.Awaiting(Create).Should().ThrowAsync<ProofGenerationException>().WithMessage("The signer_nym_entropy must be 32 bytes*");
+    }
+
+    [BbsFact]
+    public async Task BothBaseVerifiersReadAHandleAsThePseudonymStateTheirParameterNames()
+    {
+        // A handle that implements both NetCrypto interfaces: the parameter type, not the runtime type, selects the
+        // feature, for the sync and async verifiers alike (adversarial pass 1).
+        var pseudonymBase = await IssueW3cAsync(false);
+        var dual = new DualHandle();
+
+        FluentActions.Invoking(() => Suite().VerifyPseudonymBaseProof(pseudonymBase, IssuerKey(), dual))
+            .Should().Throw<ArgumentException>().WithParameterName("commitment");
+        await FluentActions.Awaiting(() => Suite().VerifyPseudonymBaseProofAsync(pseudonymBase, IssuerResolver(), dual))
+            .Should().ThrowAsync<ArgumentException>().WithParameterName("commitment");
+        AssertReason(Suite().VerifyPseudonymBaseProof(HB("addSignedSDBase.json"), IssuerKey(), dual).ProofResults.Single(),
+            ProofProblemCodes.UnexpectedBbsFeature, "The proofValue is not a valid bbs-2023 base proof.");
+        AssertReason((await Suite().VerifyPseudonymBaseProofAsync(HB("addSignedSDBase.json"), IssuerResolver(), dual)).ProofResults.Single(),
+            ProofProblemCodes.UnexpectedBbsFeature, "The proofValue is not a valid bbs-2023 base proof.");
+    }
+
+    [BbsFact]
+    public async Task DerivationChecksTheContextBeforeReadingTheHandle()
+    {
+        var secured = await IssueW3cAsync(false);
+
+        FluentActions.Invoking(() => Suite().DerivePseudonymProof(secured, [], PresentationHeader, new ThrowingProfileHandle(), Array.Empty<byte>()))
+            .Should().Throw<ProofGenerationException>().WithMessage("The pseudonym context must be 1 byte through 1 MiB.");
+        FluentActions.Invoking(() => Suite().DerivePseudonymProof(secured, [], PresentationHeader, new ThrowingProfileHandle(), ContextA))
+            .Should().Throw<InvalidOperationException>().WithMessage("profile read");
+    }
+
+    private sealed class DualHandle : IBbsPseudonymCommitment, IBbsHolderBindingCommitment
+    {
+        public BbsPseudonymProfile Profile => BbsPseudonymProfile.Pseudonym;
+
+        public byte[] CommitmentWithProof => new byte[144];
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class ThrowingProfileHandle : IBbsPseudonymCommitment
+    {
+        public BbsPseudonymProfile Profile => throw new InvalidOperationException("profile read");
+
+        public byte[] CommitmentWithProof => new byte[144];
+
+        public void Dispose()
+        {
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private const string Alias = "issuer";

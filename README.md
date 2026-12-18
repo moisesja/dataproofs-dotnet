@@ -279,6 +279,7 @@ using var request = nym.CreatePseudonymCommitment(nymSecret);
 var entropy = nym.CreatePseudonymIssuerEntropy();
 var proof = await suite.CreatePseudonymBaseProofAsync(document, options, issuerKey, hmacKey, mandatory,
     request.CommitmentWithProof, entropy);
+// the issuer sends the document with this proof (credential) to the holder
 
 // Holder: check the received credential with its own state, then present to verifier A.
 var context = "https://verifier-a.example/"u8.ToArray();
@@ -295,7 +296,9 @@ var pseudonym = result.ProofResults[0].Pseudonym;
 text identifier as its UTF-8 encoding. It is carried in the derived proof, which is verified against it. A verified
 result carries `Pseudonym` and `PseudonymContext`. With `ExpectedPseudonymContext`, both pipeline entry points refuse
 a proof that verifies without a pseudonym for exactly that context, with the reason `PSEUDONYM_CONTEXT_MISMATCH`;
-`VerifyProofWithPseudonymContext` does the same for a single proof. Read a pseudonym only together with its context:
+`VerifyProofWithPseudonymContext` does the same for a single proof, without checking the presentation header: compare
+the result's `PresentationHeader` with your challenge yourself, or use the pipeline. Read a pseudonym only together
+with its context:
 a verifier that does not require its own context can be shown a pseudonym made for another one. A pseudonym identifies
 a presenter within a context; it does not prove freshness, so require a fresh presentation header too. A proof `id` the
 issuer signs, or a revealed statement that identifies the subject, links presentations whatever the pseudonym (BBS

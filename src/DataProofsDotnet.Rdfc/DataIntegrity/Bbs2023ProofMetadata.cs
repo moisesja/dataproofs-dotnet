@@ -12,7 +12,7 @@ public enum Bbs2023ProofKind
 
 /// <summary>
 /// The <c>bbs-2023</c> feature a proof value's header selects (the specification's <c>featureOption</c>, Data Integrity
-/// BBS Cryptosuites §3.2.2 and §3.2.4). Later releases may add members for the other optional features.
+/// BBS Cryptosuites §3.2.2 and §3.2.4): the baseline and the three optional features of §4.
 /// </summary>
 public enum Bbs2023Feature
 {

@@ -55,7 +55,8 @@ commitment with the key in the store (`CreatePseudonymBaseProofAsync`); the base
 holder. The holder checks the credential with `VerifyPseudonymBaseProofAsync` and `VerifyPseudonymBaseProof`, and
 derives with `DerivePseudonymProof` for a context. The verifier chooses the context, here its origin as UTF-8 bytes,
 and sends it with a fresh presentation header; the verifier sets `ExpectedPseudonymContext` and
-`ExpectedPresentationHeader`, or passes the context to `VerifyProofWithPseudonymContext`. The result's `Pseudonym`
+`ExpectedPresentationHeader`, or passes the context to `VerifyProofWithPseudonymContext` and compares the result's
+`PresentationHeader` with the challenge, which that method does not check. The result's `Pseudonym`
 identifies the holder at that verifier only together with its `PseudonymContext`, which the expectation compares, so
 never read the pseudonym without requiring the context. A pseudonym does not prove freshness, which is why the header
 is required too. The sample's two presentations to verifier A carry the same pseudonym and the one to verifier B

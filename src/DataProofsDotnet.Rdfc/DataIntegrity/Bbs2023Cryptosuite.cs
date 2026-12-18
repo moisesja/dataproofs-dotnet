@@ -963,7 +963,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             ? BbsPseudonymProfile.HolderBindingPseudonym
             : BbsPseudonymProfile.Pseudonym;
 
-    // The raw-key pseudonym signature. NetCrypto names the commitment or the entropy when it refuses one.
+    // The raw-key pseudonym signature. NetCrypto names the commitment when it refuses one; the entropy was checked when
+    // the request was validated, with NetCrypto's own rule (32 bytes, a scalar in [1, r)).
     private byte[] SignPseudonym(byte[] privateKey, BaseProofRequest request, BaseProofInput input)
         => SignPseudonymCatching(() => PseudonymProvider.SignPseudonym(
             privateKey, ProfileOf(request.Feature), request.Commitment, request.SignerNymEntropy, input.Messages, input.BbsHeader));
@@ -977,10 +978,6 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         catch (ArgumentException ex) when (ex.ParamName == "commitmentWithProof")
         {
             throw new ProofGenerationException(InvalidPseudonymCommitment, ex);
-        }
-        catch (ArgumentException ex) when (ex.ParamName == "issuerEntropy")
-        {
-            throw new ProofGenerationException(InvalidSignerNymEntropy, ex);
         }
     }
 
@@ -1273,7 +1270,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, holderHandle: null, cancellationToken);
+        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, binding: null, pseudonym: null, cancellationToken);
     }
 
     /// <summary>
@@ -1364,7 +1361,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentNullException.ThrowIfNull(holderCommitment);
-        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, holderCommitment, cancellationToken);
+        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, holderCommitment, pseudonym: null, cancellationToken);
     }
 
     /// <summary>
@@ -1444,13 +1441,14 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     {
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentNullException.ThrowIfNull(pseudonymCommitment);
-        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, pseudonymCommitment, cancellationToken);
+        return VerifyBaseProofCoreAsync(securedDocument, resolver, options, binding: null, pseudonymCommitment, cancellationToken);
     }
 
-    // The holder's handle, if any, is read after the document is copied.
+    // The holder's handle, if any, is read after the document is copied. The public method's parameter type, not the
+    // handle's runtime type, decides which feature it holds state for.
     private async Task<DocumentVerificationResult> VerifyBaseProofCoreAsync(
         JsonElement securedDocument, IVerificationMethodResolver resolver, ProofVerificationOptions? options,
-        object? holderHandle, CancellationToken cancellationToken)
+        IBbsHolderBindingCommitment? binding, IBbsPseudonymCommitment? pseudonym, CancellationToken cancellationToken)
     {
         var (document, refused) = SingleBaseProofDocument(securedDocument);
         if (refused is not null)
@@ -1460,7 +1458,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         try
         {
-            var holder = HolderState.From(holderHandle);
+            var holder = pseudonym is not null ? HolderState.Of(pseudonym)
+                : binding is not null ? HolderState.Of(binding)
+                : HolderState.None;
             return await CreateBaseVerificationPipeline(holder)
                 .VerifyAsync(document, resolver, options, cancellationToken).ConfigureAwait(false);
         }
@@ -1488,12 +1488,6 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         public static HolderState Of(IBbsHolderBindingCommitment binding) => new(Bbs2023Feature.HolderBinding, binding);
 
-        public static HolderState From(object? handle) => handle switch
-        {
-            IBbsHolderBindingCommitment binding => Of(binding),
-            IBbsPseudonymCommitment pseudonym => Of(pseudonym),
-            _ => None,
-        };
 
         public static HolderState Of(IBbsPseudonymCommitment pseudonym) => pseudonym.Profile switch
         {
@@ -1541,19 +1535,22 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     }
 
     /// <summary>
-    /// Inspects a <c>bbs-2023</c> proof value, baseline or anonymous holder binding, without verifying it.
+    /// Inspects a <c>bbs-2023</c> proof value, baseline or of an optional feature (anonymous holder binding, pseudonyms,
+    /// pseudonyms with holder binding), without verifying it.
     /// </summary>
     /// <remarks>
     /// The mandatory pointers are listed in the order the proof value gives them. A proof value carrying a pointer
     /// that RFC 6901 does not allow is not parsed. After <see cref="VerifyBaseProof"/> or
-    /// <see cref="VerifyBaseProofAsync"/> succeeds, or for a holder-binding base proof
-    /// <see cref="VerifyHolderBindingBaseProof"/> or <see cref="VerifyHolderBindingBaseProofAsync"/>, the pointers select, in the verified document, exactly the
+    /// <see cref="VerifyBaseProofAsync"/> succeeds, for a holder-binding base proof
+    /// <see cref="VerifyHolderBindingBaseProof"/> or <see cref="VerifyHolderBindingBaseProofAsync"/>, or for a pseudonym
+    /// base proof <see cref="VerifyPseudonymBaseProof"/> or <see cref="VerifyPseudonymBaseProofAsync"/>, the pointers
+    /// select, in the verified document, exactly the
     /// mandatory statements the issuer signed. The signature covers those statements, not the pointer strings or
     /// their order, so a different list that selects the same statements also verifies.
     /// </remarks>
     /// <param name="proofValue">The proof value to parse.</param>
     /// <param name="metadata">The proof kind, its feature and any mandatory pointers when parsing succeeds.</param>
-    /// <returns><see langword="true"/> if a baseline or holder-binding proof value could be parsed.</returns>
+    /// <returns><see langword="true"/> if a baseline, holder-binding or pseudonym proof value could be parsed.</returns>
     public static bool TryGetProofMetadata(
         string? proofValue, [NotNullWhen(true)] out Bbs2023ProofMetadata? metadata)
         => Bbs2023ProofValue.TryReadMetadata(proofValue, out metadata);
@@ -1972,19 +1969,19 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         var context = pseudonymCommitment is null ? null : pseudonymContext.ToArray();
         var pointers = JsonInputCheck.OwnedArray(selectivePointers);
 
-        // A pseudonym handle's profile selects the feature; read after the other inputs are copied.
+        // NetCrypto refuses another length with an ArgumentException; a holder input fault is this method's exception.
+        if (context is not null && (context.Length == 0 || context.Length > MaxPseudonymContextLength))
+        {
+            throw new ProofGenerationException("The pseudonym context must be 1 byte through 1 MiB.");
+        }
+
+        // A pseudonym handle's profile selects the feature; read after the other inputs are copied and checked.
         if (pseudonymCommitment is not null)
         {
             holder = HolderState.Of(pseudonymCommitment);
         }
 
         var feature = holder.Feature;
-
-        // NetCrypto refuses another length with an ArgumentException; a holder input fault is this method's exception.
-        if (context is not null && (context.Length == 0 || context.Length > MaxPseudonymContextLength))
-        {
-            throw new ProofGenerationException("The pseudonym context must be 1 byte through 1 MiB.");
-        }
 
         if (securedBaseDocument.ValueKind != JsonValueKind.Object)
         {
