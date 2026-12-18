@@ -82,15 +82,15 @@ public static class VcCose
             return CoseSign1VerificationResult.Fail(failure);
         }
 
-        if (message.Type != EnvelopeType || !message.TypeIsProtected)
+        if (message.TypeIsUnprotected || message.Type != EnvelopeType || !message.TypeIsProtected)
         {
             return CoseSign1VerificationResult.Fail(
                 CoseVerificationErrorCode.InvalidType,
-                message.Type is null
-                    ? $"VC-JOSE-COSE requires the typ (16) protected header \"{EnvelopeType}\"; the header is absent."
-                    : message.TypeIsProtected
-                        ? $"VC-JOSE-COSE requires the typ (16) protected header \"{EnvelopeType}\"; found \"{message.Type}\"."
-                        : "VC-JOSE-COSE requires the typ (16) header to be integrity-protected; it was found in the unprotected bucket.",
+                message.TypeIsUnprotected
+                    ? "VC-JOSE-COSE requires the typ (16) header to be integrity-protected; it was found in the unprotected bucket."
+                    : message.Type is null
+                        ? $"VC-JOSE-COSE requires the typ (16) protected header \"{EnvelopeType}\"; the header is absent."
+                        : $"VC-JOSE-COSE requires the typ (16) protected header \"{EnvelopeType}\"; found \"{message.Type}\".",
                 message);
         }
 

@@ -154,6 +154,15 @@ public static class CoseSign1
                 message);
         }
 
+        if (message.AlgorithmId is null && message.AlgorithmText is null && !message.AlgorithmValueInvalid)
+        {
+            return CoseSign1VerificationResult.Fail(
+                CoseVerificationErrorCode.MissingAlgorithm,
+                "No algorithm (1) header parameter is present.",
+                message);
+        }
+
+        // From here on alg is in the protected bucket, as an integer, a text string or another type.
         if (message.TypeIsUnprotected)
         {
             // RFC 9596 §2: "The 'typ' parameter MUST NOT be present in unprotected headers."
@@ -164,21 +173,13 @@ public static class CoseSign1
                 message);
         }
 
-        if (message.AlgorithmText is not null || message.AlgorithmValueInvalid)
+        if (message.AlgorithmId is not { } algorithmId)
         {
             return CoseSign1VerificationResult.Fail(
                 CoseVerificationErrorCode.UnsupportedAlgorithm,
                 message.AlgorithmText is not null
                     ? $"COSE algorithm \"{message.AlgorithmText}\" is not in the supported set (EdDSA -8, ES256 -7, ES384 -35, ES256K -47)."
                     : "The algorithm (1) header value is neither an integer nor a text string.",
-                message);
-        }
-
-        if (message.AlgorithmId is not { } algorithmId)
-        {
-            return CoseSign1VerificationResult.Fail(
-                CoseVerificationErrorCode.MissingAlgorithm,
-                "No algorithm (1) header parameter is present.",
                 message);
         }
 

@@ -201,15 +201,25 @@ public sealed class CoseSign1RoundTripTests
     /// result (the same code as the opposite mismatch) and never verifies the embedded payload in
     /// place of the caller's, even when the two are byte-identical.
     /// </summary>
+    /// <remarks>
+    /// A <see langword="null"/> <c>byte[]</c> assigned to the option converts to an empty, non-null
+    /// value (the implicit conversion to <see cref="ReadOnlyMemory{T}"/>), which counts as supplied.
+    /// </remarks>
     [Theory]
     [InlineData("same bytes as the embedded payload")]
     [InlineData("different bytes")]
+    [InlineData("a null byte array")]
     public async Task SupplyingDetachedPayloadForEmbeddedMessageFailsVerification(string detached)
     {
         KeyPair keyPair = TestCose.KeyGenerator.Generate(KeyType.P256);
         var signer = new KeyPairSigner(keyPair, TestCose.Crypto);
         byte[] encoded = await CoseSign1.SignAsync(Payload, signer, new CoseSign1SignOptions { Algorithm = CoseAlgorithm.ES256 });
-        byte[] detachedPayload = detached.StartsWith("same", StringComparison.Ordinal) ? Payload : "Different payload."u8.ToArray();
+        byte[]? detachedPayload = detached switch
+        {
+            "same bytes as the embedded payload" => Payload,
+            "different bytes" => "Different payload."u8.ToArray(),
+            _ => null,
+        };
 
         CoseSign1VerificationResult result = CoseSign1.Verify(
             encoded,

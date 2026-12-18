@@ -392,14 +392,17 @@ public sealed class CoseHeaderBucketTests
         { EntryPoint.Cwt, TagForm.Untagged, "text" },
 
         // VC-JOSE-COSE already refused an unprotected typ with InvalidType; pinned here so the
-        // three entry points keep one code for it.
+        // three entry points keep one code for it, and its message names the bucket for any value.
         { EntryPoint.VcCose, TagForm.Tagged, "text" },
+        { EntryPoint.VcCose, TagForm.Tagged, "unsigned integer" },
     };
 
     /// <summary>
-    /// typ in the unprotected bucket fails with InvalidType at every verify entry point, whatever
-    /// its value (RFC 9596 §2 allows a text media type or a CoAP content-format integer). The
-    /// control carries the same typ in the protected bucket and verifies.
+    /// typ in the unprotected bucket fails with InvalidType at every verify entry point, for both
+    /// value forms RFC 9596 §2 defines (a text media type or a CoAP content-format integer). The
+    /// control carries the same typ in the protected bucket and verifies (except an integer typ
+    /// under VC-JOSE-COSE, which requires the text value). Other value types are
+    /// covered by <see cref="TypeInUnprotectedBucketFailsWhateverItsValue"/>.
     /// </summary>
     [Theory]
     [MemberData(nameof(UnprotectedTypeCases))]
@@ -413,22 +416,86 @@ public sealed class CoseHeaderBucketTests
         verified.Should().BeFalse();
         failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidType);
         failure.Message.Should().Contain("unprotected bucket");
+        if (entryPoint == EntryPoint.VcCose && typ is long)
+        {
+            return; // VC-JOSE-COSE requires the text value application/vc+cose, so no integer typ verifies there.
+        }
+
         (bool controlVerified, CoseVerificationFailure? controlFailure) = Verify(entryPoint, control, KeyType.Ed25519, EdKey.PublicKey);
         controlVerified.Should().BeTrue(controlFailure?.Message);
     }
 
     /// <summary>
-    /// Check order: the crit (2) checks and the alg bucket check come before the typ bucket
-    /// check, and the typ bucket check comes before the alg value check.
+    /// The typ bucket check does not depend on the value: values RFC 9596 does not define, and a
+    /// non-preferred encoding of label 16, are refused in the unprotected bucket all the same.
+    /// </summary>
+    [Theory]
+    [InlineData("byte string")]
+    [InlineData("negative integer")]
+    [InlineData("null")]
+    [InlineData("map")]
+    [InlineData("floating-point value")]
+    [InlineData("chunked text")]
+    [InlineData("label encoded as 0x18 0x10")]
+    public async Task TypeInUnprotectedBucketFailsWhateverItsValue(string valueKind)
+    {
+        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa)), writer =>
+        {
+            writer.WriteStartMap(1);
+            if (valueKind.StartsWith("label", StringComparison.Ordinal))
+            {
+                writer.WriteEncodedValue(new byte[] { 0x18, 0x10 }); // 16, not in preferred form
+                writer.WriteTextString("application/example+cose");
+            }
+            else
+            {
+                writer.WriteInt64(TypLabel);
+                switch (valueKind)
+                {
+                    case "byte string": writer.WriteByteString([0x01]); break;
+                    case "negative integer": writer.WriteInt64(-1); break;
+                    case "null": writer.WriteNull(); break;
+                    case "map": writer.WriteStartMap(0); writer.WriteEndMap(); break;
+                    case "floating-point value": writer.WriteDouble(1.5); break;
+                    default:
+                        writer.WriteStartIndefiniteLengthTextString();
+                        writer.WriteTextString("application/");
+                        writer.WriteTextString("example+cose");
+                        writer.WriteEndIndefiniteLengthTextString();
+                        break;
+                }
+            }
+
+            writer.WriteEndMap();
+        });
+
+        CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+
+        result.Verified.Should().BeFalse(valueKind);
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidType, valueKind);
+    }
+
+    /// <summary>
+    /// Check order: the crit (2) checks and the check that alg is in the protected bucket (absent
+    /// or unprotected both fail it) come before the typ bucket check, and the typ bucket check
+    /// comes before the alg value check.
     /// </summary>
     [Theory]
     [InlineData("crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader)]
     [InlineData("alg also unprotected", CoseVerificationErrorCode.MissingAlgorithm)]
+    [InlineData("protected bucket empty (h'')", CoseVerificationErrorCode.MissingAlgorithm)]
+    [InlineData("protected bucket empty (h'a0')", CoseVerificationErrorCode.MissingAlgorithm)]
     [InlineData("protected alg unsupported", CoseVerificationErrorCode.InvalidType)]
     [InlineData("protected alg is text", CoseVerificationErrorCode.InvalidType)]
     public async Task TypeBucketCheckOrder(string otherDefect, CoseVerificationErrorCode expected)
     {
         var writer = new CborWriter(CborConformanceMode.Lax);
+        byte[]? emptyProtected = otherDefect switch
+        {
+            "protected bucket empty (h'')" => [],
+            "protected bucket empty (h'a0')" => [0xA0],
+            _ => null,
+        };
         switch (otherDefect)
         {
             case "crit lists an unknown label":
@@ -471,7 +538,7 @@ public sealed class CoseHeaderBucketTests
                 w.WriteEndMap();
             }
             : UnprotectedTypeAndKid("application/example+cose");
-        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, writer.Encode(), unprotected);
+        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, emptyProtected ?? writer.Encode(), unprotected);
 
         CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
 
