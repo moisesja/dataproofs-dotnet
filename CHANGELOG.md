@@ -423,17 +423,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`bbs-2023` selection copies only non-blank node identifiers** (VC Data Integrity 1.1 §4.7.14 step 2).
   `DeriveProof`, `DeriveProofById` and the experimental `DeriveHolderBindingProof` and `DerivePseudonymProof` (both
-  pseudonym features) now leave the blank node identifier
-  (`_:…`, spelled `id` or `@id`, or, with the built-in canonicalizer, an alias of `@id`) of a node on a JSON Pointer's
-  path out of the reveal document, where 2.1.0 copied one spelled `id` or `@id`. Two kinds are kept: one whose string
-  occurs elsewhere in the reveal, as when the reveal names one blank node in two places, which would otherwise become
-  two nodes; and the root's, when the root's selection has no type (an empty one included), so that a root that names
-  the graph it holds keeps naming it: JSON-LD reads a top-level object that holds only `@graph` as the default graph
-  (JSON-LD 1.1 API §9.1 `expand()` step 8.1). A root without a type keeps its identifier whether or not it holds
-  `@graph`; a VC or VP always has a type. Types, identifiers that are not blank node identifiers, a value selected whole (with all its
-  members, §4.7.15) and an identifier a pointer addresses are selected as before. Issuance and base-proof verification
-  select the same way for their consistency checks. The reveal canonicalizes to the same RDF dataset as before, base
-  proofs are unchanged, and reveals derived by 2.1.0 still verify.
+  pseudonym features) now leave a blank node identifier (`_:…`) of a node on a JSON Pointer's path out of the reveal
+  document, where 2.1.0 copied it. A node's identifier is its `@id` when it has one; otherwise it is its `id` or, with
+  the built-in canonicalizer, the alias of `@id` that canonicalizer resolves. With a caller's canonicalizer, which does
+  not resolve keyword roles, an `id` beside `@id` is an ordinary member, as the compact skolemizer reads it, and is
+  copied as before. Two kinds of identifier are kept: one whose string occurs elsewhere in the reveal, as when the
+  reveal names one blank node in two places, which would otherwise become two nodes; and the root's, when the root's
+  selection has no type (an empty one included), so that a root that names the graph it holds keeps naming it: JSON-LD
+  reads a top-level object that holds only `@graph` as the default graph (JSON-LD 1.1 API §9.1 `expand()` step 8.1). A
+  root without a type keeps its identifier whether or not it holds `@graph`; a VC or VP always has a type. Types,
+  identifiers that are not blank node identifiers, a value selected whole (with all its members, §4.7.15) and an
+  identifier a pointer addresses are selected as before. Issuance and base-proof verification select the same way for
+  their consistency checks. What is signed and revealed is unchanged, with either canonicalizer: a base proof issued
+  here is byte-identical to one issued before this change; a base proof issued before it, or by 2.1.0, verifies and
+  derives as it did before it; and the reveal has the same canonical N-Quads. Tests pin this for 24 documents, with
+  base proofs issued before this change and by 2.1.0 (`tests/fixtures/generated/bbs-2023-selection/`). Reveals derived
+  by 2.1.0 still verify.
   [PR #109](https://github.com/moisesja/dataproofs-dotnet/pull/109)
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
