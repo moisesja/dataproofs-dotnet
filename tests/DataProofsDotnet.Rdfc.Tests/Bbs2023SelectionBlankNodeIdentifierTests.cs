@@ -147,9 +147,7 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
 
     public enum Derivation { DeriveProof, DeriveProofById, DeriveHolderBindingProof }
 
-    // name, document, mandatory, selective, expected reveal, and the reveal derived before this change (proof and @context
-    // removed): by 749876e for every shape, and by 2.1.0 for every shape but two it refuses, the alias and the
-    // mandatory-only disclosure
+    // name, document, mandatory, selective, expected reveal, and the reveal 749876e derived (proof and @context removed)
     private static readonly (string Name, string Document, string[] Mandatory, string[] Selective, string Expected, string Earlier)[] Shapes =
     [
         ("subject and nested id",

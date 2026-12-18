@@ -168,7 +168,7 @@ internal static class JsonPointer
     /// <summary>
     /// VC Data Integrity 1.1 §4.7.14 (createInitialSelection) step 2 copies a node's identifier onto its selection only
     /// when it is not a blank node identifier. Each one copied onto a node along a path is removed here, once every
-    /// pointer is selected, unless the same string occurs elsewhere in the selection: there the identifier is what
+    /// pointer is selected, unless the same string occurs elsewhere in the selection: there the identifier can be what
     /// makes the places one node, and without it the selection would canonicalize to other statements. Counting every
     /// string in the selection, member names included, can only keep more of them.
     /// </summary>

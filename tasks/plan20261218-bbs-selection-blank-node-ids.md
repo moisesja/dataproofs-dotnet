@@ -164,7 +164,9 @@ At `e39060f` (before the adversarial fix) and again after it:
 ## Adversarial review
 
 Pass 1, an independent sub-agent on `e39060f` (66 hand-built shapes and 380 generated ones, both canonicalizer paths,
-every entry point, head against `749876e` and the 2.1.0 packages). Each finding below was reproduced on head and base.
+every entry point, head against `749876e` and the 2.1.0 packages). I reproduced findings 1 and 3 on head and base and
+checked 2, 4 and 5 against the text and the code (issuance, base verification and derivation each call `Group`); the
+surviving mutant in 6 is as reported.
 
 | # | Finding | Severity | Introduced? | Disposition |
 | --- | --- | --- | --- | --- |
@@ -174,5 +176,20 @@ every entry point, head against `749876e` and the 2.1.0 packages). Each finding 
 | 4 | The CHANGELOG named only the derive methods; issuance and base verification select the same way for their checks | P3 | yes | Added |
 | 5 | The class XML remark omitted the value selected whole and the identifier a pointer addresses | P3 | yes | Reworded, with the root rule |
 | 6 | No test covered graph objects; a mutant counting before `@context` is copied survived | P3 | – | Graph roots tested. The mutant differs only when the context holds a string equal to the label without the selection's data referring to it, such as an unused term; a term used to name a blank node is refused before selection (reported, the generated case `P2`). Both outputs have the same statements, so no test pins the conservative one |
+
+## Claim audit
+
+| Claim | Where | Kind | Evidence | Verdict |
+| --- | --- | --- | --- | --- |
+| The three derive methods leave out a path node's blank identifier spelled `id`, `@id` or (built-in canonicalizer) an alias of `@id` | CHANGELOG, PRD, XML remark | behaviour × 3 entry points | `Reveal_LeavesOutBlankNodeIdentifiersOnPathNodes` (5 shapes × 3 methods), `ExpandedLayout_*`, unit cases | holds |
+| 2.1.0 copied one spelled `id` or `@id` | CHANGELOG | behaviour | the 2.1.0 packages in the reproduction table; 2.1.0 refuses the alias shape | narrowed (was "copied it", aliases included) |
+| One whose string occurs elsewhere in the reveal is kept; a shared node would otherwise become two | CHANGELOG, PRD, XML remark | behaviour | `Reveal_KeepsABlankNodeIdentifierItNamesInMoreThanOnePlace` (4 shapes × 3 methods, removing it fails verification), unit cases incl. a string value and a member name | narrowed ("because leaving them out would change the statements" was overbroad for a label that only appears as data) |
+| The root's is kept when its selection has no type; JSON-LD reads a top-level object holding only `@graph` as the default graph | CHANGELOG, PRD, XML remark | behaviour + citation | JSON-LD 1.1 API §9.1 `expand()` step 8.1, read at the W3C Recommendation (list position 8.1 counted); `Reveal_KeepsTheIdentifierOfARootWithoutATypeThatNamesItsGraph` (3 shapes × 3 methods × 2 canonicalizer paths, base verification included), unit cases | holds |
+| Types, non-blank identifiers, a value selected whole and an identifier a pointer addresses are selected as before | CHANGELOG, PRD, XML remark | behaviour | unit cases at the shared `SelectJsonLd` (each passes on `749876e` except where a path node's blank identifier is in the expectation) | holds |
+| Issuance and base verification select the same way for their checks | CHANGELOG | code fact | `PrepareBaseProof`, `PrepareBaseVerification` and `CreateDisclosureData` call `Group` | holds |
+| The reveal canonicalizes to the same RDF dataset as before | CHANGELOG | scope | 36 reveals over 18 shapes byte-identical to `749876e`; the live test's canonical comparison; the adversary's generated corpus (reported) | holds, scoped by those runs |
+| Base proofs are unchanged | CHANGELOG | scope | 18 deterministic base proofs byte-identical; the W3C base vector test; the adversary's corpus (reported) | holds, scoped by those runs |
+| Reveals derived by 2.1.0 still verify | CHANGELOG | behaviour | 11 reveals from the 2.1.0 packages and 36 from `749876e` verify on the current code; the live test verifies each earlier reveal | holds |
+| The test's earlier reveals are what `749876e` derived | test comment | fact | the revert run printed all 15 (5 shapes × 3 methods), equal to the strings | holds (2.1.0 removed from the comment) |
 
 ## Review
