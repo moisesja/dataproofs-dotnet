@@ -1,7 +1,7 @@
 # Samples coverage report (FR-21 / AC-9)
 
-- Public members across 6 packages: **665**
-- Covered by at least one sample: **662**
+- Public members across 6 packages: **678**
+- Covered by at least one sample: **675**
 - Allowlisted (excused, with justification): **3**
 - Uncovered: **0**
 
@@ -165,6 +165,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofGenerationError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofTransformationError`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.ProofVerificationError`
+- `DataProofsDotnet.DataIntegrity.ProofProblemCodes.PseudonymContextMismatch`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnexpectedBbsFeature`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnexpectedProofKind`
 - `DataProofsDotnet.DataIntegrity.ProofProblemCodes.UnsupportedBbsFeature`
@@ -181,6 +182,7 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedDomain`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPresentationHeader`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedProofPurpose`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPseudonymContext`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.KnownContexts`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.RequireHolderBinding`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationOptions.VerificationTime`
@@ -192,6 +194,8 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.PresentationHeader`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Problems`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Proof`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Pseudonym`
+- `DataProofsDotnet.DataIntegrity.ProofVerificationResult.PseudonymContext`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Success`
 - `DataProofsDotnet.DataIntegrity.ProofVerificationResult.Verified`
 - `DataProofsDotnet.DataIntegrity.ResolvedVerificationMethod (type)`
@@ -613,14 +617,20 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateHolderBindingBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateHolderBindingBaseProofAsync`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateHolderBindingPseudonymBaseProofAsync`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateHolderBindingPseudonymBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateProofAsync`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreatePseudonymBaseProofAsync`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreatePseudonymBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CreateWithProofMessageLimit`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.CryptosuiteName`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveHolderBindingProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DeriveProofById`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.DerivePseudonymProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsHolderBindingAvailable`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.IsPseudonymAvailable`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.Name`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.TryGetProofMetadata`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyBaseProof`
@@ -629,6 +639,9 @@ Samples directory: `samples` · Allowlist: `tasks/samples-coverage/allowlist.txt
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyHolderBindingBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProof`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPresentationHeader`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyProofWithPseudonymContext`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyPseudonymBaseProof`
+- `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Cryptosuite.VerifyPseudonymBaseProofAsync`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023Feature (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofKind (type)`
 - `DataProofsDotnet.Rdfc.DataIntegrity.Bbs2023ProofMetadata (type)`

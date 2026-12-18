@@ -58,6 +58,7 @@
     <!-- Share the Data Integrity timestamp validator with Core's JCS and pipeline paths. -->
     <Compile Include="../DataProofsDotnet.Core/Internal/XmlDateTimeStamp.cs" Link="Internal/XmlDateTimeStamp.cs" />
     <Compile Include="../DataProofsDotnet.Core/Internal/PresentationHeaderVerification.cs" Link="Internal/PresentationHeaderVerification.cs" />
+    <Compile Include="../DataProofsDotnet.Core/Internal/PseudonymContextVerification.cs" Link="Internal/PseudonymContextVerification.cs" />
   </ItemGroup>
 
 </Project>
