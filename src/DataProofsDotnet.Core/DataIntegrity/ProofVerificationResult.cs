@@ -65,7 +65,6 @@ public sealed record ProofVerificationResult
 
     private readonly ByteContent _pseudonymContext;
 
-
     /// <summary>The problems that caused verification to fail; empty on success.</summary>
     public IReadOnlyList<ProofProblem> Problems { get; init; } = [];
 
