@@ -290,14 +290,26 @@ internal static class CborEncodingVariants
     private static readonly string[] DerivedComponents =
         ["bbsProof", "compressedLabelMap", "mandatoryIndexes", "selectiveIndexes", "presentationHeader", "lengthBBSMessages"];
 
+    // The pseudonym layouts (issue #74): the base adds signer_nym_entropy; the derived value carries nym_domain and the
+    // pseudonym before lengthBBSMessages.
+    private static readonly string[] PseudonymBaseComponents = [.. BaseComponents, "signer_nym_entropy"];
+
+    private static readonly string[] PseudonymDerivedComponents =
+        ["bbsProof", "compressedLabelMap", "mandatoryIndexes", "selectiveIndexes", "presentationHeader", "nym_domain", "pseudonym", "lengthBBSMessages"];
+
     /// <summary>The bytes of a proof value, header included, decoded up to the library's 1 MiB proof value limit.</summary>
     public static byte[] Decode(string proofValue)
         => Multibase.TryDecode(proofValue, out var bytes, out var encoding, 1024 * 1024) && encoding == MultibaseEncoding.Base64Url
             ? bytes
             : throw new FormatException("Not a multibase base64url-no-pad value.");
 
-    public static IReadOnlyList<string> ComponentsOf(string proofValue)
-        => Decode(proofValue)[2] is 0x02 or 0x04 ? BaseComponents : DerivedComponents;
+    public static IReadOnlyList<string> ComponentsOf(string proofValue) => Decode(proofValue)[2] switch
+    {
+        0x02 or 0x04 => BaseComponents,
+        0x06 or 0x08 => PseudonymBaseComponents,
+        0x07 or 0x09 => PseudonymDerivedComponents,
+        _ => DerivedComponents,
+    };
 
     public static CborItem Payload(string proofValue)
     {
