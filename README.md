@@ -15,14 +15,26 @@ families defined by the W3C and IETF securing-mechanism landscape.
 All cryptography routes through [NetCrypto](https://github.com/OpaqAI/crypto-dotnet); all
 multiformats (multibase, multicodec, `Multikey`) and JCS through
 [NetCid](https://github.com/OpaqAI/net-cid). Keys held in a NetCrypto key store (`ICapableKeyStore`)
-are never exported — signing accepts an `ISigner`, such as one the store creates, and JWE ECDH key
-agreement accepts an opaque `IEcdhKey`, never raw private bytes. `bbs-2023`, whose multi-message signature no `ISigner` can
-produce, issues through a NetCrypto `ICapableKeyStore`
-(a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a `CreateHolderBindingBaseProofAsync` overload for the
-experimental holder binding); their other overloads, for a key held as bytes, are the two signing entry points that
-take raw private key material. JOSE key agreement takes an ECDH private key as bytes through `RawEcdhKey` and
-`JoseCryptoProvider.DeriveSharedSecret`. *(Corrected 2026-12-18: this sentence called the `bbs-2023` raw-key overload
-"the one entry point" taking raw private key material, which overlooked those JOSE key-agreement APIs.)*
+are never exported: signing accepts an `ISigner`, such as one the store creates, and JWE ECDH key agreement with a
+store-held key goes through an opaque `IEcdhKey` (`JweBuilder.BuildEcdh1PuA256KwAsync`, `JweParser.ParseAsync`,
+`JweParser.ParseCompactAsync`). `bbs-2023`, whose multi-message signature no `ISigner` can produce, issues through a
+NetCrypto `ICapableKeyStore` (a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a
+`CreateHolderBindingBaseProofAsync` overload for the experimental holder binding). The public entry points that take an
+asymmetric private key as a value are:
+
+- the other overloads of those two `Bbs2023Cryptosuite` methods, for a key held as bytes;
+- `RawEcdhKey` and `IJoseCryptoProvider.DeriveSharedSecret` (with its `JoseCryptoProvider` implementation), for an ECDH
+  private key as bytes;
+- `JweBuilder.BuildEcdh1PuA256Kw` (the sender's private JWK), `JweParser.ParseCompact` (the recipient's private ECDH
+  JWK) and `JweParser.Parse` (whose `IJweRecipientKeyResolver` returns the recipient's private ECDH JWKs), whose JWKs
+  carry the private key in `d`;
+- `JwkConversion.ToPrivateJwk`, which writes a NetCrypto `KeyPair`'s private key into a JWK.
+
+Symmetric keys are taken as values too: `A256KW` key-encryption JWKs (`JweBuilder.BuildA256Kw`,
+`JweBuilder.BuildCompactA256Kw`, `JweParser.ParseCompact`, `JweParser.Parse`) and the keys of the `IJoseCryptoProvider`
+primitives. *(Corrected 2026-12-18: this paragraph
+called the `bbs-2023` raw-key overload "the one entry point" taking raw private key material, which overlooked the JOSE
+key-agreement APIs; a second correction the same day added the JWK paths and `JwkConversion.ToPrivateJwk`.)*
 
 ## Getting started
 

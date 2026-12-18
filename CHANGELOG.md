@@ -120,6 +120,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Documentation correction: which public entry points take a private key as a value.** The README and PRD FR-2
+  named the `bbs-2023` raw-key overload as the one entry point taking raw private key material (2.1.0), then also the
+  JOSE `RawEcdhKey` and `DeriveSharedSecret`. They now list every public entry point that takes an asymmetric private
+  key as a value: the raw-key overloads of `Bbs2023Cryptosuite.CreateBaseProofAsync` and
+  `CreateHolderBindingBaseProofAsync`; `RawEcdhKey` and `IJoseCryptoProvider.DeriveSharedSecret` (with its
+  `JoseCryptoProvider` implementation); `JweBuilder.BuildEcdh1PuA256Kw`, `JweParser.ParseCompact` and `JweParser.Parse`,
+  whose JWKs carry the private key in `d`; and `JwkConversion.ToPrivateJwk`. The README notes that symmetric keys
+  (`A256KW` key-encryption JWKs and the `IJoseCryptoProvider` primitives' keys) are taken as values too. No behaviour
+  changes.
+
 - `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose
   `proofValue` would exceed the 1 MiB limit, then refused it. The size depends only on inputs known before signing, so
   every base-proof overload, raw-key and key-store, and the experimental holder-binding ones, now refuses such a proof
