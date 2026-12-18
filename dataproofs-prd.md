@@ -272,14 +272,15 @@ checks, the failure is `MissingAlgorithm`. A label in both buckets fails with `M
 `alg` in the protected bucket.
 
 `CoseSign1.Verify` and `Cwt.Verify` also refuse a `typ` (label 16) in the unprotected bucket, whatever
-its value (RFC 9596 §2: it "MUST NOT be present in unprotected headers"), with `InvalidType`, after the
-`crit` checks and the check that `alg` is in the protected bucket, and before the `alg` value.
+its value (RFC 9596 §2: it "MUST NOT be present in unprotected headers"), with `InvalidType`, after
+the `crit` checks and the check that `alg` is in the protected bucket, and before the `alg` value.
 `VcCose.Verify` refuses it earlier, in its own `typ` check, with the same code. `CoseSign1.Decode`
 reports a text `typ` from either bucket, and the signing APIs emit `typ` only in the protected bucket.
 RFC 9052 §3.1 sets no bucket for content type (label 3); verification accepts either, and
-`CoseSign1Message` reports it without saying which. When the message embeds a payload and the caller supplies a detached payload,
-`CoseSign1.Verify` fails with a result, never an exception: `PayloadMissing` once the header and
-algorithm checks pass, as for a detached message verified without one.
+`CoseSign1Message` reports it without saying which. When the message embeds a payload and the caller
+supplies a detached payload, `CoseSign1.Verify` fails with a result, never an exception:
+`PayloadMissing` once the header and algorithm checks pass, as for a detached message verified without
+one.
 
 ---
 

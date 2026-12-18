@@ -502,12 +502,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value, with `InvalidType`, the code `VcCose.Verify` already returns for it. They check it after
   the `crit` checks and the check that `alg` is in the protected header, and before the `alg` value.
   `CoseSign1.Decode` still reports a text `typ` from either header in `CoseSign1Message.Type`. RFC
-  9052 §3.1 sets no header for content type (label 3), and its handling does not change.
-  `CoseSign1Message.ContentType` does not say which header it came from, and only the protected
-  header is signed, so a consumer that relies on the content type should require it in the protected
-  header. Since 1.0.0 this library's signers have put `typ` only in the protected header. None of
-  the vendored cose-wg vectors, the RFC 9052 Appendix C and RFC 8392 Appendix A examples, or the W3C
-  VC-JOSE-COSE COSE examples whose bytes the specification shows carries a `typ`.
+  9052 §3.1 does not say which header carries the content type (label 3), and its handling does not
+  change. `CoseSign1Message.ContentType` does not say which header it came from, and only the
+  protected header is signed, so a consumer that relies on the content type should require it in the
+  protected header. Since 1.0.0 this library's signers have put `typ` only in the protected header.
+  None of the vendored cose-wg vectors, the RFC 9052 Appendix C and RFC 8392 Appendix A examples, or
+  the W3C VC-JOSE-COSE COSE examples whose bytes the specification shows carries a `typ`.
   [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
 ### Security
