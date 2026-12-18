@@ -81,9 +81,12 @@ public static class JwtHandler
         var now = options.CurrentTime ?? DateTimeOffset.UtcNow;
         var skew = options.ClockSkew;
 
+        // The skew is compared with the difference of two dates, never added to or subtracted from a
+        // date: any two DateTimeOffset values differ by less than TimeSpan.MaxValue, so this cannot
+        // overflow at the ends of the range, and it is the same comparison everywhere else.
         if (claims.ExpiresAt is { } exp)
         {
-            if (now > exp + skew)
+            if (now - exp > skew)
                 errors.Add($"EXPIRED: token expired at {exp:O} (clock skew {skew}).");
         }
         else if (options.RequireExpirationTime)
@@ -91,10 +94,10 @@ public static class JwtHandler
             errors.Add("MISSING_EXPIRATION: token has no 'exp' claim but the policy requires one.");
         }
 
-        if (claims.NotBefore is { } nbf && now < nbf - skew)
+        if (claims.NotBefore is { } nbf && nbf - now > skew)
             errors.Add($"NOT_YET_VALID: token not valid before {nbf:O} (clock skew {skew}).");
 
-        if (claims.IssuedAt is { } iat && now < iat - skew)
+        if (claims.IssuedAt is { } iat && iat - now > skew)
             errors.Add($"ISSUED_IN_FUTURE: token issued at {iat:O}, which is after the current time (clock skew {skew}).");
 
         if (options.ExpectedIssuer is { } iss && !string.Equals(claims.Issuer, iss, StringComparison.Ordinal))
