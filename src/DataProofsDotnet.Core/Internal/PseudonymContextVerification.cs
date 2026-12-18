@@ -11,8 +11,10 @@ internal static class PseudonymContextVerification
 {
     public static ProofVerificationResult Require(ProofVerificationResult result, byte[]? expected)
     {
+        // An empty expectation matches no proof: a pseudonym context is at least one byte (draft-05 §4.1, as NetCrypto
+        // enforces), whatever a registered suite reports.
         if (expected is null || !result.Verified
-            || (result.Pseudonym is not null && result.PseudonymContext is { } context
+            || (expected.Length > 0 && result.Pseudonym is not null && result.PseudonymContext is { } context
                 && CryptographicOperations.FixedTimeEquals(context, expected)))
         {
             return result;

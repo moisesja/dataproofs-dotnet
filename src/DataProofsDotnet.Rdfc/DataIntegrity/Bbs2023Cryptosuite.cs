@@ -1079,7 +1079,7 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
                     $"The pseudonym commitment must be {length} bytes, a BBS per-verifier linkability draft-05 commitment and its proof for {covers}."));
             }
 
-            // §3.3.2: the entropy is required for both pseudonym features, and only a scalar in [1, r) can be signed.
+            // §3.3.2: the entropy is required for both pseudonym features; NetCrypto 2.0.0 signs only a scalar in [1, r).
             if (!Bbs2023ProofValue.IsCanonicalNonzeroScalar(entropy))
             {
                 throw new ProofGenerationException(InvalidSignerNymEntropy);

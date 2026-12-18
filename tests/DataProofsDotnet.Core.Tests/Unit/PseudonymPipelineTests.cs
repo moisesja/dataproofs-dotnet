@@ -99,10 +99,13 @@ public sealed class PseudonymPipelineTests
     [Fact]
     public void AnEmptyExpectedContextMatchesNoProof()
     {
+        // Also when a registered suite reports an empty context (adversarial claim audit).
         var result = Pipeline.Verify(
-            Document(Proof("ctx:https://verifier-a.example/")), Key, new ProofVerificationOptions { ExpectedPseudonymContext = [] });
+            Document(Proof("ctx:https://verifier-a.example/"), Proof("ctx:")), Key, new ProofVerificationOptions { ExpectedPseudonymContext = [] });
 
-        result.ProofResults.Single().Problems.Single().Reason.Should().Be(ProofProblemCodes.PseudonymContextMismatch);
+        result.ProofResults.Should().HaveCount(2);
+        result.ProofResults.Should().OnlyContain(r => r.Problems.Single().Reason == ProofProblemCodes.PseudonymContextMismatch);
+        Pipeline.Verify(Document(Proof("ctx:")), Key).ProofResults.Single().PseudonymContext.Should().BeEmpty("positive control: the suite reports an empty context");
     }
 
     [Fact]

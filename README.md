@@ -263,7 +263,7 @@ NetCrypto 2.0.0 implements it. The proof values follow the layouts of the W3C Ca
 `signer_nym_entropy` as a sixth component; derived proofs `0xd95d07` and `0xd95d09` carry the context (`nym_domain`),
 the 48-byte pseudonym and `lengthBBSMessages` after the baseline's five components. That draft cites an earlier
 individual draft, and its published pseudonym test vectors use another layout (one header pair for both features, no
-`nym_domain`, a CBOR tag on the entropy; w3c/vc-di-bbs#216 and #217) and older cryptography, so they do not verify
+`nym_domain`, w3c/vc-di-bbs#216 and #217; and a CBOR tag on the entropy) and older cryptography, so they do not verify
 here; the pseudonym those vectors publish for their verifier id is reproduced. Drafts -06 and -07 changed the proof
 format again.
 
@@ -315,7 +315,7 @@ Limitations of NetCrypto 2.0.0 that callers see:
   and blinding factor, so the key-store overloads check the length of the signature the store returns, and the holder
   must verify the credential on receipt with `VerifyPseudonymBaseProof` or `VerifyPseudonymBaseProofAsync`.
 - **Checking a commitment needs a signing key.** The key-store overloads check the holder's commitment and the entropy
-  before calling the store by signing nothing under a throwaway key, which took about 3 to 4 ms on the development host
+  before calling the store by signing nothing under a throwaway key, which took about 3 ms on the development host
   (osx-arm64).
 - **Holder state is a NetCrypto handle** whose profile selects the feature; keep it, and with holder binding its
   holder-binding secret, undisposed until each call returns.

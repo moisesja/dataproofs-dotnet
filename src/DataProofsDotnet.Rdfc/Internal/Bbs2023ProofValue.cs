@@ -241,7 +241,7 @@ internal static class Bbs2023ProofValue
         0x53, 0xbd, 0xa4, 0x02, 0xff, 0xfe, 0x5b, 0xfe, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01,
     ];
 
-    /// <summary>Whether <paramref name="scalar"/> is a 32-byte big-endian scalar in [1, r), as draft-05 requires of
+    /// <summary>Whether <paramref name="scalar"/> is a 32-byte big-endian scalar in [1, r), as NetCrypto 2.0.0 requires of
     /// <c>signer_nym_entropy</c>.</summary>
     internal static bool IsCanonicalNonzeroScalar(ReadOnlySpan<byte> scalar)
         => scalar.Length == SignerNymEntropyLength && scalar.SequenceCompareTo(GroupOrder) < 0 && scalar.ContainsAnyExcept((byte)0);
@@ -301,8 +301,8 @@ internal static class Bbs2023ProofValue
         reader.ReadEndArray();
         RequireCompleteValue(reader);
 
-        // The issuer's entropy is one scalar the holder adds to its nym secret (draft-05 §7.1.3 step 7); any other
-        // value cannot have been signed (§7.1.2 step 10), so it is a malformed proof value, not a failed signature.
+        // The issuer's entropy is one scalar the holder adds to its nym secret (draft-05 §7.1.3 step 7); NetCrypto 2.0.0
+        // refuses to sign with a value outside [1, r), so such a value is a malformed proof value, not a failed signature.
         if (signerNymEntropy is not null && !IsCanonicalNonzeroScalar(signerNymEntropy))
         {
             throw new FormatException("A bbs-2023 pseudonym base proofValue must carry a 32-byte nonzero signer_nym_entropy scalar.");
@@ -418,7 +418,7 @@ internal static class Bbs2023ProofValue
         }
     }
 
-    // A derived proof of either supported feature; the components say which.
+    // A derived proof of any supported feature; the components say which.
     internal static bool TryParseDerivedProof(
         string proofValue, out DerivedProofComponents components, out string? reason)
     {

@@ -54,7 +54,7 @@ public sealed record ProofVerificationOptions
     /// <see cref="ProofVerificationResult.PseudonymContext"/> equals these bytes; a proof that otherwise verifies without
     /// one, or with a pseudonym for another context, fails with <see cref="ProofProblemCodes.ProofVerificationError"/> and
     /// the reason <see cref="ProofProblemCodes.PseudonymContextMismatch"/>. <see langword="null"/>, including a null array,
-    /// leaves pseudonyms unchecked; no proof carries an empty context, so an empty array matches none. The pipeline applies
+    /// leaves pseudonyms unchecked; an empty array matches no proof, as a pseudonym context is at least one byte. The pipeline applies
     /// it after <see cref="ExpectedPresentationHeader"/> and <see cref="RequireHolderBinding"/>. A pseudonym identifies a
     /// holder within its context; it does not prove freshness, so combine it with <see cref="ExpectedPresentationHeader"/>
     /// carrying a fresh challenge. The options copy the bytes when this property is set and return a new copy each time it
