@@ -674,7 +674,7 @@ Local gate on osx-arm64; the final numbers for the PR head go in the PR body.
   the IL scan and its self-test.
 - Revert proof: the new test files do not compile on `7109cb9`, where the API does not exist. The classification rows
   of #73's tests that this change moves (headers `0x06`–`0x09`) fail on the new code until updated.
-- Mutation sweep at `2deaef8` (a sub-agent applied 63 mutants one at a time; `tasks/` holds no harness): 55 killed at
+- Mutation sweep at `2deaef8` (a sub-agent applied 64 mutants one at a time; `tasks/` holds no harness): 56 killed at
   once. The 8 survivors were a Core policy branch (a context without a pseudonym), two capability guards, the
   key-store capability check, the issuer's entropy check before document processing, the pseudonym cap at base
   verification and at derivation, and the expected-context copy; tests added in `1fea725` kill all seven code
