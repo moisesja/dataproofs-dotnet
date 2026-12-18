@@ -47,6 +47,26 @@ checks the credential with `VerifyHolderBindingBaseProofAsync` and `VerifyHolder
 `HOLDER_BINDING_REQUIRED`. Another holder's state cannot derive. See the README section
 "Bind a BBS credential to its holder" for the profile and its limitations.
 
+The pseudonym section is experimental as well (`DPD0001`), on the BBS per-verifier linkability draft-05 profile as
+NetCrypto 2.0.0 implements it. The W3C feature is at risk and later drafts changed the proof format, so the API and
+its wire profile can change in a minor release. The holder creates a nym secret and a per-issuance commitment with
+NetCrypto. The issuer draws fresh entropy for the issuance with `CreatePseudonymIssuerEntropy` and signs over the
+commitment with the key in the store (`CreatePseudonymBaseProofAsync`); the base proof carries the entropy to the
+holder. The holder checks the credential with `VerifyPseudonymBaseProofAsync` and `VerifyPseudonymBaseProof`, and
+derives with `DerivePseudonymProof` for a context. The verifier chooses the context, here its origin as UTF-8 bytes,
+and sends it with a fresh presentation header; the verifier sets `ExpectedPseudonymContext` and
+`ExpectedPresentationHeader`, or passes the context to `VerifyProofWithPseudonymContext`. The result's `Pseudonym`
+identifies the holder at that verifier only together with its `PseudonymContext`, which the expectation compares, so
+never read the pseudonym without requiring the context. A pseudonym does not prove freshness, which is why the header
+is required too. The sample's two presentations to verifier A carry the same pseudonym and the one to verifier B
+another; A's presentation fails for B with `PSEUDONYM_CONTEXT_MISMATCH`, as does a presentation without a pseudonym.
+The pseudonym credentials have no proof `id` and only `/issuer` is mandatory, because a proof `id` or a revealed
+subject `id` would link the holder's presentations across verifiers whatever the pseudonym. A second credential, whose
+commitment also covers a holder-binding secret (`CreateHolderBindingPseudonymBaseProofAsync`), adds holder binding:
+the verifier also sets `RequireHolderBinding` and reads `HolderBindingProven`. That credential was issued with fresh
+entropy, so the holder has another pseudonym at verifier A. The raw-key overloads of both issuance methods give the
+same `proofValue` as the store for the same key and inputs.
+
 `VerificationAdmission.cs` demonstrates a deliberately small credential service profile:
 
 | Boundary | Example policy |
