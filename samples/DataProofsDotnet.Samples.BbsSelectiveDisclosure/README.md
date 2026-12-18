@@ -65,7 +65,8 @@ subject `id` would link the holder's presentations across verifiers whatever the
 commitment also covers a holder-binding secret (`CreateHolderBindingPseudonymBaseProofAsync`), adds holder binding:
 the verifier also sets `RequireHolderBinding` and reads `HolderBindingProven`. That credential was issued with fresh
 entropy, so the holder has another pseudonym at verifier A. The raw-key overloads of both issuance methods give the
-same `proofValue` as the store for the same key and inputs.
+same `proofValue` as the store for the same key and inputs. See the README section "Pseudonymous BBS presentations"
+for the profile and its limitations.
 
 `VerificationAdmission.cs` demonstrates a deliberately small credential service profile:
 

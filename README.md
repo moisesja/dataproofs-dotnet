@@ -244,6 +244,95 @@ holder-binding base proof, the latter with the reason `UNEXPECTED_BBS_FEATURE`. 
 feature. The pinned cross-check in `tasks/check-bbs-interop` verifies .NET presentations with an independent Blind
 BBS draft-05 implementation, and a presentation from that implementation here.
 
+### Pseudonymous BBS presentations
+
+**Experimental (diagnostic `DPD0001`).** `bbs-2023` credential-bound pseudonyms let a holder present a pseudonym that is
+the same every time it presents one credential to one context, such as one verifier, and unlinkable across contexts
+([BBS §4.2](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260910/#credential-bound-pseudonyms)); the second feature
+combines them with anonymous holder binding ([§4.3](https://www.w3.org/TR/2026/CRD-vc-di-bbs-20260910/#holder-binding-and-pseudonyms)).
+The W3C specification marks these optional features **at risk**, and the IETF drafts they rest on are still
+changing, so this API and its wire profile can change in a minor release ([RELEASING.md](RELEASING.md)). Suppress
+`DPD0001` to use it.
+
+**Profile.** BBS per-verifier linkability
+[draft-irtf-cfrg-bbs-per-verifier-linkability-05](https://www.ietf.org/archive/id/draft-irtf-cfrg-bbs-per-verifier-linkability-05.html)
+with BLS12-381-SHA-256, interface identifier `BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_H2G_HM2S_PSEUDONYM_`, one nym secret
+and, with holder binding, the holder secret as one hashed committed message that every presentation keeps hidden, as
+NetCrypto 2.0.0 implements it. The proof values follow the layouts of the W3C Candidate Recommendation Draft of
+10 September 2026 (§3.2): base proofs `0xd95d06` (pseudonym) and `0xd95d08` (with holder binding) carry the issuer's
+`signer_nym_entropy` as a sixth component; derived proofs `0xd95d07` and `0xd95d09` carry the context (`nym_domain`),
+the 48-byte pseudonym and `lengthBBSMessages` after the baseline's five components. That draft cites an earlier
+individual draft, and its published pseudonym test vectors use another layout (one header pair for both features, no
+`nym_domain`, a CBOR tag on the entropy; w3c/vc-di-bbs#216 and #217) and older cryptography, so they do not verify
+here; the pseudonym those vectors publish for their verifier id is reproduced. Drafts -06 and -07 changed the proof
+format again.
+
+```csharp
+// Holder: a long-lived nym secret and one commitment per issuance (add a holder-binding secret for the
+// holder-binding feature), kept in NetCrypto handles or in BbsHolderStateCustody.
+IBbsPseudonymProvider nym = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+using var nymSecret = nym.CreatePseudonymSecret();
+using var request = nym.CreatePseudonymCommitment(nymSecret);
+// send request.CommitmentWithProof (144 bytes; 176 with a holder-binding secret) to the issuer
+
+// Issuer: fresh entropy for every issuance; it travels to the holder inside the base proof.
+var entropy = nym.CreatePseudonymIssuerEntropy();
+var proof = await suite.CreatePseudonymBaseProofAsync(document, options, issuerKey, hmacKey, mandatory,
+    request.CommitmentWithProof, entropy);
+
+// Holder: check the received credential with its own state, then present to verifier A.
+var context = "https://verifier-a.example/"u8.ToArray();
+var check = suite.VerifyPseudonymBaseProof(credential, trustedIssuerKey, request);
+var reveal = suite.DerivePseudonymProof(credential, selective, challenge, request, context);
+
+// Verifier A: require its own context and a fresh presentation header, then track the pseudonym.
+var result = pipeline.Verify(reveal, trustedIssuerKey,
+    new ProofVerificationOptions { ExpectedPseudonymContext = context, ExpectedPresentationHeader = challenge });
+var pseudonym = result.ProofResults[0].Pseudonym;
+```
+
+**The context.** It is bytes, chosen by the verifier and told to the holder, or chosen by the holder (§4.2); pass a
+text identifier as its UTF-8 encoding. It is carried in the derived proof, which is verified against it. A verified
+result carries `Pseudonym` and `PseudonymContext`. With `ExpectedPseudonymContext`, both pipeline entry points refuse
+a proof that verifies without a pseudonym for exactly that context, with the reason `PSEUDONYM_CONTEXT_MISMATCH`;
+`VerifyProofWithPseudonymContext` does the same for a single proof. Read a pseudonym only together with its context:
+a verifier that does not require its own context can be shown a pseudonym made for another one. A pseudonym identifies
+a presenter within a context; it does not prove freshness, so require a fresh presentation header too. A proof `id` the
+issuer signs, or a revealed statement that identifies the subject, links presentations whatever the pseudonym (BBS
+§6.2). `RequireHolderBinding` refuses a
+pseudonym proof without holder binding (`HOLDER_BINDING_REQUIRED`).
+
+**The entropy.** `signerNymEntropy` is required, 32 bytes, a scalar above zero and below the group order. Create a
+fresh value for every issuance; reuse one only to reissue to the same holder with the same pseudonymous identity, as
+the specification allows (§3.3.2).
+
+Limitations of NetCrypto 2.0.0 that callers see:
+
+- **The issuer cannot check a pseudonym signature.** NetCrypto 2.0.0 verifies one only with the holder's nym secret
+  and blinding factor, so the key-store overloads check the length of the signature the store returns, and the holder
+  must verify the credential on receipt with `VerifyPseudonymBaseProof` or `VerifyPseudonymBaseProofAsync`.
+- **Checking a commitment needs a signing key.** The key-store overloads check the holder's commitment and the entropy
+  before calling the store by signing nothing under a throwaway key, which took about 3 to 4 ms on the development host
+  (osx-arm64).
+- **Holder state is a NetCrypto handle** whose profile selects the feature; keep it, and with holder binding its
+  holder-binding secret, undisposed until each call returns.
+- **No published draft-05 proof fits.** Every proof vector of draft-05 §13.1.6 carries five blind messages, which
+  NetCrypto 2.0.0's two profiles (none, or one hidden holder secret) cannot express; this library's tests pin the
+  draft's §13.1.5.3 signature and §13.1.6.4 pseudonym instead.
+- **The context is 1 byte through 1 MiB**, and a derived `proofValue` is limited to 1 MiB characters.
+- **4,096 non-mandatory statements at most**, as for holder binding.
+- **A BBS library may lack pseudonyms.** Where the library is present without them (`IsPseudonymAvailable` false),
+  derived-proof verification reports a well-formed pseudonym proof with the reason `UNSUPPORTED_BBS_FEATURE`, and the
+  pseudonym methods throw `BbsUnavailableException`. NetCrypto 2.0.0's own native libraries include pseudonyms.
+- **Draft-05 only.**
+
+Derivation verifies the base signature with the holder's state first, so another holder's state, another issuance's
+state or the wrong holder secret is a `ProofGenerationException`, and no proof is produced. `DerivePseudonymProof`
+takes an optional proof `id` and selects among base proofs of its handle's feature; `DeriveProof` and the other base
+verifiers refuse a pseudonym base proof, the verifiers with the reason `UNEXPECTED_BBS_FEATURE`. `TryGetProofMetadata`
+reports the feature. The pinned cross-check in `tasks/check-bbs-interop` verifies .NET presentations of both features
+with an independent draft-05 implementation, and presentations from that implementation here.
+
 ## Native AOT and trimming
 
 All six packages declare `IsAotCompatible`: they build with zero trim, single-file and AOT analyzer
