@@ -70,9 +70,9 @@ public static class VcCose
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Deduplication: after an envelope has verified, identify it by its decoded signed values (the credential and the
-    /// protected header values), not by its bytes, which, as for <see cref="CoseSign1.Verify"/>, are not unique to its
-    /// content.
+    /// Deduplication: after an envelope has verified, identify it by the verification key and its decoded signed values
+    /// (the credential and the protected header values), not by its bytes, which, as for
+    /// <see cref="CoseSign1.Verify"/>, are not unique to its content.
     /// </para>
     /// <para>
     /// Reusing a result: a verification result applies only to exactly the same inputs, which are the same encoded

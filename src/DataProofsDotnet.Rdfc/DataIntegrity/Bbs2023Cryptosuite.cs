@@ -2089,7 +2089,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// </para>
     /// <para>
     /// Reusing a result: a verification result applies only to exactly the same inputs, which are the same reveal
-    /// document, proof and key. Otherwise verify again rather than reuse a result.
+    /// document, proof and key, with an unchanged verifier configuration: the same suite, including its proof-message
+    /// limit (<see cref="CreateWithProofMessageLimit"/>) and its canonicalizer and document loader. Otherwise verify
+    /// again rather than reuse a result.
     /// </para>
     /// </remarks>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
@@ -2109,8 +2111,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <remarks>
     /// A verifier that chooses a fresh header for each request can recognize a presentation again, or detect a repeated
     /// one, by that header and the verified content; neither the proof value nor the document bytes identify a
-    /// presentation (see <see cref="VerifyProof"/>). A verification result applies only to exactly the same inputs, which
-    /// are the same reveal document, proof, key and expected header.
+    /// presentation (see <see cref="VerifyProof"/>). A verification result applies only to exactly the same inputs,
+    /// which are the same reveal document, proof, key and expected header, with an unchanged verifier configuration, as
+    /// for <see cref="VerifyProof"/>.
     /// </remarks>
     /// <param name="unsecuredDocument">The disclosed document without the proof.</param>
     /// <param name="proof">The derived proof to verify.</param>
@@ -2141,8 +2144,9 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// <remarks>
     /// <para>
     /// Presenter identity: a pseudonym is the intended identity of a presenter at one context. After the proof has
-    /// verified, a verifier may key on the pair (<see cref="ProofVerificationResult.PseudonymContext"/>,
-    /// <see cref="ProofVerificationResult.Pseudonym"/>), not on the pseudonym alone.
+    /// verified, a verifier may key on the issuer's verification key and the pair
+    /// (<see cref="ProofVerificationResult.PseudonymContext"/>, <see cref="ProofVerificationResult.Pseudonym"/>), not on
+    /// the pseudonym alone.
     /// </para>
     /// <para>
     /// Presentation identity is as <see cref="VerifyProof"/> describes: the pseudonym identifies the presenter, not a

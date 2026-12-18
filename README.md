@@ -15,15 +15,30 @@ families defined by the W3C and IETF securing-mechanism landscape.
 All cryptography routes through [NetCrypto](https://github.com/OpaqAI/crypto-dotnet); all
 multiformats (multibase, multicodec, `Multikey`) and JCS through
 [NetCid](https://github.com/OpaqAI/net-cid). Keys held in a NetCrypto key store (`ICapableKeyStore`)
-are never exported — signing accepts an `ISigner`, such as one the store creates, and JWE ECDH key
-agreement accepts an opaque `IEcdhKey`, never raw private bytes. `bbs-2023`, whose multi-message signature no `ISigner` can
-produce, issues through a NetCrypto `ICapableKeyStore`
-(a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a `CreateHolderBindingBaseProofAsync`,
-`CreatePseudonymBaseProofAsync` and `CreateHolderBindingPseudonymBaseProofAsync` overload for the experimental optional
-features); their other overloads, for a key held as bytes, are the four signing entry points that take raw private key
-material. JOSE key agreement takes an ECDH private key as bytes through `RawEcdhKey` and
-`JoseCryptoProvider.DeriveSharedSecret`. *(Corrected 2026-12-18: this sentence called the `bbs-2023` raw-key overload
-"the one entry point" taking raw private key material, which overlooked those JOSE key-agreement APIs.)*
+are never exported: signing accepts an `ISigner`, such as one the store creates, and JWE ECDH key agreement with a
+store-held key goes through an opaque `IEcdhKey` (`JweBuilder.BuildEcdh1PuA256KwAsync`, `JweParser.ParseAsync`,
+`JweParser.ParseCompactAsync`). `bbs-2023`, whose multi-message signature no `ISigner` can produce, issues through a
+NetCrypto `ICapableKeyStore` (a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a
+`CreateHolderBindingBaseProofAsync`, `CreatePseudonymBaseProofAsync` and `CreateHolderBindingPseudonymBaseProofAsync`
+overload for the experimental optional features). The public members whose operation requires an asymmetric private
+key as a value are:
+
+- the other overloads of those four `Bbs2023Cryptosuite` methods, for a key held as bytes;
+- `RawEcdhKey` and `IJoseCryptoProvider.DeriveSharedSecret` (with its `JoseCryptoProvider` implementation), for an ECDH
+  private key as bytes;
+- `JweBuilder.BuildEcdh1PuA256Kw` (the sender's private JWK), `JweParser.ParseCompact` (the recipient's private ECDH
+  JWK) and `JweParser.Parse` (whose `IJweRecipientKeyResolver` returns the recipient's private ECDH JWKs), whose JWKs
+  carry the private key in `d`;
+- `JwkConversion.ToPrivateJwk`, which writes a NetCrypto `KeyPair`'s private key into a JWK.
+
+A JWK passed to other members can also carry the private key in `d`: `JwkConversion.ToJsonWebKey` copies it into the
+`JsonWebKey` it returns.
+
+Symmetric keys are taken as values too: `A256KW` key-encryption JWKs (`JweBuilder.BuildA256Kw`,
+`JweBuilder.BuildCompactA256Kw`, `JweParser.ParseCompact`, `JweParser.Parse`) and the keys of the `IJoseCryptoProvider`
+primitives. *(Corrected 2026-12-18: this paragraph
+called the `bbs-2023` raw-key overload "the one entry point" taking raw private key material, which overlooked the JOSE
+key-agreement APIs; a second correction the same day added the JWK paths and `JwkConversion.ToPrivateJwk`.)*
 
 ## Getting started
 
@@ -334,8 +349,8 @@ a proof that verifies without a pseudonym for exactly that context, with the rea
 the result's `PresentationHeader` with your challenge yourself, or use the pipeline. Read a pseudonym only together
 with its context:
 a verifier that does not require its own context can be shown a pseudonym made for another one. After verification, a
-verifier may key a presenter on the pair (`PseudonymContext`, `Pseudonym`); a pseudonym identifies the presenter, not a
-presentation (see "Identify a BBS presentation" below). A pseudonym identifies
+verifier may key a presenter on the issuer's verification key and the pair (`PseudonymContext`, `Pseudonym`); a
+pseudonym identifies the presenter, not a presentation (see "Identify a BBS presentation" below). A pseudonym identifies
 a presenter within a context; it does not prove freshness, so require a fresh presentation header too.
 `RequireHolderBinding` refuses a pseudonym proof without holder binding (`HOLDER_BINDING_REQUIRED`).
 
@@ -400,22 +415,33 @@ Two separate questions, as for COSE messages below:
   (`ProofVerificationOptions.ExpectedPresentationHeader` in the pipeline, or `VerifyProofWithPresentationHeader`). After
   the proof has verified, use that header and the verified content, not the proof value or the document bytes.
 - **Reusing a verification result.** A result applies only to exactly the same inputs: the same reveal document, proof
-  and key, and the same verification options, including the expected presentation header and the verification time,
-  against which the pipeline checks the proof's `expires`. Otherwise verify again rather than reuse a result.
+  and key, and the same verification options, including the expected presentation header, the expected pseudonym context
+  and the verification time, against which the pipeline checks the proof's `expires`. It also needs an unchanged
+  verifier configuration: the same suite, including its proof-message limit
+  (`Bbs2023Cryptosuite.CreateWithProofMessageLimit`) and its canonicalizer and document loader, and, through the
+  pipeline, the same registered suites. Raw-key verification (`DataIntegrityProofPipeline.Verify` and the suite's own
+  methods) depends on the key passed. Verification through a verification-method resolver (such as
+  `DataIntegrityProofPipeline.VerifyAsync`) also depends on the resolver's current answer for the verification method,
+  such as its relationships, so its result applies only while that answer is unchanged. Otherwise verify again rather
+  than reuse a result.
 
 ## COSE message identity
 
 Two separate questions:
 
-- **Deduplication.** After a COSE_Sign1 message, a CWT or a VC-COSE envelope has verified, identify it by its decoded
-  signed values (the payload and the protected header values; for a CWT, the issuer and `cti`, RFC 8392 §3.1.7), not by
+- **Deduplication.** After a COSE_Sign1 message, a CWT or a VC-COSE envelope has verified, identify it by the
+  verification key and its decoded signed values (the payload, carried or detached, and the protected header values; for
+  `CoseSign1.Verify`, also the external AAD it was verified with, or deduplicate only within one external AAD), not by
   its bytes. A message's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the
   signed structure (the Sig_structure of RFC 9052 §4.4) only, so the rest of a message (its tags, the outer array, the
-  unprotected header and the length and chunking of its byte strings) has more than one encoding.
+  unprotected header and the length and chunking of its byte strings) has more than one encoding. For a CWT, the issuer
+  and `cti` (RFC 8392 §3.1.7) serve as an identifier only when the token carries both and its profile makes `cti` unique
+  for the issuer, since RFC 8392 §3.1 makes no registered claim mandatory; otherwise use another signed identifier that
+  the profile defines, or do not deduplicate.
 - **Reusing a verification result.** A result applies only to exactly the same verification inputs: the same encoded
-  message (its signature included), the same key type and key, and for `CoseSign1.Verify` the same external AAD and
-  detached payload. A CWT's `exp` and `nbf`, with the clock skew, must be checked again against the current time on each
-  use. Otherwise verify again rather than reuse a result.
+  message (its signature included), the same key type and key, for `CoseSign1.Verify` the same external AAD and detached
+  payload, and for `Cwt.Verify` the same clock skew. A CWT's `exp` and `nbf`, with the clock skew, must be checked again
+  against the current time on each use. Otherwise verify again rather than reuse a result.
 
 ## Native AOT and trimming
 
