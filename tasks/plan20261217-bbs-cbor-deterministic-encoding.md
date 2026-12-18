@@ -578,7 +578,7 @@ precedent. Each was reproduced on `60886c4` through the public APIs (scratchpad 
     README, FR-19 and the CHANGELOG.
 - **[P3] Raw-key verification versus resolver authorization.**
   - Reproduced: the W3C reveal through `VerifyAsync` verifies with `assertionMethod` among the resolved relationships and
-    gives `INVALID_VERIFICATION_METHOD` without it; raw-key `Verify` still verifies.
+    gives `INVALID_VERIFICATION_METHOD` without it; raw-key `Verify` verifies in both cases.
   - Fix: the bbs-2023 reuse sentences (README, FR-12, CHANGELOG) now say raw-key verification depends on the key passed,
     and a result through a verification-method resolver applies only while the resolver's current answer is unchanged.
   - Not applied to COSE and CWT, which take raw keys only. The suite's direct methods' XML docs already list only raw-key
