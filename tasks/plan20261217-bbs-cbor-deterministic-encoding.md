@@ -138,7 +138,9 @@ Spike (scratchpad `cbor/spike`), each form read with the typed reads the parser 
      bound and keep correct, and it still needs a tag decision for #74.
    - Re-encode and compare: chosen. The accepted set is by construction the serializer's output, which is what "one
      encoding per value" means; it refuses forms nobody listed; it relies on no conformance mode. Cost: one more CBOR
-     write per parse, linear in the payload (at most 1 MiB).
+     write per parse, whose label map is rebuilt and sorted (n log n in its entries). Measured on a 1 MiB proof value
+     whose label map fills it, `TryGetProofMetadata` takes 86 ms and allocates 46 MiB per call, against 42 ms and
+     30.5 MiB at `7109cb9` (one run each, osx-arm64; the second adversarial pass's probe).
 
 3. **One enforcement point: `Bbs2023ProofValue.ReadComponents`.** It is the only place a `CborReader` is made over a
    proof value's payload. It takes the layout's reader and the layout's encoder (the same encoder the serializer uses),

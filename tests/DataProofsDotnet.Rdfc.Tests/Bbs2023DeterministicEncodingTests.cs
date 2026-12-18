@@ -141,6 +141,29 @@ public sealed class Bbs2023DeterministicEncodingTests
         Parses(value).Should().Be(integerOrder);
     }
 
+    [Theory]
+    [InlineData("0x02", 4)]
+    [InlineData("0x03", 1)]
+    [InlineData("0x03", 2)]
+    [InlineData("0x03", 3)]
+    [InlineData("0x03", 4)]
+    public void AnEmptyComponentReadsInItsDefiniteFormOnly(string header, int component)
+    {
+        // An empty string, array or map: its definite form (0x40, 0x80, 0xa0) reads, its indefinite form (0x5f 0xff,
+        // 0x9f 0xff, 0xbf 0xff) does not.
+        var proofValue = Fixtures[header];
+        var root = CborEncodingVariants.Payload(proofValue);
+        var major = root.Items[component].Major;
+        foreach (var indefinite in (bool[])[false, true])
+        {
+            var empty = new CborItem(major, 0, major == 2 ? [] : null, []) { Indefinite = indefinite };
+            var changed = root with { Items = root.Items.SetItem(component, empty) };
+            var value = Multibase.Encode([.. CborEncodingVariants.Decode(proofValue)[..3], .. changed.Encode()], MultibaseEncoding.Base64Url);
+
+            Parses(value).Should().Be(!indefinite, $"{header} component {component}, indefinite: {indefinite}");
+        }
+    }
+
     [Fact]
     public void ThePublishedProofValuesForTheseHeadersAreInTheDeterministicEncoding()
     {
@@ -243,21 +266,22 @@ public sealed class Bbs2023DeterministicEncodingTests
 
     // ------------------------------------------------------------------ what this library writes
 
-    public static TheoryData<int> Sizes => new() { 0, 1, 23, 24, 255, 256, 300 };
+    public static TheoryData<int> Sizes => new() { 0, 1, 23, 24, 255, 256, 300, 65535, 65536 };
 
     [Theory]
     [MemberData(nameof(Sizes))]
     public void TheSerializerWritesTheDeterministicEncodingForEveryHeader(int size)
     {
-        // Integers, lengths and counts on both sides of each preferred-width boundary, and label-map keys whose
-        // encodings change width (23, 24, 255, 256) or whose decimal labels sort differently (2, 9, 10), inserted in
+        // Integers, lengths and counts on both sides of the 24, 256 and 65536 boundaries of the preferred width (no
+        // value within the 1 MiB proof value limit needs an 8-byte argument), and label-map keys whose encodings change
+        // width (23, 24, 255, 256, 65535, 65536) or whose decimal labels sort differently (2, 9, 10), inserted in
         // descending order, so their order must be the bytewise order RFC 8949 §4.2.1 asks for.
         var bytes = Enumerable.Range(0, size).Select(i => (byte)i).ToArray();
-        int[] boundaries = [0, 1, 2, 9, 10, 23, 24, 255, 256, 65535, 65536, int.MaxValue];
+        int[] boundaries = [0, 1, 2, 9, 10, 23, 24, 255, 256, 65535, 65536];
         var indexes = boundaries.Where(b => b <= size).ToArray();
         var pointers = indexes.Select(i => "/" + new string('é', i % 300)).ToArray();
         var labelMap = indexes.Reverse().ToDictionary(i => "c14n" + i, i => "b" + (size - i));
-        var undisclosed = size;
+        var undisclosed = Math.Min(size, 300);
         var holderLength = indexes.Length + undisclosed;
         var holderIndexes = Enumerable.Range(0, indexes.Length).ToArray();
         byte[] bbsProof = [.. Enumerable.Repeat((byte)1, 272 + (32 * undisclosed))];
