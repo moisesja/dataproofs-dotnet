@@ -268,6 +268,22 @@ public sealed class CoseProtectedAlgorithmTests
         control.Verified.Should().BeTrue(control.Failure?.Message);
     }
 
+    /// <summary>
+    /// VC-JOSE-COSE checks the protected typ, then the protected content type, before the bucket
+    /// check on alg: with typ protected and no content type, the content type failure is reported.
+    /// </summary>
+    [Fact]
+    public async Task VcCoseChecksTheContentTypeBeforeTheAlgorithmBucket()
+    {
+        byte[] protectedBytes = ProtectedMap((TypLabel, VcCose.EnvelopeType));
+        byte[] message = await SignAsync(EntryPoint.VcCose, EdKey, protectedBytes, UnprotectedAlgAndKid((long)CoseAlgorithm.EdDsa));
+
+        CoseSign1VerificationResult result = VcCose.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidContentType);
+    }
+
     // ----- check order: the crit (2) checks come first -----
 
     public static TheoryData<EntryPoint, string, CoseVerificationErrorCode> CriticalHeaderCases => new()
