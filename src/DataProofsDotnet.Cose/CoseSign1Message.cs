@@ -84,7 +84,9 @@ public sealed class CoseSign1Message
     /// <remarks>
     /// Reported from either header bucket; which one is not exposed. RFC 9052 §3.1 sets no bucket for
     /// the content type: <see cref="CoseSign1.Verify"/> and <see cref="Cwt.Verify"/> accept it in either,
-    /// while <see cref="VcCose.Verify"/> requires <c>application/vc</c> in the protected bucket. Only the
+    /// while <see cref="VcCose.Verify"/>, under this library's stricter VC-JOSE-COSE profile, requires
+    /// <c>application/vc</c> in the protected bucket (W3C VC-JOSE-COSE §3.3.1 recommends that value and
+    /// makes the header optional). Only the
     /// protected bucket is covered by the signature (RFC 9052 §4.4), so a consumer that relies on the
     /// content type should require it in the protected bucket, whose encoded map is
     /// <see cref="EncodedProtectedHeaders"/>.

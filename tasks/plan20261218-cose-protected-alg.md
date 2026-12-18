@@ -547,3 +547,28 @@ The whole round: one thorough review, no PR or inline comments. No P1 or P2; two
 
 No behaviour change; no adversarial pass needed for documentation and test rows. Not folded in (owner's call):
 nothing.
+
+### PR #108 review, round 2 (review 6415660969 on `7e56da2`, 2026-12-18T18:05:02Z)
+
+The whole round: one thorough review, no PR or inline comments. Both round-1 findings resolved; no runtime blocker; two
+P3 findings.
+
+1. **Attribute the strict header rules to `VcCose.Verify`.** Reproduced on `7e56da2`: an envelope with protected `alg`
+   and `typ = application/vc+cose` and no label 3 verifies through `CoseSign1.Verify` and fails `VcCose.Verify` with
+   `InvalidContentType`; with protected `3 = application/vc` both verify; a more specific content type is refused by
+   `VcCose.Verify` too. W3C VC-JOSE-COSE (Recommendation, 13 October 2026) §3.3.1: "The typ (16) header parameter, as
+   described in COSE "typ" (type) Header Parameter, SHOULD be application/vc+cose. The content type (3) header
+   parameter SHOULD be application/vc. The content type (3) header parameter is optional, and can be used to express a
+   more specific media type than application/vc when one is available." RFC 9596 §2 forbids an unprotected `typ`.
+   Fix (wording only; result codes unchanged): the `VcCose` class, constants, `EnvelopeCredentialAsync` and `Verify`
+   XML, the `InvalidContentType` and `InvalidType` code docs, the `CoseSign1Message.ContentType` remarks, the
+   `CoseSign1VerificationResult.Verified` doc, PRD FR-19 and AC-4, the CHANGELOG `typ` entry and the VC-JOSE-COSE
+   sample's COSE comment now describe the exact pair as this library's stricter profile, which `VcCose.Verify`
+   enforces, and cite §3.3.1's recommendation. The six `VcCose.Verify` failure messages say "This library's
+   VC-JOSE-COSE profile requires …" instead of "VC-JOSE-COSE requires …". The released CHANGELOG sections make no
+   such attribution. The JOSE half (PRD AC-3, the sample's JOSE comment) is outside this PR and is reported to the
+   owner.
+2. **Citation.** CoAP content format 61 (`application/cwt`) is registered in RFC 8392 §9.3.1, not §9.2; the test
+   comment now says so.
+
+No behaviour change; no adversarial pass. Not folded in (owner's call): the JOSE-half wording.

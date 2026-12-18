@@ -46,14 +46,19 @@ public enum CoseVerificationErrorCode
     /// <summary>The cryptographic signature does not verify.</summary>
     InvalidSignature,
 
-    /// <summary>VC-JOSE-COSE: the content type (label 3) protected header is absent or not <c>application/vc</c>.</summary>
+    /// <summary>
+    /// <see cref="VcCose.Verify"/>, under this library's stricter VC-JOSE-COSE profile: the content type
+    /// (label 3) header is absent, not <c>application/vc</c>, or not in the protected bucket. W3C
+    /// VC-JOSE-COSE §3.3.1 recommends <c>application/vc</c> and makes the header optional.
+    /// </summary>
     InvalidContentType,
 
     /// <summary>
     /// The typ (label 16, RFC 9596) header is not acceptable. Every verify API refuses it in the
     /// unprotected bucket (RFC 9596 §2) with this code, after the checks each method documents as coming
-    /// first. VC-JOSE-COSE also requires it in the protected bucket with the value
-    /// <c>application/vc+cose</c>.
+    /// first. <see cref="VcCose.Verify"/>, under this library's stricter VC-JOSE-COSE profile, also
+    /// requires it in the protected bucket with the value <c>application/vc+cose</c>, which W3C
+    /// VC-JOSE-COSE §3.3.1 recommends.
     /// </summary>
     InvalidType,
 

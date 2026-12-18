@@ -14,7 +14,10 @@ public sealed class CoseSign1VerificationResult
         Message = message;
     }
 
-    /// <summary>Whether the signature (and, for VC-JOSE-COSE, the required headers) verified.</summary>
+    /// <summary>
+    /// Whether the signature verified, and for <see cref="VcCose.Verify"/> also the headers its
+    /// stricter profile requires.
+    /// </summary>
     public bool Verified { get; }
 
     /// <summary>Failure detail when <see cref="Verified"/> is <see langword="false"/>; otherwise <see langword="null"/>.</summary>

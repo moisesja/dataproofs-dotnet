@@ -298,7 +298,9 @@ the `crit` checks and the check that `alg` is in the protected bucket, and befor
 `VcCose.Verify` refuses it earlier, in its own `typ` check, with the same code. `CoseSign1.Decode`
 reports a text `typ` from either bucket, and the signing APIs emit `typ` only in the protected bucket.
 RFC 9052 §3.1 sets no bucket for content type (label 3): `CoseSign1.Verify` and `Cwt.Verify` accept it
-in either, while `VcCose.Verify` requires `application/vc` in the protected bucket; `CoseSign1Message`
+in either, while `VcCose.Verify`, under this library's stricter VC-JOSE-COSE profile, requires
+`application/vc` in the protected bucket (W3C VC-JOSE-COSE §3.3.1 recommends that value and makes the
+header optional); `CoseSign1Message`
 reports it without saying which bucket it came from. When the message embeds a payload and the caller
 supplies a detached payload, `CoseSign1.Verify` fails with a result, never an exception:
 `PayloadMissing` once the header and algorithm checks pass, as for a detached message verified without
@@ -393,7 +395,7 @@ These criteria are written for autonomous execution by coding agents. Convention
 
 **AC-4 — COSE/CWT and VC-JOSE-COSE (COSE half) conformance.**
 *Fixtures:* `COSE_Sign1` examples from the COSE WG examples repository (`cose-wg/Examples`, pinned commit) filtered to the v1 algorithm set, vendored to `tests/fixtures/cose-wg/`; CWT examples from RFC 8392 Appendix A to `.../rfc8392/`.
-*Procedure:* verify-direction theories for all fixtures through `Cose` public APIs (the upstream-positive `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected bucket and is asserted refused with `MissingAlgorithm` under FR-19; its Sig_structure is still checked byte for byte); creation round-trips for each v1 algorithm; CWT claims validation against the Appendix A claim sets including expiry handling. *VC-JOSE-COSE, COSE half (FR-19):* envelope a VCDM 2.0 payload as a `COSE_Sign1` and assert that the spec's two protected headers, content type (label 3) `application/vc` and typ (label 16) `application/vc+cose`, are produced and validated on the round trip; assert that a wrong, absent or unprotected value of either is rejected (`InvalidContentType`, `InvalidType`).
+*Procedure:* verify-direction theories for all fixtures through `Cose` public APIs (the upstream-positive `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected bucket and is asserted refused with `MissingAlgorithm` under FR-19; its Sig_structure is still checked byte for byte); creation round-trips for each v1 algorithm; CWT claims validation against the Appendix A claim sets including expiry handling. *VC-JOSE-COSE, COSE half (FR-19):* envelope a VCDM 2.0 payload as a `COSE_Sign1` and assert that the two protected headers this library's stricter profile requires, content type (label 3) `application/vc` and typ (label 16) `application/vc+cose`, are produced and validated on the round trip (W3C VC-JOSE-COSE §3.3.1 recommends both values and makes the content type optional; RFC 9596 §2 forbids an unprotected `typ`); assert that a wrong, absent or unprotected value of either is rejected (`InvalidContentType`, `InvalidType`).
 *Pass:* job `ac-4` green.
 
 **AC-5 — didcomm JWS/JWE behavior parity. _(RETIRED.)_**

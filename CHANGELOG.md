@@ -633,13 +633,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `crit` checks and the check that `alg` is in the protected header, and before the `alg` value.
   `CoseSign1.Decode` still reports a text `typ` from either header in `CoseSign1Message.Type`. RFC
   9052 §3.1 does not say which header carries the content type (label 3), and its handling does not
-  change: `CoseSign1.Verify` and `Cwt.Verify` accept it in either header, and `VcCose.Verify`
-  requires `application/vc` in the protected header. `CoseSign1Message.ContentType` does not say
-  which header it came from, and only the protected header is signed, so a consumer that relies on
-  the content type should require it in the protected header. Since 1.0.0 this library's signers
-  have put `typ` only in the protected header. None of the vendored cose-wg vectors, the RFC 9052
-  Appendix C and RFC 8392 Appendix A examples, or the W3C VC-JOSE-COSE COSE examples whose bytes the
-  specification shows carries a `typ`.
+  change: `CoseSign1.Verify` and `Cwt.Verify` accept it in either header, and `VcCose.Verify`, under
+  this library's stricter VC-JOSE-COSE profile, requires `application/vc` in the protected header
+  (W3C VC-JOSE-COSE §3.3.1 recommends that value and makes the header optional).
+  `CoseSign1Message.ContentType` does not say which header it came from, and only the protected
+  header is signed, so a consumer that relies on the content type should require it in the protected
+  header. Since 1.0.0 this library's signers have put `typ` only in the protected header. None of
+  the vendored cose-wg vectors, the RFC 9052 Appendix C and RFC 8392 Appendix A examples, or the W3C
+  VC-JOSE-COSE COSE examples whose bytes the specification shows carries a `typ`.
   [PR #108](https://github.com/moisesja/dataproofs-dotnet/pull/108)
 
 ### Security

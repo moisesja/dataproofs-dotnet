@@ -418,7 +418,7 @@ public sealed class CoseHeaderBucketTests
         failure.Message.Should().Contain("unprotected bucket");
         if (entryPoint == EntryPoint.VcCose && typ is long)
         {
-            return; // VC-JOSE-COSE requires the text value application/vc+cose, so no integer typ verifies there.
+            return; // VcCose.Verify's profile requires the text value application/vc+cose, so no integer typ verifies there.
         }
 
         (bool controlVerified, CoseVerificationFailure? controlFailure) = Verify(entryPoint, control, KeyType.Ed25519, EdKey.PublicKey);
@@ -689,7 +689,7 @@ public sealed class CoseHeaderBucketTests
 
     private static object TypeValue(EntryPoint entryPoint, string valueKind) => valueKind switch
     {
-        "unsigned integer" => 61L, // CoAP content format 61, application/cwt (RFC 8392 §9.2)
+        "unsigned integer" => 61L, // CoAP content format 61, application/cwt (RFC 8392 §9.3.1)
         _ => entryPoint switch
         {
             EntryPoint.Cwt => "application/cwt",
