@@ -143,6 +143,17 @@ internal static class Bbs2023ProofValue
 
     public const int BbsSignatureLength = 80;
 
+    /// <summary>
+    /// Refuses, before anything is signed, a base proof whose <c>proofValue</c> would exceed
+    /// <see cref="MaxProofValueLength"/>. Its size depends only on inputs known before signing: the signature and the
+    /// public key have fixed widths, so serializing with placeholders of those widths gives the exact length, through the
+    /// same encoder and the same refusal as the real proof (PR #104 review 6404327216).
+    /// </summary>
+    internal static void RequireBaseProofFits(
+        ReadOnlySpan<byte> bbsHeader, ReadOnlySpan<byte> hmacKey, IReadOnlyList<string> mandatoryPointers, Bbs2023Feature feature)
+        => _ = SerializeBaseProof(
+            new byte[BbsSignatureLength], bbsHeader, new byte[BbsPublicKeyLength], hmacKey, mandatoryPointers, feature);
+
     public const int BbsPublicKeyLength = 96;
 
     private const int BbsHeaderLength = 64;

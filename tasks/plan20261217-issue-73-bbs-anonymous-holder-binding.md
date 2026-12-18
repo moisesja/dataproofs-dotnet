@@ -545,4 +545,34 @@ pre-check cost (2.6–3.1 ms measured on osx-arm64).
 
 ## Review
 
-(one sub-heading per PR review round)
+PR [#104](https://github.com/moisesja/dataproofs-dotnet/pull/104), opened at `7109cb9` and brought onto `main` at
+`281c76a` by merge (`85ffb5a`) after #103 merged.
+
+### PR #104 review, round 1 (review 6404327216 on `85ffb5a`, 2026-12-18T03:37:48Z)
+
+One thorough review, one P2 and three P3; no PR or inline comments. Each finding reproduced on `85ffb5a` before fixing.
+
+| # | Finding | Reproduction | Fix | Proof |
+| --- | --- | --- | --- | --- |
+| P2 | The key-store overloads called `GetInfoAsync` and signed a base proof whose `proofValue` would exceed 1,048,576 characters, then refused it | `KeyStoreIssuanceRefusesAnOversizedProofBeforeTheStoreIsCalled`: the 98,268-pointer rows failed on `85ffb5a` (store calls present) for both overloads; 98,267 pointers issue at 1,048,568 characters. On `281c76a` a probe showed `GetInfoAsync -> SignBbsAsync -> ProofGenerationException` for the baseline overload | `dbc1de8`: `PrepareBaseProof`, shared by all four base-proof overloads, serializes with fixed-width placeholders for the signature and public key (`Bbs2023ProofValue.RequireBaseProofFits`) and refuses with the encoder's own exception before any signing or store call | Removing the call fails 4 of the 6 oversize rows (both store rows; both raw rows, whose provider counts BBS calls, `382755a`) |
+| P3 | The sample's raw-key holder-binding example kept the store key's verification method and reused the commitment | Reviewer's run: the sample resolver refused the proof's embedded key | `df8dd70`: its own method, resolver, commitment and HMAC key, and the holder's verification asserted | The adversarial pass reports that verifying with the other holder state, or with the original resolver, makes the sample exit 1 |
+| P3 | README snippet ignored `check.Verified`; README and PRD named one raw-key overload; "only public material" unscoped | Read against the code | `df8dd70`, `382755a`: the snippet stops on a failed check; both raw-key signing overloads named, with JOSE's ECDH raw-key APIs and a dated correction of the earlier "one entry point"; the remark scoped to baseline | `PublicAPI` grep: exactly five public APIs take private-key bytes (two BBS issuance, three JOSE key agreement) |
+| P3 | A relative `--repo` broke the .NET peer | The `85ffb5a` script with a relative path failed with `DirectoryNotFoundException` | `4346513`: both scripts resolve the path once; `382755a`: a bare `--repo` is an error in both | Both scripts pass with relative, absolute and default paths |
+
+Same-class sweep: no other output-size cap exists in `src` (the `bbs-2023` encoder is the only "would exceed" check), so
+the JCS, RDFC, Legacy, COSE, JOSE and SD-JWT signing paths have no post-signing size refusal. Adversarial pass over the
+repair (`85ffb5a..4346513`): no P1 or P2; the preflight's length matched the real `proofValue` on boundary inputs
+(pointer counts and lengths across CBOR header widths, non-ASCII and escaped pointers, exactly 1,048,576 characters
+issued and 1,048,577 refused, on all four overloads); its three P3s are fixed in `382755a`. Behaviour note: an
+oversized proof now reports the size error ahead of faults found later, such as an invalid commitment, an unknown alias
+or a non-BLS stored key, as other input faults already did.
+
+Verification at `382755a` (osx-arm64): Release build with `/warnaserror --no-incremental`, 0 warnings and 0 errors;
+5,682 tests passed, 0 failed, 0 skipped (ApiSurface 9, DI 11, COSE 228, JOSE 2,156, Legacy 633, RDFC 1,702, Core 943);
+ac-6, ac-7 and ac-9 exit 0; all 16 samples exit 0; whitespace clean; both interop scripts pass with a relative
+`--repo` from a copy outside the checkout, and refuse a bare `--repo`; ac-12's four emits (59 checks each), compare
+(29 values), four cross-verifies (35 checks each) and IL scan pass.
+
+**Not folded in (owner's call):** derivation refuses an oversized derived proof after NetCrypto's local derivation (no
+store is involved; a preflight would save the work); and the adversarial agent reported, without my reproduction, that
+a JSON-LD term with a supplementary-plane character expanded through `@vocab` is refused by the data-loss audit.

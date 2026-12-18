@@ -52,7 +52,8 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// (<see cref="ICapableKeyStore.SignBbsAsync"/>), and takes no private-key bytes. The
 /// <see cref="CreateBaseProofAsync(JsonElement, DataIntegrityProof, ReadOnlyMemory{byte}, ReadOnlyMemory{byte}, IReadOnlyList{string}, CancellationToken)"/> overload takes the key as bytes; for the same key and inputs both produce
 /// the same <c>proofValue</c>.
-/// Derivation and verification use only public material.
+/// Baseline derivation and verification use only public material; holder-binding derivation and the holder's base
+/// verification also use the holder's NetCrypto state (<see cref="DeriveHolderBindingProof"/>).
 /// </para>
 /// <para>
 /// <b>Mandatory-disclosure binding.</b> The W3C suite binds the mandatory group into the BBS
@@ -738,7 +739,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             RequireHolderBindingMessageCount(mandatory.NonMatching.Count);
         }
 
-        return ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+        // Every base-proof entry point prepares its input here, before it signs or calls a key store, so a proof that
+        // could never be returned for its size is refused before any signing work (PR #104 review 6404327216).
+        var input = ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+        Bbs2023ProofValue.RequireBaseProofFits(input.BbsHeader, request.HmacKey, request.MandatoryPointers, request.Feature);
+        return input;
     }
 
     internal static void RequireHolderBindingMessageCount(int messageCount)

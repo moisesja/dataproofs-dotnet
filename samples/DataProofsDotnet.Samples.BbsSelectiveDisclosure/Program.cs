@@ -350,13 +350,28 @@ try
 
         Check(refused, "another holder's state cannot derive from the bound credential");
 
-        // The raw-key overload, for a key held as bytes (a test fixture), with another holder commitment.
+        // The raw-key overload, for a key held as bytes (a test fixture). The fixture key gets its own verification
+        // method and resolver, the holder a fresh commitment for this issuance, and the credential a fresh HMAC key.
         using KeyPair boundFixtureKey = keyGen.Generate(KeyType.Bls12381G2);
+        var fixturePublicKey = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, boundFixtureKey.PublicKey);
+        string fixtureMultikey = fixturePublicKey.ToMultikey();
+        var fixtureOptions = baseOptions with { VerificationMethod = $"did:key:{fixtureMultikey}#{fixtureMultikey}" };
+        var fixtureResolver = new StaticVerificationMethodResolver([new ResolvedVerificationMethod
+        {
+            Id = fixtureOptions.VerificationMethod!,
+            Controller = $"did:key:{fixtureMultikey}",
+            PublicKey = fixturePublicKey,
+            Relationships = new HashSet<string> { ProofPurposes.AssertionMethod },
+        }]);
+        using IBbsHolderBindingCommitment fixtureIssuance = holderBinding.CreateHolderBindingCommitment(holderSecret);
         byte[] boundFixtureScalar = boundFixtureKey.PrivateKey;
         DataIntegrityProof boundFromBytes = await suite.CreateHolderBindingBaseProofAsync(
-            Unsigned(), baseOptions, boundFixtureScalar, hmacKey, mandatoryPointers, issuance.CommitmentWithProof);
+            Unsigned(), fixtureOptions, boundFixtureScalar, RandomNumberGenerator.GetBytes(32), mandatoryPointers,
+            fixtureIssuance.CommitmentWithProof);
         CryptographicOperations.ZeroMemory(boundFixtureScalar);
-        Check(boundFromBytes.ProofValue!.StartsWith("u2V0E", StringComparison.Ordinal), "the raw-key overload issues a holder-binding base proof");
+        Check(boundFromBytes.ProofValue!.StartsWith("u2V0E", StringComparison.Ordinal)
+            && (await suite.VerifyHolderBindingBaseProofAsync(Embed(Unsigned(), boundFromBytes), fixtureResolver, fixtureIssuance, holderPolicy)).Verified,
+            "the raw-key overload issues a holder-binding base proof that its holder verifies");
         Console.WriteLine("  holder-bound credential: issued over a commitment, verified by its holder, presented with holder binding required");
     }
     else
