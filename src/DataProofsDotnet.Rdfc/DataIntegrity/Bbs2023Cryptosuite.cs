@@ -2135,10 +2135,24 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// exactly the given context, as <see cref="ProofVerificationOptions.ExpectedPseudonymContext"/> does in the pipeline: a
     /// proof that verifies without a pseudonym, or with one for another context, fails with the reason
     /// <see cref="ProofProblemCodes.PseudonymContextMismatch"/>. The successful result carries the
-    /// <see cref="ProofVerificationResult.Pseudonym"/> to track. No proof carries an empty context, so an empty array
-    /// matches none. The method has its own name, not a <see cref="VerifyProof"/> overload, as
-    /// <see cref="VerifyProofWithPresentationHeader"/> does.
+    /// <see cref="ProofVerificationResult.Pseudonym"/> to track. An empty array matches no proof. The method has its own
+    /// name, not a <see cref="VerifyProof"/> overload, as <see cref="VerifyProofWithPresentationHeader"/> does.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Presenter identity: a pseudonym is the intended identity of a presenter at one context. After the proof has
+    /// verified, a verifier may key on the pair (<see cref="ProofVerificationResult.PseudonymContext"/>,
+    /// <see cref="ProofVerificationResult.Pseudonym"/>), not on the pseudonym alone.
+    /// </para>
+    /// <para>
+    /// Presentation identity is as <see cref="VerifyProof"/> describes: the pseudonym identifies the presenter, not a
+    /// presentation. This method does not check the presentation header, so to recognize a presentation again, or to detect
+    /// a repeated one, compare the result's <see cref="ProofVerificationResult.PresentationHeader"/> with the fresh
+    /// header the verifier chose, or use the pipeline with <see cref="ProofVerificationOptions.ExpectedPresentationHeader"/>
+    /// and <see cref="ProofVerificationOptions.ExpectedPseudonymContext"/>. Reusing a result is as for
+    /// <see cref="VerifyProof"/>, with the expected context among the inputs.
+    /// </para>
+    /// </remarks>
     /// <param name="unsecuredDocument">The disclosed document without the proof.</param>
     /// <param name="proof">The derived proof to verify.</param>
     /// <param name="publicKey">The issuer's BBS public key.</param>
