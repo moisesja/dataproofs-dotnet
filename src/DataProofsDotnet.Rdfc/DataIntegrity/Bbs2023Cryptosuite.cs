@@ -72,10 +72,11 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// the non-mandatory N-Quads, with the mandatory ones bound through the BBS header; the derived
 /// proof's indexes are relative (mandatory within the revealed N-Quads, selective within the
 /// non-mandatory messages); the reveal document is selected from the document as the issuer wrote
-/// it, so its blank nodes stay blank, and the nodes on a pointer's path carry only identifiers that are not blank node
-/// identifiers (VC Data Integrity 1.1 §4.7.14), except one whose string occurs elsewhere in the reveal, such as a blank
-/// node the reveal names twice; and the derived proof's label map is keyed by the reveal's
-/// canonical (<c>c14n*</c>) labels, which the verifier recomputes by canonicalizing the reveal as
+/// it, so its blank nodes stay blank, and a node on a pointer's path keeps a blank node identifier only when its string
+/// occurs elsewhere in the reveal or the node is a root whose selection has no type, which keeps the reveal's statements
+/// (VC Data Integrity 1.1 §4.7.14 copies only identifiers that are not blank node identifiers), while a value selected
+/// whole, or an identifier a pointer addresses, is copied as it is; and the derived proof's label map is keyed by the
+/// reveal's canonical (<c>c14n*</c>) labels, which the verifier recomputes by canonicalizing the reveal as
 /// given. The W3C derived-proof vector verifies here; the committed cross-stack check exercises
 /// four sample disclosures, including mandatory-only disclosure and a disclosure from an
 /// all-mandatory base. Unicode code-point ordering differs from the reference's UTF-16

@@ -103,6 +103,17 @@ So following step 2 literally splits one node into two, and the reveal canonical
    matching their signed statements, so derivation refuses or verification fails where it succeeds today); relabel
    with a fresh label (lost: a step the specification does not have). Copy-then-remove keeps a retained identifier in
    its original member position.
+3b. **Keep the root's blank node identifier when the root's selection has no type** (added after the adversarial
+   review, finding 1; Decision 3 as first written left the root out). JSON-LD 1.1 Processing Algorithms and API §9.1
+   `expand()` step 8.1: "If expanded output is a map that contains only an @graph entry, set expanded output that
+   value." A root with a blank `id` that holds `@graph` names a graph; without its identifier, a root whose selection
+   holds only `@graph` becomes the default graph, so issuance, base verification and derivation refused it on the first
+   version of this change, and a caller's canonicalizer derived a reveal that did not verify. A type keeps the root a
+   node. Alternatives: keep it only when every other member is a spelling of `@graph` (lost: the compact path, used with
+   a caller's canonicalizer, cannot resolve an alias of `@graph`, and `@nest` can carry `@graph` too, so it would need
+   alias plumbing on one path and still guess on the other); keep every root identifier (lost: a typed root, every VC
+   and VP, would keep a blank identifier step 2 leaves out). A root without a type keeps its identifier even when it
+   also has ordinary members; that is the earlier output, and such a root is not a VC or VP.
 4. **Unchanged:** a value selected whole and the empty pointer keep their members, blank node identifiers included
    (§4.7.15); a pointer to the identifier itself selects it; `urn:bnid:` identifiers in the skolemized selection are
    kept.
@@ -126,6 +137,42 @@ None.
 
 ## Verification
 
+At `e39060f` (before the adversarial fix) and again after it:
+
+- Revert proof: with `JsonPointer.cs` and `ExpandedSkolemization.cs` at `749876e`, 32 of 253 tests in the new class and
+  `Issue36DataLossTests` fail (the new expectations); with the fix all pass.
+- Mutants of the changed lines, each run against the new class, `Issue36DataLossTests` and `Bbs2023HardeningTests`:
+  17 of 17 killed (identity check on `id` only; always remove; never remove; remove shared; no untracking on an explicit
+  pointer; member names or values not counted; types filtered too; `@id` not an identity on the compact path; layout
+  roles ignored; omission not called; `_` instead of `_:`; counting only tracked members; no root rule; always keep
+  the root; identity counted as type; the root rule ignoring the layout's roles).
+- Before/after over the reproduction shapes (18 shapes × `DeriveProof` and `DeriveHolderBindingProof`): every reveal's
+  canonical N-Quads (proof removed) are byte-identical to `749876e`'s, and the 18 deterministic `DeriveProof` base
+  proofs are byte-identical.
+- The 11 reveals the 2.1.0 packages derived and the 28 that `749876e` derived over the first 14 shapes verify with
+  the fix.
+- Digital Bazaar (`di-sd-primitives` 3.3.0, `bbs-2023-cryptosuite` 2.0.1), deriving from our base proofs over the first
+  14 shapes: for the 9 shapes without a shared blank node, its reveal JSON equals ours (proof removed), and each stack
+  verifies the other's reveal. In the 4 shared shapes it verifies our reveal and not its own, and in one shape whose
+  literal equals a blank node label it verifies neither ours nor its own, on `749876e` as on the fix (it rewrites
+  labels inside literals).
+- Gate at `e39060f`: Release build 0 warnings; tests 5,976 passed, 0 failed, 0 skipped (ApiSurface 9, DI 11, Cose 228,
+  Jose 2,156, Legacy 633, Rdfc 1,996, Core 943); ac-6, ac-7, ac-9 exit 0 and all 16 samples exit 0; ac-1's
+  `tasks/check-bbs-interop` from a scratch copy with `npm ci --ignore-scripts` (4 disclosures; holder binding both
+  directions); ac-12 on osx-arm64 (four emits, compare, four cross-verifies, IL scan with self-test); whitespace clean.
+
 ## Adversarial review
+
+Pass 1, an independent sub-agent on `e39060f` (66 hand-built shapes and 380 generated ones, both canonicalizer paths,
+every entry point, head against `749876e` and the 2.1.0 packages). Each finding below was reproduced on head and base.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | A root with a blank identifier that holds `@graph` (or an alias of it) and has no type: its selection lost the identifier and became the default graph, so issuance, base verification and derivation refused it with the data-loss error, and with a caller's canonicalizer derivation returned a reveal that did not verify | P2 | yes | Fixed: Decision 3b, tests over the three derive methods × both canonicalizer paths with base verification, and unit cases |
+| 2 | The CHANGELOG's "same RDF dataset" and "base proofs are unchanged" were false for finding 1 | P2 (claim) | yes | True again after the fix (the before/after comparison above) |
+| 3 | "2.1.0 copied it" was wrong for aliases of `@id`, which 2.1.0 refuses, and aliases are resolved only with the built-in canonicalizer | P3 | yes | Reworded in the CHANGELOG, the PRD and the test comment |
+| 4 | The CHANGELOG named only the derive methods; issuance and base verification select the same way for their checks | P3 | yes | Added |
+| 5 | The class XML remark omitted the value selected whole and the identifier a pointer addresses | P3 | yes | Reworded, with the root rule |
+| 6 | No test covered graph objects; a mutant counting before `@context` is copied survived | P3 | – | Graph roots tested. The mutant differs only when the context holds a string equal to the label without the selection's data referring to it, such as an unused term; a term used to name a blank node is refused before selection (reported, the generated case `P2`). Both outputs have the same statements, so no test pins the conservative one |
 
 ## Review

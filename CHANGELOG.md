@@ -329,15 +329,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that misses a label of the reveal, keep their earlier messages. `TryGetProofMetadata` still reads such a value; it
   verifies nothing. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
-- **`bbs-2023` selection copies only non-blank node identifiers** (VC Data Integrity 1.1 §4.7.14 step 2). On the
-  nodes along a JSON Pointer's path, the root included, `DeriveProof`, `DeriveProofById` and the experimental
-  `DeriveHolderBindingProof` now leave a blank node identifier (`_:…`, spelled `id`, `@id` or an alias of `@id`) out
-  of the reveal document; 2.1.0 copied it. An identifier whose string occurs elsewhere in the reveal is kept, as when
-  the reveal names one blank node in two places: leaving it out there would make one node two, and the reveal would no
-  longer match the signed statements. Types, identifiers that are not blank node identifiers, a value selected whole
-  (with all its members, blank node identifiers included, §4.7.15) and a pointer to an identifier are selected as
-  before. The reveal canonicalizes to the same RDF dataset as before, base proofs are unchanged, and reveals derived by
-  2.1.0 still verify. [PR #PRNUMBER](https://github.com/moisesja/dataproofs-dotnet/pull/PRNUMBER)
+- **`bbs-2023` selection copies only non-blank node identifiers** (VC Data Integrity 1.1 §4.7.14 step 2).
+  `DeriveProof`, `DeriveProofById` and the experimental `DeriveHolderBindingProof` now leave the blank node identifier
+  (`_:…`, spelled `id` or `@id`, or, with the built-in canonicalizer, an alias of `@id`) of a node on a JSON Pointer's
+  path out of the reveal document, where 2.1.0 copied one spelled `id` or `@id`. Two kinds are kept, because leaving
+  them out would change the reveal's statements: one whose string occurs elsewhere in the reveal, as when the reveal
+  names one blank node in two places, which would become two nodes; and the root's, when the root's selection has no
+  type, since JSON-LD reads a top-level object that holds only `@graph` as the default graph (JSON-LD 1.1 API §9.1
+  `expand()` step 8.1). Types, identifiers that are not blank node identifiers, a value selected whole (with all its
+  members, §4.7.15) and an identifier a pointer addresses are selected as before. Issuance and base-proof verification
+  select the same way for their consistency checks. The reveal canonicalizes to the same RDF dataset as before, base
+  proofs are unchanged, and reveals derived by 2.1.0 still verify.
+  [PR #PRNUMBER](https://github.com/moisesja/dataproofs-dotnet/pull/PRNUMBER)
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
