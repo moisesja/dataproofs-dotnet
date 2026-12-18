@@ -1129,7 +1129,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
         // Every base-proof entry point prepares its input here, before it signs or calls a key store, so a proof that
         // could never be returned for its size is refused before any signing work (PR #104 review 6404327216).
         var input = ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
-        Bbs2023ProofValue.RequireBaseProofFits(input.BbsHeader, request.HmacKey, request.MandatoryPointers, request.Feature);
+        Bbs2023ProofValue.RequireBaseProofFits(
+            input.BbsHeader, request.HmacKey, request.MandatoryPointers, request.Feature, request.SignerNymEntropy);
         return input;
     }
 

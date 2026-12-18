@@ -566,6 +566,42 @@ public sealed class Bbs2023PseudonymTests
         }
     }
 
+    // Index lists out of ascending order, and a label map with a label the reveal does not use (PR #105,
+    // Bbs2023DerivedComponentsTests): the pseudonym layouts go through the same verify-data checks.
+    [BbsTheory]
+    [MemberData(nameof(BothFeatures))]
+    public async Task TheDerivedVerifiersRefusePseudonymIndexesOutOfOrderAndUnusedLabels(bool holderBinding)
+    {
+        var document = Fx.Json("generated", "bbs-2023-pseudonym", holderBinding ? "grotto-derived-reveal-hb.json" : "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(document);
+        var suite = Suite();
+        var pipeline = Pipeline();
+        var expect = new ProofVerificationOptions { ExpectedPseudonymContext = ContextA };
+
+        suite.VerifyProofWithPseudonymContext(unsecured, proof, IssuerKey(), ContextA).Verified.Should().BeTrue();
+
+        var variants = DerivedComponentVariants.Of(proof.ProofValue!).ToList();
+        variants.Select(v => v.Message).Distinct().Should().BeEquivalentTo(DerivedComponentVariants.MessagesFor(proof.ProofValue!));
+        foreach (var (name, proofValue, message) in variants)
+        {
+            var changed = proof with { ProofValue = proofValue };
+            var changedDocument = Fx.Mutate(document, d => d["proof"]!["proofValue"] = proofValue);
+            Bbs2023Cryptosuite.TryGetProofMetadata(proofValue, out _).Should().BeTrue(name);
+            foreach (var result in new[]
+            {
+                suite.VerifyProof(unsecured, changed, IssuerKey()),
+                suite.VerifyProofWithPresentationHeader(unsecured, changed, IssuerKey(), PresentationHeader),
+                suite.VerifyProofWithPseudonymContext(unsecured, changed, IssuerKey(), ContextA),
+                pipeline.Verify(changedDocument, IssuerKey(), expect).ProofResults.Single(),
+                (await pipeline.VerifyAsync(changedDocument, IssuerResolver(), expect)).ProofResults.Single(),
+            })
+            {
+                AssertReason(result, null, message);
+                result.Pseudonym.Should().BeNull(name);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ policies
 
     [BbsFact]
@@ -747,6 +783,60 @@ public sealed class Bbs2023PseudonymTests
             await FluentActions.Awaiting(() => CreateInStoreAsync(holderBinding, store, info, hmac, W3cCommitment(holderBinding), W3cEntropy()))
                 .Should().ThrowAsync<ProofGenerationException>().WithMessage($"*pseudonym BBS signature of {length} bytes, not 80*");
         }
+    }
+
+    // As PR #104 does for the baseline and holder binding: a base proof's size depends only on inputs known before
+    // signing (the signature and the public key have fixed widths, the entropy is an input), so an oversized pseudonym
+    // base proof is refused before anything signs or the store is called. With the W3C license, a pseudonym base proof is
+    // 323 + 8·n bytes for n copies of "/issuer" (34 bytes more than a holder-binding one, for the entropy): 98,263 copies
+    // give a 1,048,571-character proofValue and 98,264 exceed 1,048,576.
+    [BbsTheory]
+    [InlineData(false, 98_264)]
+    [InlineData(true, 98_264)]
+    [InlineData(false, 98_263)]
+    [InlineData(true, 98_263)]
+    public async Task KeyStoreIssuanceRefusesAnOversizedProofBeforeTheStoreIsCalled(bool holderBinding, int pointerCount)
+    {
+        var (store, info) = await StoreWithVectorKeyAsync();
+        var (_, hmac) = KeyMaterial();
+        var pointers = Enumerable.Repeat("/issuer", pointerCount).ToArray();
+        var suite = Suite();
+
+        Task<DataIntegrityProof> Issue() => holderBinding
+            ? suite.CreateHolderBindingPseudonymBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, pointers,
+                W3cCommitment(true), W3cEntropy())
+            : suite.CreatePseudonymBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, pointers,
+                W3cCommitment(false), W3cEntropy());
+
+        if (pointerCount > 98_263)
+        {
+            await ((Func<Task>)Issue).Should().ThrowAsync<ProofGenerationException>()
+                .WithMessage("The bbs-2023 proofValue would exceed 1048576 characters.");
+            store.Calls.Should().BeEmpty();
+            return;
+        }
+
+        var proof = await Issue();
+        proof.ProofValue!.Length.Should().Be(1_048_571);
+        store.Calls.Should().Equal("GetInfoAsync(alias, instanceId)", nameof(ICapableKeyStore.SignBbsPseudonymAsync));
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(BothFeatures))]
+    public async Task RawKeyIssuanceRefusesAnOversizedProofBeforeSigning(bool holderBinding)
+    {
+        // A provider that counts every BBS call and throws: the size refusal must come first.
+        var provider = new FakePseudonymProvider(available: true, pseudonyms: true);
+        var (sk, hmac) = KeyMaterial();
+        var pointers = Enumerable.Repeat("/issuer", 98_264).ToArray();
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), provider);
+
+        Func<Task> issue = holderBinding
+            ? () => suite.CreateHolderBindingPseudonymBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers, W3cCommitment(true), W3cEntropy())
+            : () => suite.CreatePseudonymBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers, W3cCommitment(false), W3cEntropy());
+
+        await issue.Should().ThrowAsync<ProofGenerationException>().WithMessage("The bbs-2023 proofValue would exceed 1048576 characters.");
+        provider.Calls.Should().Be(0);
     }
 
     [BbsFact]
@@ -1548,6 +1638,8 @@ public sealed class Bbs2023PseudonymTests
     {
         public int PseudonymCalls { get; private set; }
 
+        public int Calls { get; private set; }
+
         public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
 
         public bool IsAvailable => available;
@@ -1607,10 +1699,15 @@ public sealed class Bbs2023PseudonymTests
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
             => throw NymAbsent();
 
-        private static BbsUnavailableException Absent() => new("The fake BBS library is absent.");
+        private BbsUnavailableException Absent()
+        {
+            Calls++;
+            return new("The fake BBS library is absent.");
+        }
 
         private BbsUnavailableException NymAbsent()
         {
+            Calls++;
             PseudonymCalls++;
             return new("The fake BBS library has no pseudonyms.");
         }
