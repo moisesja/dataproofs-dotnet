@@ -11,25 +11,27 @@ namespace DataProofsDotnet.Rdfc.Tests;
 
 /// <summary>
 /// A derived bbs-2023 proof value's index lists are in ascending order and its label map has exactly the reveal
-/// document's canonical blank-node labels, as VC Data Integrity 1.1 §4.4.3 CreateDisclosureData builds them. The derived
-/// verifiers refuse any other arrangement (<see cref="DerivedComponentVariants"/>) with
+/// document's canonical blank-node labels as keys, as VC Data Integrity 1.1 §4.4.3 CreateDisclosureData builds them. The
+/// derived verifiers refuse another order or another set of labels (<see cref="DerivedComponentVariants"/>) with
 /// <c>PROOF_VERIFICATION_ERROR</c>. The holder-binding headers are tested in <see cref="Bbs2023HolderBindingTests"/>.
 /// </summary>
 public sealed class Bbs2023DerivedComponentsTests
 {
     private static readonly byte[] PresentationHeader = Convert.FromHexString("113377aa");
 
-    public static TheoryData<string> Reveals => new() { "published", "derived here", "all mandatory" };
+    public static TheoryData<string> Reveals => new() { "published", "derived here", "all mandatory", "two of each" };
 
     [BbsTheory]
     [MemberData(nameof(Reveals))]
-    public async Task TheDerivedVerifiersRefuseComponentsItsWritersNeverProduce(string reveal)
+    public async Task TheDerivedVerifiersRefuseIndexesOutOfOrderAndUnusedLabels(string reveal)
     {
         var document = reveal switch
         {
             "published" => Vector("derivedRevealDocument.json"),
             "derived here" => await DeriveWindAsync(),
-            _ => new Bbs2023Cryptosuite().DeriveProof(await IssueAsync(Vector("windDoc.json"), [""]), [], PresentationHeader),
+            "all mandatory" => new Bbs2023Cryptosuite().DeriveProof(await IssueAsync(Vector("windDoc.json"), [""]), [], PresentationHeader),
+            _ => new Bbs2023Cryptosuite().DeriveProof(
+                await IssueAsync(Vector("windDoc.json"), ["/issuer"]), ["/credentialSubject/sailNumber"], PresentationHeader),
         };
         var (proof, unsecured) = Split(document);
         var (key, resolver) = KeysOf(document);
@@ -43,9 +45,15 @@ public sealed class Bbs2023DerivedComponentsTests
 
         var variants = DerivedComponentVariants.Of(proof.ProofValue!).ToList();
         variants.Select(v => v.Message).Distinct().Should().BeEquivalentTo(DerivedComponentVariants.MessagesFor(proof.ProofValue!));
+        var lengths = Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!);
         if (reveal == "all mandatory")
         {
-            Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!).SelectiveIndexes.Should().BeEmpty();
+            lengths.SelectiveIndexes.Should().BeEmpty();
+        }
+        else if (reveal == "two of each")
+        {
+            lengths.MandatoryIndexes.Should().HaveCount(2);
+            lengths.SelectiveIndexes.Should().HaveCount(2);
         }
         foreach (var (name, proofValue, message) in variants)
         {
@@ -62,31 +70,41 @@ public sealed class Bbs2023DerivedComponentsTests
     }
 
     [BbsFact]
-    public void RepeatedIndexesAndAMissingLabelKeepTheirMessages()
+    public void TheEarlierChecksKeepTheirMessages()
     {
-        // The checks that run before the order and label checks still give their own results.
+        // Each check that runs before the order and label checks keeps its own result, on its own and with indexes out of
+        // order and an unused label added as well.
         var document = Vector("derivedRevealDocument.json");
         var (proof, unsecured) = Split(document);
         var (key, _) = KeysOf(document);
         var components = Bbs2023ProofValue.ParseDerivedProof(proof.ProofValue!);
         var mandatory = components.MandatoryIndexes.ToList();
         var selective = components.SelectiveIndexes.ToList();
-        var labels = components.LabelMap.ToDictionary(StringComparer.Ordinal);
-        labels.Remove(labels.Keys.Max(StringComparer.Ordinal)!);
+        var missing = components.LabelMap.ToDictionary(StringComparer.Ordinal);
+        missing.Remove(missing.Keys.Max(StringComparer.Ordinal)!);
 
-        var cases = new (string Message, string ProofValue)[]
+        var cases = new (string Message, IReadOnlyDictionary<string, string> Labels, List<int> Mandatory, List<int> Selective)[]
         {
-            ("The derived proof's mandatory indexes do not address the reveal document.",
-                Bbs2023ProofValue.SerializeDerivedProof(components.BbsProof, components.LabelMap, [mandatory[0], .. mandatory], selective, components.PresentationHeader)),
-            ("The derived proof's selective indexes are not distinct non-negative positions.",
-                Bbs2023ProofValue.SerializeDerivedProof(components.BbsProof, components.LabelMap, mandatory, [selective[0], .. selective], components.PresentationHeader)),
-            ("The derived proof's label map does not cover the reveal document.",
-                Bbs2023ProofValue.SerializeDerivedProof(components.BbsProof, labels, mandatory, selective, components.PresentationHeader)),
+            ("The derived proof's label map does not cover the reveal document.", missing, mandatory, selective),
+            ("The derived proof's mandatory indexes do not address the reveal document.", components.LabelMap, [mandatory[0], .. mandatory], selective),
+            ("The derived proof's selective indexes are not distinct non-negative positions.", components.LabelMap, mandatory, [selective[0], .. selective]),
+            ("The number of disclosed non-mandatory statements does not equal the number of selective indexes.",
+                components.LabelMap, mandatory, selective[1..]),
         };
 
-        foreach (var (message, proofValue) in cases)
+        foreach (var (message, labels, mandatoryIndexes, selectiveIndexes) in cases)
         {
-            AssertRefused(new Bbs2023Cryptosuite().VerifyProof(unsecured, proof with { ProofValue = proofValue }, key), message, message);
+            var withUnusedLabel = labels.Append(new KeyValuePair<string, string>("c14n999", "b999")).ToDictionary(StringComparer.Ordinal);
+            foreach (var (name, labelMap, order) in new (string, IReadOnlyDictionary<string, string>, List<int>)[]
+            {
+                ("alone", labels, mandatoryIndexes),
+                ("with indexes out of order and an unused label", withUnusedLabel, Enumerable.Reverse(mandatoryIndexes).ToList()),
+            })
+            {
+                var proofValue = Bbs2023ProofValue.SerializeDerivedProof(
+                    components.BbsProof, labelMap, order, selectiveIndexes, components.PresentationHeader);
+                AssertRefused(new Bbs2023Cryptosuite().VerifyProof(unsecured, proof with { ProofValue = proofValue }, key), message, $"{message} ({name})");
+            }
         }
     }
 

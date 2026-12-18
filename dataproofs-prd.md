@@ -257,13 +257,13 @@ their encoding. Values the decoders do not model, such as an unknown header's va
 unregistered claim, are checked for valid UTF-8 and simple-value encodings but not for unique
 map keys: a map nested inside such a value may repeat a key. The decode-only APIs report
 malformed input with `CoseException`. Readers accept valid noncanonical encodings in supported shapes.
-RFC 9052 §9 restricts the encoding of the signed structure (the Sig_structure, RFC 9052 §4.4) only, so the parts of a
-message outside it (its tags, the outer array, the unprotected header, which RFC 9052 §3 calls "not cryptographically
-protected", and the length and chunking of its byte strings) have more than one encoding, and a message's bytes are not
-unique to its content. Callers that deduplicate or cache messages key on the decoded signed content (the payload and
-the protected header values; for a CWT, a claim such as `cti`, RFC 8392 §3.1.7), not on the token bytes, the signature
-or the unprotected header. The XML docs of
-`CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` and the README say so.
+A message's bytes are not unique to its content. For example, RFC 9052 §9 restricts the encoding of the signed structure
+(the Sig_structure, RFC 9052 §4.4) only, so the parts of a message outside it (its tags, the outer array, the unprotected
+header, which RFC 9052 §3 calls "not cryptographically protected", and the length and chunking of its byte strings) have
+more than one encoding. Callers that deduplicate or cache messages key on decoded signed values (the payload and the
+protected header values; for a CWT, claims such as the issuer and `cti`, RFC 8392 §3.1.7), not on the token bytes, the
+signature or the unprotected header; a cached verification result also depends on the verification key and the external
+AAD. The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` and the README say so.
 Indefinite-length text in header labels, `crit` labels, claim keys and the `alg`,
 content-type and `typ` values, and an indefinite-length `kid`, are read like their
 definite-length forms.

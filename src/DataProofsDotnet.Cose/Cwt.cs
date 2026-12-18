@@ -43,11 +43,12 @@ public static class Cwt
     /// All invalid inputs yield a structured result, never an exception.
     /// </summary>
     /// <remarks>
-    /// RFC 9052 §9 restricts the encoding of the signed structure only, so the parts of a CWT outside it (its tags, the
-    /// outer array, the unprotected header and the length and chunking of its byte strings) have more than one encoding,
-    /// and a token's bytes are not unique to its content. To deduplicate or cache CWTs, key on a decoded claim such as
-    /// <c>cti</c> (RFC 8392 §3.1.7) or on the decoded signed content, not on the encoded token, its signature or its
-    /// unprotected header.
+    /// A token's bytes are not unique to its content. For example, RFC 9052 §9 restricts the encoding of the signed
+    /// structure only, so the parts of a CWT outside it (its tags, the outer array, the unprotected header and the length
+    /// and chunking of its byte strings) have more than one encoding. To deduplicate or cache CWTs, key on decoded claims,
+    /// such as the issuer and <c>cti</c> (RFC 8392 §3.1.7), not on the encoded token, its signature or its unprotected
+    /// header. <see cref="CwtVerificationResult.Claims"/> holds the registered claims only. A cached verification result
+    /// also depends on the verification key.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The configured clock skew is negative (misconfiguration).</exception>
     public static CwtVerificationResult Verify(

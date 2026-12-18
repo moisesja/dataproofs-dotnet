@@ -355,7 +355,7 @@ public sealed class Bbs2023HolderBindingTests
 
     // Index lists out of ascending order, and a label map with a label the reveal does not use (Bbs2023DerivedComponentsTests).
     [BbsFact]
-    public async Task TheDerivedVerifiersRefuseHolderBindingComponentsItsWritersNeverProduce()
+    public async Task TheDerivedVerifiersRefuseHolderBindingIndexesOutOfOrderAndUnusedLabels()
     {
         var document = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
         var (proof, unsecured) = Split(document);

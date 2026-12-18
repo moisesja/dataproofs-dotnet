@@ -1985,8 +1985,8 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
         // The components as their writers build them (VC Data Integrity 1.1 §4.4.3 CreateDisclosureData steps 6–11 and
         // 13–15): both index lists in ascending order, and a label map from the canonical blank-node identifiers of the
-        // reveal, one entry for each and no other. Any other arrangement is refused. These run after the checks above, so
-        // a value those refuse keeps their message.
+        // reveal, one entry for each and no other. Any other order, and any other set of labels, is refused. These run after
+        // the checks above, so a value those refuse keeps their message.
         if (!IsAscending(components.MandatoryIndexes))
         {
             return new VerifyData([], [], "The derived proof's mandatory indexes are not in ascending order.");

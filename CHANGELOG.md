@@ -10,10 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Documentation: COSE message identity.** The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the
-  README and PRD FR-19 now say that RFC 9052 §9 restricts the encoding of the signed structure only, so a message's bytes
-  are not unique to its content, and that callers that deduplicate or cache messages should key on the decoded signed
-  content (the payload and the protected header values; for a CWT, a claim such as `cti`, RFC 8392 §3.1.7), not on the
-  token bytes, the signature or the unprotected header. No behaviour changes. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+  README and PRD FR-19 now say that a message's bytes are not unique to its content (for example, RFC 9052 §9 restricts
+  the encoding of the signed structure only), and that callers that deduplicate or cache messages should key on decoded
+  signed values (the payload and the protected header values; for a CWT, claims such as the issuer and `cti`, RFC 8392
+  §3.1.7), not on the token bytes, the signature or the unprotected header. No behaviour changes.
+  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
 - **Experimental: `bbs-2023` anonymous holder binding** (diagnostic `DPD0001`), the W3C optional feature that binds a
   credential to a secret only the holder knows, on the Blind BBS draft-05 profile

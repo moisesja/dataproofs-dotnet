@@ -69,10 +69,10 @@ public static class VcCose
     /// <see cref="CoseSign1Message.Payload"/> on the result's message.
     /// </summary>
     /// <remarks>
-    /// As for <see cref="CoseSign1.Verify"/>, an envelope's bytes are not unique to its content: RFC 9052 §9 restricts
-    /// the encoding of the signed structure only. To deduplicate or cache envelopes, key on the decoded signed content
-    /// (the credential and the protected header values), not on the encoded envelope, its signature or its unprotected
-    /// header.
+    /// As for <see cref="CoseSign1.Verify"/>, an envelope's bytes are not unique to its content. To deduplicate or cache
+    /// envelopes, key on decoded signed values (the credential and the protected header values), not on the encoded
+    /// envelope, its signature or its unprotected header. A cached verification result also depends on the verification
+    /// key.
     /// </remarks>
     public static CoseSign1VerificationResult Verify(
         ReadOnlyMemory<byte> envelope,
