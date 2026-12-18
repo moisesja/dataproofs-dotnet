@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import * as cborg from 'cborg';
@@ -28,7 +28,9 @@ const argument = name => {
   return index < 0 ? undefined : process.argv[index + 1];
 };
 // --repo runs this copy of the script against another checkout (the CI default is the checkout holding this file).
-const root = argument('--repo') ?? fileURLToPath(new URL('../../', import.meta.url));
+// Resolved once against this process's working directory, so a relative path names the same checkout for the files read
+// here and for the .NET peer, which runs in that checkout (PR #104 review 6404327216).
+const root = resolve(argument('--repo') ?? fileURLToPath(new URL('../../', import.meta.url)));
 const grottoLib = argument('--grotto') ? join(argument('--grotto'), 'lib')
   : dirname(fileURLToPath(import.meta.resolve('@grottonetworking/bbs-signatures')));
 const {API_ID_BLIND_BBS_SHA, bytesToHex, hexToBytes} = await import(pathToFileURL(join(grottoLib, 'BBS.js')));

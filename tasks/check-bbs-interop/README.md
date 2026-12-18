@@ -35,7 +35,8 @@ dependency pinned by that SHA; `npm ci --ignore-scripts` installs it, as the oth
   holder binding required, and refuse it with a changed claim. `--write-fixture <path>` saves that reveal; the
   committed copy is `tests/fixtures/generated/bbs-2023-holder-binding/grotto-derived-reveal.json`.
 
-`--repo <checkout>` runs a copy of either script, with its own `node_modules`, against another checkout.
+`--repo <checkout>` runs a copy of either script, with its own `node_modules`, against another checkout; a relative path
+is resolved against the current directory.
 
 The checked-in lockfile pins the development-only oracle dependencies; they are not runtime NuGet
 dependencies. CI runs this check in the existing `ac-1` job. The reverse verification direction uses the committed W3C `derivedRevealDocument.json`

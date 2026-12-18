@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import jsigs from 'jsonld-signatures';
@@ -10,7 +10,7 @@ import {createVerifyCryptosuite} from '@digitalbazaar/bbs-2023-cryptosuite';
 
 // --repo runs this copy of the script against another checkout (the CI default is the checkout holding this file).
 const repoArgument = process.argv.indexOf('--repo');
-const root = repoArgument < 0 ? fileURLToPath(new URL('../../', import.meta.url)) : process.argv[repoArgument + 1];
+const root = resolve(repoArgument < 0 ? fileURLToPath(new URL('../../', import.meta.url)) : process.argv[repoArgument + 1]);
 const scratch = mkdtempSync(join(tmpdir(), 'dataproofs-bbs-interop-'));
 try {
   const output = join(scratch, 'public-artifacts.json');
