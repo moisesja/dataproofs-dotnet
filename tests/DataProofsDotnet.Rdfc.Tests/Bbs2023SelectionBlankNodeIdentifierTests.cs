@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -23,7 +24,8 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
 {
     private const string Context = """["https://www.w3.org/ns/credentials/v2",{"@vocab":"https://e.example/vocab#","identifier":"@id","kind":"@type"}]""";
     private static readonly byte[] Header = Convert.FromHexString("113377aa");
-    private static readonly IBbsHolderBindingProvider Provider = new DefaultBbsCryptoProvider(BbsCiphersuite.Bls12381Sha256);
+    private static readonly byte[] PseudonymContext = "https://verifier.example/"u8.ToArray();
+    private static readonly DefaultBbsCryptoProvider Provider = new(BbsCiphersuite.Bls12381Sha256);
 
     // ------------------------------------------------------------------ the selection, without BBS
 
@@ -147,7 +149,7 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
 
     // ------------------------------------------------------------------ derivation, through each entry point
 
-    public enum Derivation { DeriveProof, DeriveProofById, DeriveHolderBindingProof }
+    public enum Derivation { DeriveProof, DeriveProofById, DeriveHolderBindingProof, DerivePseudonymProof, DerivePseudonymProofWithHolderBinding }
 
     // name, document, mandatory, selective, expected reveal, and the reveal 749876e derived (proof and @context removed)
     private static readonly (string Name, string Document, string[] Mandatory, string[] Selective, string Expected, string Earlier)[] Shapes =
@@ -330,7 +332,20 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
         JsonElement secured;
         JsonElement derived;
         bool baseVerified;
-        if (derivation == Derivation.DeriveHolderBindingProof)
+        if (derivation is Derivation.DerivePseudonymProof or Derivation.DerivePseudonymProofWithHolderBinding)
+        {
+            var holderBinding = derivation == Derivation.DerivePseudonymProofWithHolderBinding;
+            using var nym = Provider.CreatePseudonymSecret();
+            using var holderSecret = holderBinding ? Provider.CreateHolderBindingSecret() : null;
+            using var state = Provider.CreatePseudonymCommitment(nym, holderSecret);
+            var baseProof = holderBinding
+                ? await suite.CreateHolderBindingPseudonymBaseProofAsync(document, Options(), sk, hmacKey, mandatory, state.CommitmentWithProof, Entropy())
+                : await suite.CreatePseudonymBaseProofAsync(document, Options(), sk, hmacKey, mandatory, state.CommitmentWithProof, Entropy());
+            secured = Fx.Mutate(document, d => d["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
+            derived = suite.DerivePseudonymProof(secured, selective, Header, state, PseudonymContext);
+            baseVerified = suite.VerifyPseudonymBaseProof(secured, IssuerKey(), state).Verified;
+        }
+        else if (derivation == Derivation.DeriveHolderBindingProof)
         {
             using var secret = Provider.CreateHolderBindingSecret();
             using var holder = Provider.CreateHolderBindingCommitment(secret);
@@ -351,6 +366,15 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
 
         var proof = derived.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
         return (Fx.Mutate(derived, d => d.Remove("proof")), proof, baseVerified);
+    }
+
+    // A fresh signer nym entropy: 32 bytes, a scalar above zero and below the group order.
+    private static byte[] Entropy()
+    {
+        var scalar = RandomNumberGenerator.GetBytes(32);
+        scalar[0] &= 0x3f;
+        scalar[31] |= 1;
+        return scalar;
     }
 
     private static PublicKeyMaterial IssuerKey()

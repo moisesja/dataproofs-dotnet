@@ -371,7 +371,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verifies nothing. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
 - **`bbs-2023` selection copies only non-blank node identifiers** (VC Data Integrity 1.1 §4.7.14 step 2).
-  `DeriveProof`, `DeriveProofById` and the experimental `DeriveHolderBindingProof` now leave the blank node identifier
+  `DeriveProof`, `DeriveProofById` and the experimental `DeriveHolderBindingProof` and `DerivePseudonymProof` (both
+  pseudonym features) now leave the blank node identifier
   (`_:…`, spelled `id` or `@id`, or, with the built-in canonicalizer, an alias of `@id`) of a node on a JSON Pointer's
   path out of the reveal document, where 2.1.0 copied one spelled `id` or `@id`. Two kinds are kept: one whose string
   occurs elsewhere in the reveal, as when the reveal names one blank node in two places, which would otherwise become

@@ -190,11 +190,21 @@ verifying, the same verdicts as on `749876e` (the 12 others never verified on th
 | 7 | With a caller's canonicalizer, a root with a blank identifier, `type: []` and `@graph`: the empty type counted as a type, so the identifier was left out; dotNetRDF keeps the graph named, but jsonld.js drops the empty type and reads the default graph, so Digital Bazaar refused the reveal | P3 | yes | Reproduced (the code dropped it; jsonld.js `toRDF` gives the default graph without the identifier and `_:b0` with it). Fixed: a type must be a string or a non-empty array; unit case, which fails on the previous code |
 | 8 | "Kept because leaving them out would change the statements" was overbroad for a root without a type and without `@graph` | P3 | yes | Reworded in the CHANGELOG, the PRD and the class remark: the root keeps its identifier whether or not it holds `@graph` |
 
+### Merge of `main` after PR #106
+
+PR #106 (pseudonyms) merged to `main` as `77da290` while this branch was open, and `dataproofs-prd.md` FR-12
+conflicted: `main`'s pseudonym wording is kept and the selection sentences are inserted after the reveal-document
+sentence. #106 added `DerivePseudonymProof`, which derives through the same selection, so the live tests now cover five
+derivations: `DeriveProof`, `DeriveProofById`, `DeriveHolderBindingProof`, and `DerivePseudonymProof` with and without
+holder binding (base proofs from `CreatePseudonymBaseProofAsync` and `CreateHolderBindingPseudonymBaseProofAsync`, base
+verification with `VerifyPseudonymBaseProof`). With the selection code at `main`'s, 56 of 307 tests in the new class
+and `Issue36DataLossTests` fail, each of the five derivations among them.
+
 ## Claim audit
 
 | Claim | Where | Kind | Evidence | Verdict |
 | --- | --- | --- | --- | --- |
-| The three derive methods leave out a path node's blank identifier spelled `id`, `@id` or (built-in canonicalizer) an alias of `@id` | CHANGELOG, PRD, XML remark | behaviour × 3 entry points | `Reveal_LeavesOutBlankNodeIdentifiersOnPathNodes` (5 shapes × 3 methods), `ExpandedLayout_*`, unit cases | holds |
+| The four derive methods (`DerivePseudonymProof` for both pseudonym features) leave out a path node's blank identifier spelled `id`, `@id` or (built-in canonicalizer) an alias of `@id` | CHANGELOG, PRD, XML remark | behaviour × 5 derivations | `Reveal_LeavesOutBlankNodeIdentifiersOnPathNodes` (5 shapes × 5 derivations), `ExpandedLayout_*`, unit cases | holds |
 | 2.1.0 copied one spelled `id` or `@id` | CHANGELOG | behaviour | the 2.1.0 packages in the reproduction table; 2.1.0 refuses the alias shape | narrowed (was "copied it", aliases included) |
 | One whose string occurs elsewhere in the reveal is kept; a shared node would otherwise become two | CHANGELOG, PRD, XML remark | behaviour | `Reveal_KeepsABlankNodeIdentifierItNamesInMoreThanOnePlace` (4 shapes × 3 methods, removing it fails verification), unit cases incl. a string value and a member name | narrowed ("because leaving them out would change the statements" was overbroad for a label that only appears as data) |
 | The root's is kept when its selection has no type, an empty one included, whether or not it holds `@graph`; JSON-LD reads a top-level object holding only `@graph` as the default graph | CHANGELOG, PRD, XML remark | behaviour + citation | JSON-LD 1.1 API §9.1 `expand()` step 8.1, read at the W3C Recommendation (list position 8.1 counted); `Reveal_KeepsTheIdentifierOfARootWithoutATypeThatNamesItsGraph` (3 shapes × 3 methods × 2 canonicalizer paths, base verification included), unit cases | holds |
