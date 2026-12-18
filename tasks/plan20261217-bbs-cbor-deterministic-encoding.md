@@ -111,9 +111,9 @@ Spike (scratchpad `cbor/spike`), each form read with the typed reads the parser 
 ## Decisions
 
 0. **Version: 2.2.0, a minor (strike if wrong).** No public member changes and no emitted byte changes. The accept-set
-   narrows: the refused encodings are valid CBOR (RFC 8949 §4.1: "the present specification does not put the burden of
-   enforcing this preference on either the encoder or decoder"), and the W3C text asks only to "CBOR-encode components
-   per [RFC8949]", so under RELEASING.md's accept-set rule this is a spec-valid narrowing, minor or major material and
+   narrows: the newly refused encodings are valid CBOR (RFC 8949 §4.1: "the present specification does not put the burden
+   of enforcing this preference on either the encoder or decoder"), and the W3C text requires only that the components
+   be CBOR-encoded per [RFC8949] without tags, so under RELEASING.md's accept-set rule this is a spec-valid narrowing, minor or major material and
    never a patch. The 2.1.0 worked example's test decides it: "a spec-valid narrowing earns a major only when a peer
    conforming to the spec the release pins could plausibly still be sending the refused input". Every writer we can
    check writes the deterministic form (the W3C vectors, Digital Bazaar 2.0.1 and Grotto through `cborg`, this library

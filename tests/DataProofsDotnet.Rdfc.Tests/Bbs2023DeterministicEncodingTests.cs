@@ -117,6 +117,58 @@ public sealed class Bbs2023DeterministicEncodingTests
         Parses(value).Should().Be(parses);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LabelMapKeysAreReadInIntegerOrderOnly(bool integerOrder)
+    {
+        // Twelve labels: in integer order 2 comes before 10, in the order of their "c14n<k>" strings after it.
+        var proofValue = Fixtures["0x03"];
+        var root = CborEncodingVariants.Payload(proofValue);
+        var keys = Enumerable.Range(0, 12).ToList();
+        if (!integerOrder)
+        {
+            keys.Sort((a, b) => string.CompareOrdinal(a.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                b.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        System.Collections.Immutable.ImmutableArray<CborItem> entries =
+            [.. keys.SelectMany(k => new[] { new CborItem(0, (ulong)k, null, []), new CborItem(0, (ulong)(11 - k), null, []) })];
+        var changed = root with { Items = root.Items.SetItem(1, root.Items[1] with { Items = entries }) };
+        var value = Multibase.Encode([.. CborEncodingVariants.Decode(proofValue)[..3], .. changed.Encode()], MultibaseEncoding.Base64Url);
+
+        changed.IsDeterministic().Should().Be(integerOrder);
+        Parses(value).Should().Be(integerOrder);
+    }
+
+    [Fact]
+    public void ThePublishedProofValuesForTheseHeadersAreInTheDeterministicEncoding()
+    {
+        // Every vendored W3C and Grotto proof value with a header this library reads. Each is read, except the W3C
+        // holder-binding derived proof, a draft-02 proof, which is refused for its missing 8-byte frame (#73).
+        var files = Directory.GetFiles(Fx.PathOf("w3c", "vc-di-bbs"), "*.json", SearchOption.AllDirectories)
+            .Concat(Directory.GetFiles(Fx.PathOf("generated", "bbs-2023-holder-binding"), "*.json"));
+        var checkedValues = 0;
+        foreach (var file in files)
+        {
+            var document = JsonDocument.Parse(File.ReadAllText(file)).RootElement;
+            if (document.ValueKind != JsonValueKind.Object || !document.TryGetProperty("proof", out var proof)
+                || proof.ValueKind != JsonValueKind.Object || !proof.TryGetProperty("proofValue", out var value)
+                || value.GetString() is not { } proofValue || !proofValue.StartsWith("u2V0", StringComparison.Ordinal)
+                || CborEncodingVariants.Decode(proofValue)[2] is < 0x02 or > 0x05)
+            {
+                continue;
+            }
+
+            checkedValues++;
+            CborItem.IsDeterministic(CborEncodingVariants.Decode(proofValue).AsSpan(3)).Should().BeTrue(file);
+            var draft02 = file.EndsWith(Path.Combine("HolderBinding", "derivedRevealDocument.json"), StringComparison.Ordinal);
+            Parses(proofValue).Should().Be(!draft02, file);
+        }
+
+        checkedValues.Should().Be(7);
+    }
+
     // ------------------------------------------------------------------ every entry point, baseline headers
 
     [BbsFact]
@@ -198,9 +250,10 @@ public sealed class Bbs2023DeterministicEncodingTests
     public void TheSerializerWritesTheDeterministicEncodingForEveryHeader(int size)
     {
         // Integers, lengths and counts on both sides of each preferred-width boundary, and label-map keys whose
-        // encodings change width (23, 24, 255, 256), so their order is the bytewise order RFC 8949 §4.2.1 asks for.
+        // encodings change width (23, 24, 255, 256) or whose decimal labels sort differently (2, 9, 10), inserted in
+        // descending order, so their order must be the bytewise order RFC 8949 §4.2.1 asks for.
         var bytes = Enumerable.Range(0, size).Select(i => (byte)i).ToArray();
-        int[] boundaries = [0, 1, 23, 24, 255, 256, 65535, 65536, int.MaxValue];
+        int[] boundaries = [0, 1, 2, 9, 10, 23, 24, 255, 256, 65535, 65536, int.MaxValue];
         var indexes = boundaries.Where(b => b <= size).ToArray();
         var pointers = indexes.Select(i => "/" + new string('é', i % 300)).ToArray();
         var labelMap = indexes.Reverse().ToDictionary(i => "c14n" + i, i => "b" + (size - i));

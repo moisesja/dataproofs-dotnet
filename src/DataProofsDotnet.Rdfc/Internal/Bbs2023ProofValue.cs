@@ -425,8 +425,9 @@ internal static class Bbs2023ProofValue
     // lengths only, label-map keys in ascending order, which for unsigned integers is the bytewise order) and no tags, so
     // a value has one encoding. Any other, such as a longer argument, an indefinite-length string or array, label-map keys
     // out of order, a tag or a byte after the array, is a malformed proof value, and so is a value the encoder cannot
-    // write (a label above int.MaxValue). RFC 8949 §4.2 leaves such a check to the protocol; the W3C text asks only to
-    // "CBOR-encode components per [RFC8949]". A new header's layout passes its reader and its encoder here.
+    // write (a label above int.MaxValue). RFC 8949 §4.2 leaves such a check to the protocol; the W3C text (§3.2.1 step 6,
+    // §3.2.3 step 3) forbids tags on the components and says nothing about a deterministic encoding. A new header's
+    // layout passes its reader and its encoder here.
     private static T ReadComponents<T>(ReadOnlyMemory<byte> payload, Func<CborReader, T> read, Func<T, byte[]> encode)
     {
         var components = read(new CborReader(payload));

@@ -284,10 +284,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ("The proofValue is not a valid bbs-2023 derived proof." or "… base proof.") from `VerifyProof`,
   `VerifyProofWithPresentationHeader`, both pipeline methods, `VerifyBaseProof(Async)` and
   `VerifyHolderBindingBaseProof(Async)`; `ProofGenerationException` from `DeriveProof`, `DeriveProofById` and
-  `DeriveHolderBindingProof`; and `false` from `TryGetProofMetadata`. Every release of this library writes proof values
-  in this encoding, so its own earlier output is not refused for it; nor are the W3C test vectors for these headers or
-  the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR encoder writes another encoding must
-  write the deterministic one for its proof values to be read.
+  `DeriveHolderBindingProof`; and `false` from `TryGetProofMetadata`. Proof values written by every release of this
+  library are in this encoding, so its own earlier output is not refused for it, and so are the W3C test vectors for
+  these headers and the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR
+  encoder writes another encoding must write the deterministic one for its proof values to be read.
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
