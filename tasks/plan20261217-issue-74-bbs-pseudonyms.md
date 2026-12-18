@@ -651,14 +651,25 @@ one pipeline policy helper per expectation, applied in a fixed order.
 - [x] Docs, sample, PublicAPI, CHANGELOG, fixtures and provenance, RELEASING
 - [x] Interop script; AOT smoke
 - [x] Merge PR #104 head `85ffb5a`, then PR #105 head `6a6a83e`; the pseudonym layouts go through `ReadComponents`
-- [ ] Merge PR #105's next head (carrying #104 `8fb7da3`): base-proof size preflight for both pseudonym issuers; the
-      derived-value checks for `0x07`/`0x09`
-- [ ] `dataproofs-verify`, `test-proof`, `adversarial-review` (two passes), `claim-audit` on the final head
-- [ ] PR (carries #105, which carries #104)
+- [x] Merge PR #105 head `be5f648` (on main `e85f3ff`, #104 merged) as `8eb7a92`: the size preflight counts the
+      pseudonym entropy (`8228bb8`, tests first: 4 failed before the fix); `0x07`/`0x09` go through the derived-value
+      checks (tests)
+- [x] `dataproofs-verify`, `test-proof`, `adversarial-review` (two passes), `claim-audit` on the final head
+- [ ] PR (carries #105 at `be5f648`)
 
 ## Verification
 
 Local gate on osx-arm64; the final numbers for the PR head go in the PR body.
+
+- At `de247a1` (the PR head): Release build `/warnaserror --no-incremental`, 0 warnings, 0 errors; full test run 0
+  failed, 0 skipped (ApiSurface 9, DI 11, COSE 228, JOSE 2,156, Legacy 633, Core 952, RDFC 2,339); ac-6, ac-7, ac-9 exit
+  0 (678 public members, 675 covered, 3 allowlisted); all 16 samples exit 0; `git diff origin/main...HEAD --check`
+  clean. ac-1, run by me from a scratchpad copy (`npm ci --ignore-scripts`, `GIT_SSH_COMMAND=false`, empty cache,
+  `--repo <worktree>`, lockfile unchanged): `verify.mjs`, `holder-binding.mjs` and `pseudonym.mjs` exit 0; each script
+  refuses `--repo` followed by another option. ac-12: see below.
+- Size preflight, tests first: the four over-limit cases of the new key-store and raw-key tests failed on `8eb7a92`
+  (store called; provider called) and pass on `8228bb8`; dropping the entropy from the preflight call makes the same
+  four fail again (mutant run by me).
 
 - At `2deaef8` (after the #105 merge): Release build `/warnaserror --no-incremental`, 0 warnings, 0 errors; full test
   run 0 failed, 0 skipped (ApiSurface 9, DI 11, COSE 228, JOSE 2,156, Legacy 633, Core 951, RDFC 2,307). ac-6, ac-7 and
@@ -702,7 +713,21 @@ test), three comments attributed NetCrypto's [1, r) entropy rule to the draft, t
 for the entropy tag too, the PRD said the §13.1.5.3 signature was reproduced under both profiles (pseudonym profile
 only), "3 to 4 ms" (measured 2.8–3.3 ms), and two stale neighbours (the W3C fixtures' PROVENANCE, a parser comment).
 
-Pass 2 runs on the fixes together with the merge of PR #105's next head.
+Pass 2, by a fresh sub-agent at `26edbf6` (the pass-1 fixes, both merges, the preflight and derived-value work): no P1,
+no P2. Checked by me on the code before fixing.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | `CreateWithProofMessageLimit`'s remark named only holder binding for the 4,096 cap | P3 | yes (made stale) | Fixed in `de247a1` |
+| 2 | The suite's class remarks named only holder binding as using holder state | P3 | yes (made stale) | Fixed |
+| 3 | The README pseudonym snippet ignored the holder's base check before deriving | P3 | yes | Fixed: present only a credential that verifies, as the holder-binding snippet does |
+| 4 | The README/PRD sentence on JOSE key agreement taking private keys as bytes omits the JWK `d` paths (`JweBuilder.BuildEcdh1PuA256Kw`, `JweParser.ParseCompact`) | P3 | no (on `be5f648`) | Different area (JOSE docs); proposed to the owner as a follow-up |
+| 5 | The interop scripts took the next option as a missing option's value; `--write-fixture` without a value was found only at the end | P3 | partly (same pattern in #73's script) | Fixed in all three scripts; refusal run by me |
+| 6 | PRD: "before anything is signed" (the raw-key path's issuer-key call itself refuses a bad commitment) | P3 | yes | Narrowed to "before any signature is produced or the store is called" |
+
+Claim audit of the text added since `13f314a` (the preflight, derived-value and raw-key-entry-point sentences, the
+pass-2 fixes): each is backed by a test named in this plan or by the pass-2 probes (four raw-key overloads; preflight
+for both pseudonym issuers on both overloads; derived-value checks on all five derived entry points).
 
 ## Review
 
