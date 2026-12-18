@@ -436,11 +436,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   identifiers, a value selected whole (with all its members, §4.7.15) and an identifier a pointer addresses are selected
   as before. Issuance and base-proof verification select the same way for their consistency checks. What is signed and
   revealed is unchanged, with either canonicalizer. For base proofs from `CreateBaseProofAsync`, tests pin this over 24
-  documents against base proofs issued before this change and by 2.1.0 (`tests/fixtures/generated/bbs-2023-selection/`):
-  a base proof issued here is byte-identical to one issued before it; an earlier base proof verifies and derives as it
-  did before it; and the reveal has the same canonical N-Quads. For the other derive methods, tests compare, with the
-  built-in canonicalizer and over five documents, each reveal's canonical N-Quads with those of the reveal derived
-  before this change. Reveals derived by 2.1.0 still verify.
+  selection cases across 18 distinct documents, each run with two canonicalizers, against base proofs issued before this
+  change and by 2.1.0 (`tests/fixtures/generated/bbs-2023-selection/`): a base proof issued here is byte-identical to
+  one issued before it; an earlier base proof verifies and derives as it did before it; and the reveal has the same
+  canonical N-Quads. For the other derive methods, tests compare, with the built-in canonicalizer and over five
+  documents, each reveal's canonical N-Quads with those of the reveal derived before this change. Reveals derived by
+  2.1.0 still verify.
   [PR #109](https://github.com/moisesja/dataproofs-dotnet/pull/109)
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The

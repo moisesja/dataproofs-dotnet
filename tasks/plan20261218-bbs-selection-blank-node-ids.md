@@ -262,8 +262,8 @@ left out of every selection through `detail`:
   mismatch), and the deterministic base proof changed;
 - of the reveal, which lost `<urn:x> <urn:literal> "_:s" .`
 
-*Reproduction.* I issued base proofs at `5119a51` (and with the 2.1.0 packages) over 24 documents, with both
-canonicalizers, using the new generator `tasks/generate-bbs-selection-fixtures`, and pinned them in
+*Reproduction.* I issued base proofs at `5119a51` (and with the 2.1.0 packages) over 24 selection cases across 18
+distinct documents, each run with both canonicalizers, using the new generator `tasks/generate-bbs-selection-fixtures`, and pinned them in
 `tests/fixtures/generated/bbs-2023-selection/`. On the reviewed code (the Rdfc sources at this branch equal
 `ea7f82a`'s), `Bbs2023SelectionCompatibilityTests` failed 7 cases, all on the caller's path and in the reviewer's
 class:
@@ -302,8 +302,8 @@ the literal, and the dataset check refuses that. A fixture case pins it.
 
 *Docs.*
 - CHANGELOG and FR-12 say which member names a node on each path.
-- The compatibility sentence is now scoped to what the tests pin: `CreateBaseProofAsync` base proofs over 24 documents
-  against `5119a51` and 2.1.0, and for the other derive methods a comparison with the reveal derived before this
+- The compatibility sentence is now scoped to what the tests pin: `CreateBaseProofAsync` base proofs over 24 selection cases
+  across 18 distinct documents, each run with two canonicalizers, against `5119a51` and 2.1.0, and for the other derive methods a comparison with the reveal derived before this
   change. All five derivations at `5119a51` produce the tests' earlier reveals (25 of 25, checked with `5119a51`'s
   selection code).
 
@@ -324,8 +324,8 @@ No regression-class difference in any run; no forgery or verification bypass.
 
 *Adversarial pass 2 on `039a854`* (the same agent): holder-binding, pseudonym and holder-binding-pseudonym base proofs
 issued at `5119a51`, with the holder state persisted through NetCrypto custody and reopened in a new process at
-`5119a51` and at the head. That run covered 702 entries: 117 documents × both paths × 3 features, including the 24
-fixture documents. It reports no difference in base verification, derivation, reveal verification, reveal N-Quads or
+`5119a51` and at the head. That run covered 702 entries: 117 documents × both paths × 3 features, including the
+fixtures' 24 selection cases (18 distinct documents). It reports no difference in base verification, derivation, reveal verification, reveal N-Quads or
 pseudonym, and a changed reveal JSON in 72 entries per feature.
 
 | # | Finding | Severity | Introduced? | Disposition |
@@ -341,7 +341,7 @@ pseudonym, and a changed reveal JSON in 72 entries per feature.
 | --- | --- | --- | --- | --- |
 | A node's identifier is its `@id` when it has one; otherwise its `id` with a caller's canonicalizer, the member resolved as `@id` with the built-in one | CHANGELOG, FR-12 | behaviour per path | `JsonLdSkolemizer.cs` line 62 (`@id` before `id`); the compact unit cases; `ExpandedLayout_*`; mutants P1–P4 | holds (narrowed after pass 1) |
 | With a caller's canonicalizer an `id` beside `@id` is not an identifier and selection handles it as before | CHANGELOG, FR-12, code comment | behaviour | the compatibility tests (same reveal N-Quads as `5119a51`); `ARevealFromABaseIssuedAt5119a51KeepsAScopedIdAndLeavesOutTheBlankIdentifiers` | holds |
-| For `CreateBaseProofAsync` base proofs over 24 documents: issuance byte-identical, earlier bases verify and derive as before, reveals have the same N-Quads, against `5119a51` and 2.1.0 | CHANGELOG, FR-12 | scope | `Bbs2023SelectionCompatibilityTests` (96 cases) | holds |
+| For `CreateBaseProofAsync` base proofs over 24 selection cases across 18 distinct documents, each run with two canonicalizers: issuance byte-identical, earlier bases verify and derive as before, reveals have the same N-Quads, against `5119a51` and 2.1.0 | CHANGELOG, FR-12 | scope | `Bbs2023SelectionCompatibilityTests` (96 cases) | holds |
 | For the other derive methods the tests compare, with the built-in canonicalizer and over five documents, each reveal's N-Quads with the reveal derived before this change | CHANGELOG, FR-12 | scope | `Reveal_LeavesOutBlankNodeIdentifiersOnPathNodes` (5 shapes × 5 derivations, built-in canonicalizer); at `5119a51`'s selection code all 25 reveals equal the tests' earlier strings | holds (narrowed after pass 2) |
 | 2.1.0's built-in canonicalizer took the compact selection path; issue #38's expanded path is unreleased | fixture PROVENANCE | fact | `ExpandedSkolemization.cs` is absent at `v2.1.0`, added in `fb5c918`, which no tag contains; the #38 entries are under `[Unreleased]` | holds |
 | The three fixture files regenerate byte for byte; their SHA-256 values | fixture PROVENANCE | fact | regenerated at `5119a51` and with the 2.1.0 packages (my run; the adversary's too) | holds |
@@ -349,3 +349,21 @@ pseudonym, and a changed reveal JSON in 72 entries per feature.
 **Not folded in (owner's call):** finding 4 above; three 2.1.0 base proofs issued with the built-in
 canonicalizer (a scoped `id` or `type` beside `@id` on a mandatory path) that `5119a51` already does not verify, since
 issue #38 (PROVENANCE.md of the fixtures).
+
+### PR #109 review, round 2 (review 6417927663 on `299744e`, 2026-12-18T20:53:11Z)
+
+A ready verdict. The review confirms the round-1 P2 is fixed: the reviewer replayed the three failing base proofs,
+regenerated the fixtures byte for byte and verified 38 reveals from 2.1.0 with both canonicalizers. No other review,
+PR comment or inline comment.
+
+**[P3] The fixture count.** "24 documents" described 24 selection cases. Counting the fixture files:
+- 48 entries each in `bases-5119a51.json` and `bases-2.1.0.json`;
+- 18 distinct `document` values;
+- 24 distinct `document` + `mandatory` + `selective` combinations;
+- two canonicalizers.
+
+The CHANGELOG, the fixtures' PROVENANCE.md and this plan now say "24 selection cases across 18 distinct documents,
+each run with two canonicalizers", and the PR body says the same. The PRD and the tests carry no count. The SHA-256
+values in PROVENANCE.md cover the three JSON files, which did not change (rehashed), not PROVENANCE.md itself.
+
+**Not folded in:** nothing new.

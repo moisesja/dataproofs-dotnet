@@ -4,13 +4,15 @@ Base proofs issued before `bbs-2023` selection left out blank node identifiers (
 can be checked against them: it must not change what is signed or revealed. `Bbs2023SelectionCompatibilityTests`
 reads all three files.
 
-Each file covers 24 documents (`Cases.All` in `tasks/generate-bbs-selection-fixtures/Program.cs`): blank node
-identifiers on the subject, a nested node and the root, spelled `id`, `@id` or an alias; one blank node referenced in
-two places; graph objects and a root that names its graph; a scoped context that makes `id` or `type` an ordinary
-property beside `@id`; and a few shapes that are refused. Each document is issued twice: with the built-in RDFC
-canonicalizer, and with a caller's canonicalizer (the RDFC one behind `IRdfCanonicalizer`), which takes the compact
-selection path. The key material is `w3c/vc-di-bbs/TestVectors/BBSKeyMaterial.json`; the proof options are fixed in the
-program, so `bbs-2023` base proofs are deterministic.
+Each file covers 24 selection cases across 18 distinct documents, each run with two canonicalizers (`Cases.All` in
+`tasks/generate-bbs-selection-fixtures/Program.cs`; a case is a document with its mandatory and selective pointers):
+blank node identifiers on the subject, a nested node and the root, spelled `id`, `@id` or an alias; one blank node
+referenced in two places; graph objects and a root that names its graph; a scoped context that makes `id` or `type` an
+ordinary property beside `@id`; and a few shapes that are refused. Each case is issued twice, so each file has 48
+entries: with the built-in RDFC canonicalizer, and with a caller's canonicalizer (the RDFC one behind
+`IRdfCanonicalizer`), which takes the compact selection path. The key material is
+`w3c/vc-di-bbs/TestVectors/BBSKeyMaterial.json`; the proof options are fixed in the program, so `bbs-2023` base proofs
+are deterministic.
 
 ## `bases-5119a51.json`
 
