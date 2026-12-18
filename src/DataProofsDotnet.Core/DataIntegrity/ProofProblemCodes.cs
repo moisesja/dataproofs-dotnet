@@ -51,9 +51,9 @@ public static class ProofProblemCodes
     public const string UnexpectedProofKind = "UNEXPECTED_PROOF_KIND";
 
     /// <summary>
-    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies a feature this library
-    /// does not implement, or that this host's BBS library does not provide (a <c>bbs-2023</c> holder-binding proof on
-    /// a host without NetCrypto's holder-binding operations).
+    /// Reason for <see cref="ProofVerificationError"/> when a recognized BBS header identifies a feature that this host's
+    /// BBS library does not provide: a <c>bbs-2023</c> holder-binding proof on a host without NetCrypto's holder-binding
+    /// operations, or a pseudonym proof on a host without its pseudonym operations.
     /// </summary>
     public const string UnsupportedBbsFeature = "UNSUPPORTED_BBS_FEATURE";
 
@@ -81,4 +81,10 @@ public static class ProofProblemCodes
     /// is set and a proof verifies without proving holder binding.
     /// </summary>
     public const string HolderBindingRequired = "HOLDER_BINDING_REQUIRED";
+
+    /// <summary>
+    /// Reason for <see cref="ProofVerificationError"/> when <see cref="ProofVerificationOptions.ExpectedPseudonymContext"/>
+    /// is set and a proof verifies without a pseudonym verified for exactly that context.
+    /// </summary>
+    public const string PseudonymContextMismatch = "PSEUDONYM_CONTEXT_MISMATCH";
 }

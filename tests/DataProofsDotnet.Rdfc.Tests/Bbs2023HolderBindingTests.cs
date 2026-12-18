@@ -298,16 +298,124 @@ public sealed class Bbs2023HolderBindingTests
         Bbs2023Cryptosuite.TryGetProofMetadata(mutated.Encode(), out _).Should().BeFalse();
     }
 
+    // ------------------------------------------------------------------ one CBOR encoding per value (RFC 8949 §4.2.1)
+
+    // Every rewrite of one item of the proof value (Bbs2023DeterministicEncodingTests) is refused by every holder-binding
+    // entry point, with the result it gives any malformed proof value.
+    [BbsFact]
+    public async Task TheHolderBaseVerifiersAndDerivationRefuseEveryVariantOfAHolderBindingBase()
+    {
+        using var holder = await W3cHolderAsync();
+        var suite = Suite();
+        var selective = Pointers("licenseSelective.json");
+
+        suite.VerifyHolderBindingBaseProof(PublishedBase(), IssuerKey(), holder).Verified.Should().BeTrue();
+        (await suite.VerifyHolderBindingBaseProofAsync(PublishedBase(), IssuerResolver(), holder)).Verified.Should().BeTrue();
+        suite.DeriveHolderBindingProof(PublishedBase(), selective, PresentationHeader, holder).ValueKind.Should().Be(JsonValueKind.Object);
+
+        foreach (var variant in CborEncodingVariants.Of(PublishedProofValue()))
+        {
+            var changed = CborEncodingVariants.WithProofValue(PublishedBase(), variant.ProofValue);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(
+                suite.VerifyHolderBindingBaseProof(changed, IssuerKey(), holder), Bbs2023DeterministicEncodingTests.BaseMessage, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(
+                await suite.VerifyHolderBindingBaseProofAsync(changed, IssuerResolver(), holder),
+                Bbs2023DeterministicEncodingTests.BaseMessage, variant);
+            FluentActions.Invoking(() => suite.DeriveHolderBindingProof(changed, selective, PresentationHeader, holder))
+                .Should().Throw<ProofGenerationException>(variant.ToString()).WithMessage(Bbs2023DeterministicEncodingTests.DeriveMessage);
+        }
+    }
+
+    [BbsFact]
+    public async Task TheDerivedVerifiersRefuseEveryVariantOfAHolderBindingReveal()
+    {
+        var document = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(document);
+        var header = Derived.Decode(proof.ProofValue!).Ph;
+        var suite = Suite();
+        var pipeline = Pipeline();
+        const string message = Bbs2023DeterministicEncodingTests.DerivedMessage;
+
+        suite.VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
+        suite.VerifyProofWithPresentationHeader(unsecured, proof, IssuerKey(), header).Verified.Should().BeTrue();
+        pipeline.Verify(document, IssuerKey()).Verified.Should().BeTrue();
+        (await pipeline.VerifyAsync(document, IssuerResolver())).Verified.Should().BeTrue();
+
+        foreach (var variant in CborEncodingVariants.Of(proof.ProofValue!))
+        {
+            var changed = proof with { ProofValue = variant.ProofValue };
+            var changedDocument = CborEncodingVariants.WithProofValue(document, variant.ProofValue);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(suite.VerifyProof(unsecured, changed, IssuerKey()), message, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(
+                suite.VerifyProofWithPresentationHeader(unsecured, changed, IssuerKey(), header), message, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(pipeline.Verify(changedDocument, IssuerKey()), message, variant);
+            Bbs2023DeterministicEncodingTests.AssertMalformed(await pipeline.VerifyAsync(changedDocument, IssuerResolver()), message, variant);
+        }
+    }
+
+    // Index lists out of ascending order, and a label map with a label the reveal does not use (Bbs2023DerivedComponentsTests).
+    [BbsFact]
+    public async Task TheDerivedVerifiersRefuseHolderBindingIndexesOutOfOrderAndUnusedLabels()
+    {
+        var document = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(document);
+        var header = Derived.Decode(proof.ProofValue!).Ph;
+        var suite = Suite();
+        var pipeline = Pipeline();
+
+        suite.VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
+
+        var variants = DerivedComponentVariants.Of(proof.ProofValue!).ToList();
+        variants.Select(v => v.Message).Distinct().Should().BeEquivalentTo(DerivedComponentVariants.MessagesFor(proof.ProofValue!));
+        foreach (var (name, proofValue, message) in variants)
+        {
+            var changed = proof with { ProofValue = proofValue };
+            var changedDocument = CborEncodingVariants.WithProofValue(document, proofValue);
+            Bbs2023Cryptosuite.TryGetProofMetadata(proofValue, out _).Should().BeTrue(name);
+            AssertComponentRefusal(suite.VerifyProof(unsecured, changed, IssuerKey()), message, name);
+            AssertComponentRefusal(suite.VerifyProofWithPresentationHeader(unsecured, changed, IssuerKey(), header), message, name);
+            AssertComponentRefusal(pipeline.Verify(changedDocument, IssuerKey()).ProofResults.Single(), message, name);
+            AssertComponentRefusal((await pipeline.VerifyAsync(changedDocument, IssuerResolver())).ProofResults.Single(), message, name);
+        }
+
+        static void AssertComponentRefusal(ProofVerificationResult result, string message, string because)
+        {
+            result.Verified.Should().BeFalse(because);
+            var problem = result.Problems.Should().ContainSingle(because).Which;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError, because);
+            problem.Message.Should().Be(message, because);
+            problem.Reason.Should().BeNull(because);
+        }
+    }
+
+    [BbsFact]
+    public async Task TheHolderBindingProofsThisLibraryMakesAreDeterministic()
+    {
+        var issued = await IssueAsync(W3cCommitment());
+        var reveal = await DeriveFromPublishedAsync();
+
+        foreach (var proofValue in new[] { CborEncodingVariants.ProofValueOf(issued), CborEncodingVariants.ProofValueOf(reveal) })
+        {
+            CborItem.IsDeterministic(CborEncodingVariants.Decode(proofValue).AsSpan(3)).Should().BeTrue();
+            Bbs2023Cryptosuite.TryGetProofMetadata(proofValue, out _).Should().BeTrue();
+        }
+
+        var (proof, unsecured) = Split(reveal);
+        Suite().VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
+    }
+
     // ------------------------------------------------------------------ classification (Decision 8)
 
     public static TheoryData<string, string?> DerivedVerifierHeaders => new()
     {
         { "baseline base", ProofProblemCodes.UnexpectedProofKind },
         { "holder-binding base", ProofProblemCodes.UnexpectedProofKind },
-        { "0x06", ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x07", ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x08", ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x09", ProofProblemCodes.UnsupportedBbsFeature },
+        // Issue #74 implements the pseudonym headers: their base proofs are the other kind, and these placeholder
+        // derived payloads are malformed.
+        { "0x06", ProofProblemCodes.UnexpectedProofKind },
+        { "0x07", null },
+        { "0x08", ProofProblemCodes.UnexpectedProofKind },
+        { "0x09", null },
     };
 
     [BbsTheory]
@@ -332,8 +440,9 @@ public sealed class Bbs2023HolderBindingTests
         { "baseline derived", true, ProofProblemCodes.UnexpectedProofKind },
         { "holder-binding derived", false, ProofProblemCodes.UnexpectedProofKind },
         { "holder-binding derived", true, ProofProblemCodes.UnexpectedProofKind },
-        { "0x06", false, ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x08", true, ProofProblemCodes.UnsupportedBbsFeature },
+        // Issue #74: a pseudonym base proof is another supported feature for both verifiers.
+        { "0x06", false, ProofProblemCodes.UnexpectedBbsFeature },
+        { "0x08", true, ProofProblemCodes.UnexpectedBbsFeature },
     };
 
     [BbsTheory]
@@ -956,7 +1065,7 @@ public sealed class Bbs2023HolderBindingTests
     }
 
     // A proof value by name: the published baseline and holder-binding proofs, one derived here, or a placeholder
-    // payload behind an optional-feature header this library does not implement.
+    // payload behind another header (malformed for the pseudonym headers since issue #74).
     private static string ProofValueOf(string name) => name switch
     {
         "baseline base" => Vector("addSignedSDBase.json").GetProperty("proof").GetProperty("proofValue").GetString()!,

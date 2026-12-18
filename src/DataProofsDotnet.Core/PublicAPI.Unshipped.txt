@@ -221,3 +221,10 @@ DataProofsDotnet.DataIntegrity.ProofVerificationOptions.RequireHolderBinding.get
 DataProofsDotnet.DataIntegrity.ProofVerificationOptions.RequireHolderBinding.init -> void
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.HolderBindingProven.get -> bool
 DataProofsDotnet.DataIntegrity.ProofVerificationResult.HolderBindingProven.init -> void
+const DataProofsDotnet.DataIntegrity.ProofProblemCodes.PseudonymContextMismatch = "PSEUDONYM_CONTEXT_MISMATCH" -> string!
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPseudonymContext.get -> byte[]?
+DataProofsDotnet.DataIntegrity.ProofVerificationOptions.ExpectedPseudonymContext.init -> void
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.Pseudonym.get -> byte[]?
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.Pseudonym.init -> void
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.PseudonymContext.get -> byte[]?
+DataProofsDotnet.DataIntegrity.ProofVerificationResult.PseudonymContext.init -> void

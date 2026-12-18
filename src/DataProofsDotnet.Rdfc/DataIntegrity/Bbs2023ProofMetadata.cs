@@ -12,7 +12,7 @@ public enum Bbs2023ProofKind
 
 /// <summary>
 /// The <c>bbs-2023</c> feature a proof value's header selects (the specification's <c>featureOption</c>, Data Integrity
-/// BBS Cryptosuites §3.2.2 and §3.2.4). Later releases may add members for the other optional features.
+/// BBS Cryptosuites §3.2.2 and §3.2.4): the baseline and the three optional features of §4.
 /// </summary>
 public enum Bbs2023Feature
 {
@@ -24,6 +24,18 @@ public enum Bbs2023Feature
     /// library implements (see <see cref="Bbs2023Cryptosuite.DeriveHolderBindingProof"/>).
     /// </summary>
     HolderBinding,
+
+    /// <summary>
+    /// Credential-bound pseudonyms (headers <c>0xd95d06</c> and <c>0xd95d07</c>), on the BBS per-verifier linkability
+    /// draft-05 profile this library implements (see <see cref="Bbs2023Cryptosuite.DerivePseudonymProof"/>).
+    /// </summary>
+    Pseudonym,
+
+    /// <summary>
+    /// Pseudonyms combined with anonymous holder binding (headers <c>0xd95d08</c> and <c>0xd95d09</c>), on the same
+    /// profile with the holder secret as one hidden committed message.
+    /// </summary>
+    HolderBindingPseudonym,
 }
 
 /// <summary>Parsed information about a <c>bbs-2023</c> proof value.</summary>

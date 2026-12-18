@@ -52,6 +52,24 @@ public static class Cwt
     /// <see cref="CoseVerificationErrorCode.MalformedClaims"/>. The clock skew is compared without
     /// adding it to a date, so exp and nbf at the ends of the range are judged like any other.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Deduplication: after a CWT has verified, identify it by the verification key and a signed identifier, not by its
+    /// bytes. The issuer and <c>cti</c> (RFC 8392 §3.1.7) serve as that identifier only when the token carries both and
+    /// its profile makes <c>cti</c> unique for the issuer, since RFC 8392 §3.1 makes no registered claim mandatory.
+    /// Otherwise use another signed identifier that the profile defines, or do not deduplicate.
+    /// <see cref="CwtVerificationResult.Claims"/> holds the registered claims only. A token's bytes are not unique to
+    /// its content: for example, RFC 9052 §9 restricts the encoding of the signed structure only, so the parts of a CWT
+    /// outside it (its tags, the outer array, the unprotected header and the length and chunking of its byte strings)
+    /// have more than one encoding.
+    /// </para>
+    /// <para>
+    /// Reusing a result: a verification result applies only to exactly the same inputs, which are the same encoded
+    /// token (its signature included), the same key type and key and the same clock skew, and only at the time it was
+    /// computed. <c>exp</c> and <c>nbf</c>, with the clock skew, must be checked again against the current time on each
+    /// use. Otherwise verify again rather than reuse a result.
+    /// </para>
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The configured clock skew is negative (misconfiguration).</exception>
     public static CwtVerificationResult Verify(
         ReadOnlyMemory<byte> encodedCwt,
