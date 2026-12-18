@@ -204,6 +204,50 @@ No new public member.
   (`CoseSign1.SignAsync`, `Cwt.SignAsync`, `VcCose.EnvelopeCredentialAsync`, each of the four algorithms) all
   verify on `de2a750`: 36 of 36.
 
+### Part 2
+
+- **Hosted CI before Part 2:** 12/12 green on `7f7a5ef` (run 50314634816).
+- **Files.** `Internal/CoseSign1Codec.cs` (records a `typ` read from the unprotected bucket, whatever its value),
+  `CoseSign1Message.cs`, `CoseSign1.cs` (`VerifyCore`: alg presence in the protected bucket, then the `typ`
+  bucket, then the alg value; the payload-placement result), `VcCose.cs` (message for an unprotected `typ` of any
+  value), XML in those files and `Cwt.cs`, `CoseSign1VerifyOptions.cs`, `CoseVerificationErrorCode.cs`. Tests:
+  `CoseHeaderBucketTests.cs` (renamed from `CoseProtectedAlgorithmTests.cs`; `typ` section added),
+  `CoseSign1RoundTripTests.cs` (the throw assertion replaced by a result assertion).
+- **Revert proof** (head tests at `2b1fda4`, `src/DataProofsDotnet.Cose` from `7f7a5ef`): 29 fail, 292 pass. The
+  29 are the `typ` refusals (text, integer and seven other value kinds, both entry points, every tag form), the
+  `typ`-before-alg-value order rows, the Decode pass-through row (its Verify half) and the three payload rows (an
+  `ArgumentException` on the base). The passing new rows are guards: the protected-`typ` controls, crit and
+  alg-presence order, VC-JOSE-COSE's `typ`-first order, `typ` in both buckets, content type unprotected.
+- **Mutants** (failing tests out of the Cose project):
+
+  | Mutant | Failing |
+  |---|---|
+  | `typ` check removed | 8 |
+  | codec never sets the `typ` flag | 8 |
+  | codec always sets it (over-rejection) | 21 |
+  | flag only for text values | 2 |
+  | `typ` check before the alg bucket check | 1 |
+  | `typ` check after the text and ill-typed alg checks | 1 |
+  | `typ` check after the alg mapping | 2 |
+  | `typ` check before the crit checks | 2 |
+  | wrong code (`MalformedMessage`) | 7 |
+  | `typ` check only for tagged messages | 2 |
+  | payload: throw again | 2 |
+  | payload: check removed | 2 |
+  | payload: wrong code | 2 |
+  | payload: prefer the detached payload | 2 |
+  | alg presence check after the `typ` check | 2 |
+  | alg presence check removed | 11 |
+  | alg value branch with the wrong code | 3 |
+  | VC-JOSE-COSE `typ` message order reverted | 3 |
+
+  (Counts are from the head at the time each mutant ran, before the Cwt and VC-JOSE-COSE rows were added.) A
+  probe that throws from the new `typ` branch is reached only by the new tests.
+- **Gate** on `2b1fda4`: Release build `/warnaserror` 0 warnings, 0 errors; tests 5,775 passed, 0 failed, 0
+  skipped (ApiSurface 9, DI 11, Cose 321, Jose 2,156, Legacy 633, Rdfc 1,702, Core 943); ac-6, ac-7 and ac-9
+  coverage exit 0; all 16 samples exit 0; whitespace clean. ac-12 and ac-10 were not rerun locally for Part 2
+  (no serialization, packaging or dependency change); hosted CI runs both.
+
 ## Adversarial review
 
 Two independent passes, each briefed without my conclusions, in a detached worktree. Every finding below was
@@ -223,6 +267,22 @@ reproduced on head and base before it was acted on, except where marked reported
 No P1 or P2 finding. Pass 2 reviewed the pass-1 fixes; its fixes are tests and wording, each backed by a mutant
 that fails without it, so there is no pass 3.
 
+### Part 2
+
+One independent pass over `7f7a5ef..fb7d84b`, briefed without my conclusions. Each finding below was reproduced
+on head and base before it was acted on.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| 3.1 | An empty protected bucket plus an unprotected `typ` reported `InvalidType`, contradicting the `alg` sentences ("the failure is `MissingAlgorithm`") | P3 | yes | Fixed in code (`66c1ccc`): alg presence in the protected bucket is checked before `typ`; two order rows per entry point |
+| 3.2 | The PRD put VC-JOSE-COSE in the `typ` order sentence; it checks `typ` first | P3 | yes | Wording narrowed; VC-JOSE-COSE order rows added (`2b1fda4`) |
+| 3.3 | "whatever its value" was tested for text and integer only | P3 | yes | Seven more value kinds and a non-preferred label encoding, for both entry points |
+| 3.4 | VC-JOSE-COSE said "the header is absent" for an unprotected non-text `typ` | P3 | no (base too) | Message names the bucket (`66c1ccc`); integer row added |
+| 3.5 | The payload sentences read as unconditional; earlier checks report their own codes. A null `byte[]` counts as a supplied detached payload | P3 | yes | Wording narrowed; XML note and a test row |
+
+No P1 or P2 in the delta. The fixes are small and each is backed by a mutant that fails without it, so there is
+no second pass.
+
 ## Claim audit
 
 | Claim | Kind | Evidence | Verdict |
@@ -240,5 +300,20 @@ that fails without it, so there is no pass 3.
 | PROVENANCE: the vector has no external data; the file is unchanged | fact | fixture JSON has no `external` member; `git diff 8f7a102 -- tests/fixtures/cose-wg/sign1-tests` empty | holds |
 | Two other implementations refuse `sign-pass-01` | interop | run in the scratchpad: `System.Security.Cryptography.Cose` 10.0.16, go-cose 1.3.0 | holds |
 | `JwsParser` takes `alg` only from the protected header | fact | `JwsParser.cs`, `sig.ProtectedHeader.Alg` | holds |
+
+### Part 2
+
+| Claim | Kind | Evidence | Verdict |
+|---|---|---|---|
+| RFC 9596 §2 quote; values are text or a CoAP content-format integer | citation | RFC 9596 text, §2 | holds |
+| `CoseSign1.Verify` and `Cwt.Verify` refuse an unprotected `typ`, whatever its value, with `InvalidType` | behaviour, absolute | rows for text, integer and seven other kinds at both entry points, every tag form | holds |
+| Order: after crit and the alg-in-protected check, before the alg value; VC-JOSE-COSE checks `typ` first | order | order theory at three entry points | narrowed (3.1, 3.2), holds |
+| `VcCose.Verify` already returned `InvalidType` | behaviour | VC-JOSE-COSE rows pass on the base | holds |
+| `Decode` reports a text `typ` from either bucket | behaviour | Decode row | holds |
+| Content type: no bucket set by RFC 9052 §3.1; accepted unprotected; only the protected bucket is signed (§4.4) | citation, behaviour | RFC 9052 §3.1, §4.4; unprotected content-type rows at two entry points | narrowed, holds |
+| Signers put `typ` only in the protected header since 1.0.0 | history | `EncodeProtectedHeaders` and `EncodeMessage` at every tag | holds |
+| No cited example carries a `typ` | fact | cose-wg JSON keys; RFC 9052 Appendix C and RFC 8392 Appendix A text; W3C examples with bytes shown | narrowed (W3C), holds |
+| Embedded payload with a detached payload: a result, `PayloadMissing` once earlier checks pass, never verified in place of the caller's, even for equal bytes | behaviour | three rows (equal, different, null array); revert proof (throws on the base) | narrowed (3.5), holds |
+| `PayloadMissing` is the code for the opposite case | behaviour | existing detached-without-payload test | holds |
 
 ## Review
