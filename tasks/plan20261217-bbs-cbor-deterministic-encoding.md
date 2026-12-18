@@ -549,3 +549,18 @@ branch `docs/verification-result-reuse`.** Docs only; no code change.
 
 Gate: build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; Cose tests pass; whitespace clean; claim audit
 over every changed sentence (the probes above and the `PublicAPI` listing).
+
+**Merge of `origin/main` at `77da290` (PR #106 merged), 2026-12-18.** #106 edited the same README paragraph and PRD FR-2
+and FR-12 lines. The conflicts are resolved keeping both sides, and a word-diff of each resolved line against both
+parents shows only intended replacements.
+- #106's pseudonym issuance methods (`CreatePseudonymBaseProofAsync`, `CreateHolderBindingPseudonymBaseProofAsync`) join
+  the raw-key entry points, now four; they take `bbsPrivateKey` bytes in their raw-key overloads. #106's other new members
+  take NetCrypto handles, a pseudonym context and issuer entropy, not private keys.
+- The same scoping applied to #106's new text:
+  - the expected pseudonym context is among the result-reuse inputs (README, FR-12);
+  - `VerifyProofWithPseudonymContext` already defers to `VerifyProof` for reuse, so it inherits the configuration clause;
+  - the presenter key is the issuer's verification key with the pair (`PseudonymContext`, `Pseudonym`), in the XML docs
+    and the README. It identifies the presenter, not a presentation, consistent with the presentation-identity text.
+
+Gate after the merge: build `/warnaserror` 0 warnings; ac-7 and ac-9 (678 members, 675 covered); Rdfc tests 2,341 and
+Cose 228 passed; whitespace clean.
