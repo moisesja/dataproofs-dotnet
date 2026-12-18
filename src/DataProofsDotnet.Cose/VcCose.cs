@@ -68,6 +68,11 @@ public static class VcCose
     /// signature is verified. The enveloped credential is available as
     /// <see cref="CoseSign1Message.Payload"/> on the result's message.
     /// </summary>
+    /// <remarks>
+    /// As for <see cref="CoseSign1.Verify"/>, an envelope's bytes are not unique to its content: RFC 9052 §9 restricts
+    /// the encoding of the signed structure only. To deduplicate or cache envelopes, key on what is signed (the
+    /// signature, or the protected header and the credential), not on the encoded envelope.
+    /// </remarks>
     public static CoseSign1VerificationResult Verify(
         ReadOnlyMemory<byte> envelope,
         KeyType keyType,

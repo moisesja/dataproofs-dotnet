@@ -244,6 +244,15 @@ holder-binding base proof, the latter with the reason `UNEXPECTED_BBS_FEATURE`. 
 feature. The pinned cross-check in `tasks/check-bbs-interop` verifies .NET presentations with an independent Blind
 BBS draft-05 implementation, and a presentation from that implementation here.
 
+## COSE message identity
+
+The signature of a COSE_Sign1 message, a CWT or a VC-COSE envelope covers the signed structure (the Sig_structure of
+RFC 9052 §4.4: the protected header, the external AAD and the payload). RFC 9052 §9 restricts the encoding of that
+structure only, so the rest of a message (its tags, the outer array, the unprotected header and the length and chunking
+of its byte strings) has more than one encoding, and a message's bytes are not unique to its content. To deduplicate or
+cache messages, key on a decoded value, such as a CWT's `cti` claim (RFC 8392 §3.1.7), or on the signature or the signed
+content, not on the token bytes.
+
 ## Native AOT and trimming
 
 All six packages declare `IsAotCompatible`: they build with zero trim, single-file and AOT analyzer
