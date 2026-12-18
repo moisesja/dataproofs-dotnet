@@ -79,8 +79,11 @@ public static class Cwt
 
         // RFC 8392 §3.1.4 / RFC 7519 §4.1.4: the validation time MUST be *before* exp —
         // a token is already invalid at exactly exp. nbf (§3.1.5) is inclusive: valid at exactly nbf.
+        // The skew is compared with the difference of two dates, never added to a date: any two
+        // DateTimeOffset values differ by less than TimeSpan.MaxValue, so this cannot overflow at the
+        // ends of the range, whatever the skew.
         DateTimeOffset validationTime = options?.ValidationTime ?? DateTimeOffset.UtcNow;
-        if (claims.ExpirationTime is { } exp && validationTime >= exp + clockSkew)
+        if (claims.ExpirationTime is { } exp && validationTime - exp >= clockSkew)
         {
             return CwtVerificationResult.Fail(
                 CoseVerificationErrorCode.Expired,
@@ -88,7 +91,7 @@ public static class Cwt
                 claims);
         }
 
-        if (claims.NotBefore is { } nbf && validationTime < nbf - clockSkew)
+        if (claims.NotBefore is { } nbf && nbf - validationTime > clockSkew)
         {
             return CwtVerificationResult.Fail(
                 CoseVerificationErrorCode.NotYetValid,

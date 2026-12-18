@@ -184,24 +184,43 @@ internal static class CwtClaimsCodec
         return true;
     }
 
+    /// <summary>0001-01-01T00:00:00Z, the first whole second <see cref="DateTimeOffset"/> represents.</summary>
+    private const long MinNumericDate = -62135596800;
+
+    /// <summary>9999-12-31T23:59:59Z, the last whole second <see cref="DateTimeOffset"/> represents.</summary>
+    private const long MaxNumericDate = 253402300799;
+
+    private const string NumericDateRangeError =
+        "A CWT numeric date must be a finite number of seconds from -62135596800 to 253402300799 (0001-01-01 to 9999-12-31).";
+
+    /// <summary>
+    /// Reads a NumericDate (RFC 8392 §2, RFC 7519 §2): seconds since the epoch, integer or floating
+    /// point, kept to the millisecond. A value outside the supported range is a malformed claims set.
+    /// </summary>
     private static DateTimeOffset ReadNumericDate(CborReader reader)
     {
         switch (reader.PeekState())
         {
             case CborReaderState.UnsignedInteger:
             case CborReaderState.NegativeInteger:
-                return DateTimeOffset.FromUnixTimeSeconds(reader.ReadInt64());
+                long seconds = reader.ReadInt64(); // beyond Int64: OverflowException, reported by TryDecode
+                if (seconds is < MinNumericDate or > MaxNumericDate)
+                {
+                    throw new CborContentException(NumericDateRangeError);
+                }
+
+                return DateTimeOffset.FromUnixTimeSeconds(seconds);
 
             case CborReaderState.HalfPrecisionFloat:
             case CborReaderState.SinglePrecisionFloat:
             case CborReaderState.DoublePrecisionFloat:
-                double seconds = reader.ReadDouble();
-                if (!double.IsFinite(seconds) || Math.Abs(seconds) > 253402300799d) // 9999-12-31T23:59:59Z
+                double value = reader.ReadDouble();
+                if (!double.IsFinite(value) || value < MinNumericDate || value > MaxNumericDate)
                 {
-                    throw new CborContentException("A CWT numeric date is not a finite value in the representable range.");
+                    throw new CborContentException(NumericDateRangeError);
                 }
 
-                return DateTimeOffset.FromUnixTimeMilliseconds(checked((long)(seconds * 1000d)));
+                return DateTimeOffset.FromUnixTimeMilliseconds((long)(value * 1000d)); // in range, so no overflow
 
             default:
                 throw new CborContentException("CWT date claims (exp/nbf/iat) must be integer or floating-point numeric dates (RFC 8392 §2).");
