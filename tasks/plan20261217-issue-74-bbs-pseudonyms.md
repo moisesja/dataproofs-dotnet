@@ -636,27 +636,73 @@ one pipeline policy helper per expectation, applied in a fixed order.
 - NetCrypto: a public verifier for the published draft-05 proof shapes, issuer-side pseudonym-signature verification,
   a commitment validator, the -07 profiles (crypto-dotnet; proposed, not opened).
 - W3C: a comment on #216/#217 and a new issue for the tag-2 entropy encoding (public spec feedback; the owner's call).
+  The W3C `Pseudonym/` and `PseudonymHB/` base vectors' `signer_nym_entropy` carries CBOR tag 2, which §3.2.1 step 6
+  forbids; under Decision 3 and the deterministic-encoding rule of PR #105 (one CBOR encoding per proof value, RFC 8949
+  §4.2.1) every reader refuses it, as PR #105's plan records for this issue.
 - A `RequirePseudonym` option for holder-chosen domains.
 
 ## Checklist
 
 - [x] Owner's yes on Decisions 3, 4, 5, 6, 9, 12, 13 and the API sketch (2026-12-17/18; D9 changed to keep the code)
 - [x] Fast-forward to #73's head `7109cb9`; copy of the approved plan committed
-- [ ] Tests first (fail on #73's head)
-- [ ] Layout rows, parser and L checks; issuance (raw, key store); base verification; derivation
-- [ ] Core result, option and reason; pipeline policy
-- [ ] Docs, sample, PublicAPI, CHANGELOG, fixtures and provenance, RELEASING
-- [ ] Interop script; AOT smoke
-- [ ] `dataproofs-verify`, `test-proof`, `adversarial-review` (two passes), `claim-audit`
-- [ ] PR (carries #103 and #73)
+- [x] Tests (the new test files do not compile on #73's head, where the API does not exist)
+- [x] Layout rows, parser and L checks; issuance (raw, key store); base verification; derivation
+- [x] Core result, option and reason; pipeline policy
+- [x] Docs, sample, PublicAPI, CHANGELOG, fixtures and provenance, RELEASING
+- [x] Interop script; AOT smoke
+- [x] Merge PR #104 head `85ffb5a`, then PR #105 head `6a6a83e`; the pseudonym layouts go through `ReadComponents`
+- [ ] Merge PR #105's next head (carrying #104 `8fb7da3`): base-proof size preflight for both pseudonym issuers; the
+      derived-value checks for `0x07`/`0x09`
+- [ ] `dataproofs-verify`, `test-proof`, `adversarial-review` (two passes), `claim-audit` on the final head
+- [ ] PR (carries #105, which carries #104)
 
 ## Verification
 
-(to be filled)
+Local gate on osx-arm64; the final numbers for the PR head go in the PR body.
+
+- At `2deaef8` (after the #105 merge): Release build `/warnaserror --no-incremental`, 0 warnings, 0 errors; full test
+  run 0 failed, 0 skipped (ApiSurface 9, DI 11, COSE 228, JOSE 2,156, Legacy 633, Core 951, RDFC 2,307). ac-6, ac-7 and
+  ac-9 exit 0 (678 public members, 675 covered by samples, 3 allowlisted); all 16 samples exit 0; `git diff
+  origin/main...HEAD --check` clean.
+- Interop (ac-1), run by a sub-agent from a scratchpad copy (`npm ci --ignore-scripts`, `GIT_SSH_COMMAND=false`, empty
+  cache, `--repo <worktree>`), reported: `verify.mjs` 4 disclosures, `holder-binding.mjs` 2 + 1 reveals, `pseudonym.mjs`
+  4 .NET reveals verified by Grotto (each refused with a changed claim, `lengthBBSMessages` one less, and another
+  `nym_domain`) and 2 Grotto reveals verified by the .NET peer (each refused with a changed claim and another expected
+  context); six mutated copies of the script each failed at the intended assertion.
+- ac-12, run by a sub-agent on osx-arm64 (not linux-x64), reported: four emits with 64 checks each, the BLS resolver
+  legs, compare (29 deterministic values), four cross-verifies with 37 checks each (both pseudonym reveals among them),
+  the IL scan and its self-test.
+- Revert proof: the new test files do not compile on `7109cb9`, where the API does not exist. The classification rows
+  of #73's tests that this change moves (headers `0x06`–`0x09`) fail on the new code until updated.
+- Mutation sweep at `2deaef8` (a sub-agent applied 63 mutants one at a time; `tasks/` holds no harness): 55 killed at
+  once. The 8 survivors were a Core policy branch (a context without a pseudonym), two capability guards, the
+  key-store capability check, the issuer's entropy check before document processing, the pseudonym cap at base
+  verification and at derivation, and the expected-context copy; tests added in `1fea725` kill all seven code
+  survivors (re-run by me at `1fea725`), and the eighth, an unreachable entropy mapping in the issuer, was removed.
+- Per-test durations of the two pseudonym classes (389 tests, 19 s): the slowest is 1.2 s (a 4,097-statement base).
 
 ## Adversarial review
 
-(to be filled)
+Pass 1, by a fresh sub-agent with the diff, the plan, the spec texts and the attack list, at `2deaef8`: no P1, no P2.
+Every finding was checked by me on the code; all concern API or text this change adds, so none reproduces on
+`6a6a83e`.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1 | `VerifyPseudonymBaseProofAsync` sorted a handle implementing both NetCrypto interfaces as holder-binding state, the sync method as pseudonym state | P3 | yes | Fixed in `1fea725`: the parameter type decides; test with a dual handle |
+| 2 | `TryGetProofMetadata` and `Bbs2023Feature` docs named only the earlier features | P3 | yes (made stale) | Fixed |
+| 3 | The deterministic-encoding CHANGELOG entry claimed W3C vectors for `0x06`–`0x09` conform | P3 | yes | Narrowed to `0x02`–`0x05` |
+| 4 | The direct context verifier does not check the presentation header; the docs did not say so | P3 | yes | Documented; the sample compares the header |
+| 5 | The 1 MiB context limit is about 0.75 MiB in practice | P3 | yes | Stated in CHANGELOG and PRD |
+| 6 | Derivation read the handle's profile before the context check | P3 | yes | Reordered; test with a throwing profile getter |
+
+Independent claim falsifier at `1fea725` (about 175 sentences): no false statement about behaviour; fixed in
+`13f314a`: an empty expected context matched a third-party suite's empty context (now matches nothing, in code, with a
+test), three comments attributed NetCrypto's [1, r) entropy rule to the draft, the README cited w3c/vc-di-bbs#216/#217
+for the entropy tag too, the PRD said the §13.1.5.3 signature was reproduced under both profiles (pseudonym profile
+only), "3 to 4 ms" (measured 2.8–3.3 ms), and two stale neighbours (the W3C fixtures' PROVENANCE, a parser comment).
+
+Pass 2 runs on the fixes together with the merge of PR #105's next head.
 
 ## Review
 
