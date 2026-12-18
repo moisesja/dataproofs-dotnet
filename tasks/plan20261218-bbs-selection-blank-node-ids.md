@@ -145,10 +145,11 @@ At `e39060f` (before the adversarial fix) and again after it:
 - Revert proof: with `JsonPointer.cs` and `ExpandedSkolemization.cs` at `749876e`, 32 of 253 tests in the new class and
   `Issue36DataLossTests` fail (the new expectations); with the fix all pass.
 - Mutants of the changed lines, each run against the new class, `Issue36DataLossTests` and `Bbs2023HardeningTests`:
-  17 of 17 killed (identity check on `id` only; always remove; never remove; remove shared; no untracking on an explicit
-  pointer; member names or values not counted; types filtered too; `@id` not an identity on the compact path; layout
-  roles ignored; omission not called; `_` instead of `_:`; counting only tracked members; no root rule; always keep
-  the root; identity counted as type; the root rule ignoring the layout's roles).
+  17 of 17 killed (identity check on `id` only; always remove; never remove; remove shared; an identifier a pointer
+  addresses removed too; member names or values not counted; types filtered too; `@id` not an identity on the compact
+  path; layout roles ignored; omission not called; `_` instead of `_:`; counting only the copied identifiers; no root
+  rule; always keep the root; identity counted as type; the root rule ignoring the layout's roles), and the empty-type
+  case fails on the code before its fix.
 - Before/after over the reproduction shapes (18 shapes × `DeriveProof` and `DeriveHolderBindingProof`): every reveal's
   canonical N-Quads (proof removed) are byte-identical to `749876e`'s, and the 18 deterministic `DeriveProof` base
   proofs are byte-identical.
