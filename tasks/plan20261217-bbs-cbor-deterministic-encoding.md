@@ -506,3 +506,46 @@ Gate for the addition: build `--no-incremental /warnaserror` 0 warnings; ac-7 an
 audit over each new sentence (above).
 
 Not folded in (owner's call): none.
+
+### PR #105 review, round 2 (review 6411765191 on `7604e71`, 2026-12-18T13:59:40Z)
+
+Verdict: ready to merge with two nonblocking documentation comments. **#105 merged at `7604e71` (merge commit
+`749876e`, 2026-12-18T14:04:57Z) before these fixes; at the owner's request they moved to a follow-up PR from `main`,
+branch `docs/verification-result-reuse`.** Docs only; no code change.
+
+- **[P3] Scope bbs-2023 result reuse to the verifier configuration.** Reproduced on `7604e71` (scratchpad `cbor/r2`): the
+  W3C reveal with the same proof, key and expected header verifies at a message limit of 14 and is refused at 13, through
+  `VerifyProof`, `VerifyProofWithPresentationHeader` and the pipeline. Fix: the XML docs, the README and PRD FR-12 now
+  require an unchanged verifier configuration: the same suite, including its proof-message limit and its canonicalizer
+  and document loader, and, through the pipeline, the same registered suites.
+- **[P3] Make the CWT identifier conditional.** Reproduced on `7604e71`: two tokens with the same issuer and key,
+  different subjects and no `cti` both verify with the same issuer and a null `cti`. Fix: the issuer and `cti` serve as an
+  identifier only when the token carries both and its profile makes `cti` unique for the issuer (RFC 8392 §3.1: "None of
+  the claims defined below are intended to be mandatory to use or implement"); otherwise another signed identifier the
+  profile defines, or no deduplication. In the `Cwt.Verify` XML docs, the README, PRD FR-19 and the CHANGELOG.
+- **Same-gap sweep.**
+  - (a) Other configuration that changes a result:
+    - `Cwt.Verify`: the clock skew (`CwtValidationOptions` has only the time and the skew; there are no expected-issuer
+      or audience options), now named;
+    - bbs-2023: the suite's document loader (the holder-binding reveal verifies with its vocabulary loader and fails
+      with the default one) and the pipeline's registered suites (without `bbs-2023` registered, the W3C reveal fails
+      with `UNSUPPORTED_PROOF_SUITE`), now named;
+    - `CoseSign1.Verify` and `VcCose.Verify`: no configuration beyond their arguments.
+  - (b) Identifiers:
+    - `iss` and `cti` are optional (fixed above);
+    - decoded content alone does not tell two signers of the same content apart, so every deduplication statement now
+      includes the verification key;
+    - the bbs-2023 presentation header is required by the guidance itself.
+- **Added at the owner's request: a JOSE documentation correction.** The README and PRD FR-2 sentence on public entry
+  points that take a private key as a value omitted the JWK paths. From the `PublicAPI` files and the source, the set is:
+  - the raw-key overloads of `Bbs2023Cryptosuite.CreateBaseProofAsync` and `CreateHolderBindingBaseProofAsync`;
+  - `RawEcdhKey`, and `IJoseCryptoProvider.DeriveSharedSecret` with its `JoseCryptoProvider` implementation;
+  - `JweBuilder.BuildEcdh1PuA256Kw` and `JweParser.ParseCompact` (a JWK with `d`), and `JweParser.Parse` (an
+    `IJweRecipientKeyResolver` returning private ECDH JWKs);
+  - `JwkConversion.ToPrivateJwk`.
+
+  JWS, SD-JWT, COSE and the Data Integrity suites take an `ISigner`; JWE ECDH with a store-held key takes an `IEcdhKey`.
+  Corrected in place with a dated note; CHANGELOG under `### Fixed`.
+
+Gate: build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; Cose tests pass; whitespace clean; claim audit
+over every changed sentence (the probes above and the `PublicAPI` listing).
