@@ -279,8 +279,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes. Every reader of a base or derived proof value, baseline or holder-binding (headers `0xd95d02` to `0xd95d05`),
   now refuses as a malformed proof value one whose CBOR components use a longer integer or length argument than
   needed, an indefinite-length byte string, text string, array or map, or label-map keys out of ascending order, and one
-  with a label above 2,147,483,647, which the serializer cannot write. A tag on a component and bytes after the
-  components array were refused before. The results are those of any malformed proof value: `PROOF_VERIFICATION_ERROR`
+  with a label above 2,147,483,647, which the serializer cannot write. A tag on a component, an indefinite-length
+  components array and bytes after the components array were refused before. The results are those of any malformed proof value: `PROOF_VERIFICATION_ERROR`
   ("The proofValue is not a valid bbs-2023 derived proof." or "… base proof.") from `VerifyProof`,
   `VerifyProofWithPresentationHeader`, both pipeline methods, `VerifyBaseProof(Async)` and
   `VerifyHolderBindingBaseProof(Async)`; `ProofGenerationException` from `DeriveProof`, `DeriveProofById` and

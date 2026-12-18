@@ -104,9 +104,10 @@ Spike (scratchpad `cbor/spike`), each form read with the typed reads the parser 
 
 - `Strict` (the reader's mode today) accepts every non-preferred width and every indefinite-length item; it refuses a
   repeated map key.
-- `Canonical` and `Ctap2Canonical` refuse every form above. But `Canonical` orders keys by RFC 7049 (length first), which
-  differs from §4.2.1 for mixed key types, and `SkipValue` there accepts tags; `Ctap2Canonical` refuses every tag; neither
-  checks the shortest floating-point form (same-class sweep).
+- `Canonical` and `Ctap2Canonical` refuse every form above in the typed reads. But `SkipValue` under `Canonical` accepts
+  tags, and `Ctap2Canonical` refuses every tag. The same-class sweep reports that `Canonical` orders keys by RFC 7049
+  (length first), refusing `{24:0,-1:0}`, which §4.2.1 sorts correctly, and that neither mode checks the shortest
+  floating-point form.
 
 ## Decisions
 
