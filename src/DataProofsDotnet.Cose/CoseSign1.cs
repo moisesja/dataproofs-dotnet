@@ -91,11 +91,12 @@ public static class CoseSign1
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Deduplication: after a message has verified, identify it by its decoded signed values (the payload and the
-    /// protected header values), not by its bytes. A message's bytes are not unique to its content: for example, RFC 9052
-    /// §9 restricts the encoding of the signed structure (the Sig_structure of RFC 9052 §4.4) only, so the rest of a
-    /// message (its tag, the outer array, the unprotected header and the length and chunking of its byte strings) has
-    /// more than one encoding.
+    /// Deduplication: after a message has verified, identify it by the verification key, its decoded signed values (the
+    /// payload, carried or detached, and the protected header values) and the external AAD it was verified with, not by
+    /// its bytes; or deduplicate only within one external AAD. A message's bytes are not unique to its
+    /// content: for example, RFC 9052 §9 restricts the encoding of the signed structure (the Sig_structure of RFC 9052
+    /// §4.4) only, so the rest of a message (its tag, the outer array, the unprotected header and the length and
+    /// chunking of its byte strings) has more than one encoding.
     /// </para>
     /// <para>
     /// Reusing a result: a verification result applies only to exactly the same inputs, which are the same encoded

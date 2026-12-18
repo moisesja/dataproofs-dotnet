@@ -506,3 +506,96 @@ Gate for the addition: build `--no-incremental /warnaserror` 0 warnings; ac-7 an
 audit over each new sentence (above).
 
 Not folded in (owner's call): none.
+
+### PR #105 review, round 2 (review 6411765191 on `7604e71`, 2026-12-18T13:59:40Z)
+
+Verdict: ready to merge with two nonblocking documentation comments. **#105 merged at `7604e71` (merge commit
+`749876e`, 2026-12-18T14:04:57Z) before these fixes; at the owner's request they moved to a follow-up PR from `main`,
+branch `docs/verification-result-reuse`.** Docs only; no code change.
+
+- **[P3] Scope bbs-2023 result reuse to the verifier configuration.** Reproduced on `7604e71` (scratchpad `cbor/r2`): the
+  W3C reveal with the same proof, key and expected header verifies at a message limit of 14 and is refused at 13, through
+  `VerifyProof`, `VerifyProofWithPresentationHeader` and the pipeline. Fix: the XML docs, the README and PRD FR-12 now
+  require an unchanged verifier configuration: the same suite, including its proof-message limit and its canonicalizer
+  and document loader, and, through the pipeline, the same registered suites.
+- **[P3] Make the CWT identifier conditional.** Reproduced on `7604e71`: two tokens with the same issuer and key,
+  different subjects and no `cti` both verify with the same issuer and a null `cti`. Fix: the issuer and `cti` serve as an
+  identifier only when the token carries both and its profile makes `cti` unique for the issuer (RFC 8392 §3.1: "None of
+  the claims defined below are intended to be mandatory to use or implement"); otherwise another signed identifier the
+  profile defines, or no deduplication. In the `Cwt.Verify` XML docs, the README, PRD FR-19 and the CHANGELOG.
+- **Same-gap sweep.**
+  - (a) Other configuration that changes a result:
+    - `Cwt.Verify`: the clock skew (`CwtValidationOptions` has only the time and the skew; there are no expected-issuer
+      or audience options), now named;
+    - bbs-2023: the suite's document loader (the holder-binding reveal verifies with its vocabulary loader and fails
+      with the default one) and the pipeline's registered suites (without `bbs-2023` registered, the W3C reveal fails
+      with `UNSUPPORTED_PROOF_SUITE`), now named;
+    - `CoseSign1.Verify` and `VcCose.Verify`: no configuration beyond their arguments.
+  - (b) Identifiers:
+    - `iss` and `cti` are optional (fixed above);
+    - decoded content alone does not tell two signers of the same content apart, so every deduplication statement now
+      includes the verification key;
+    - the bbs-2023 presentation header is required by the guidance itself.
+- **Added at the owner's request: a JOSE documentation correction.** The README and PRD FR-2 sentence on public entry
+  points that take a private key as a value omitted the JWK paths. From the `PublicAPI` files and the source, the set is:
+  - the raw-key overloads of `Bbs2023Cryptosuite.CreateBaseProofAsync` and `CreateHolderBindingBaseProofAsync`;
+  - `RawEcdhKey`, and `IJoseCryptoProvider.DeriveSharedSecret` with its `JoseCryptoProvider` implementation;
+  - `JweBuilder.BuildEcdh1PuA256Kw` and `JweParser.ParseCompact` (a JWK with `d`), and `JweParser.Parse` (an
+    `IJweRecipientKeyResolver` returning private ECDH JWKs);
+  - `JwkConversion.ToPrivateJwk`.
+
+  JWS, SD-JWT, COSE and the Data Integrity suites take an `ISigner`; JWE ECDH with a store-held key takes an `IEcdhKey`.
+  Corrected in place with a dated note; CHANGELOG under `### Fixed`.
+
+Gate: build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; Cose tests pass; whitespace clean; claim audit
+over every changed sentence (the probes above and the `PublicAPI` listing).
+
+**Merge of `origin/main` at `77da290` (PR #106 merged), 2026-12-18.** #106 edited the same README paragraph and PRD FR-2
+and FR-12 lines. The conflicts are resolved keeping both sides, and a word-diff of each resolved line against both
+parents shows only intended replacements.
+- #106's pseudonym issuance methods (`CreatePseudonymBaseProofAsync`, `CreateHolderBindingPseudonymBaseProofAsync`) join
+  the raw-key entry points, now four; they take `bbsPrivateKey` bytes in their raw-key overloads. #106's other new members
+  take NetCrypto handles, a pseudonym context and issuer entropy, not private keys.
+- The same scoping applied to #106's new text:
+  - the expected pseudonym context is among the result-reuse inputs (README, FR-12);
+  - `VerifyProofWithPseudonymContext` already defers to `VerifyProof` for reuse, so it inherits the configuration clause;
+  - the presenter key is the issuer's verification key with the pair (`PseudonymContext`, `Pseudonym`), in the XML docs
+    and the README. It identifies the presenter, not a presentation, consistent with the presentation-identity text.
+
+Gate after the merge: build `/warnaserror` 0 warnings; ac-7 and ac-9 (678 members, 675 covered); Rdfc tests 2,341 and
+Cose 228 passed; whitespace clean.
+
+### PR #107 review, round 1 (review 6413658711 on `60886c4`, 2026-12-18T16:02:00Z)
+
+Verdict: ready to merge with three nonblocking documentation corrections; fixed here before merge, per the owner's
+precedent. Each was reproduced on `60886c4` through the public APIs (scratchpad `cbor/r107`). Docs only.
+
+- **[P3] External AAD in COSE_Sign1 deduplication.**
+  - Reproduced: one Ed25519 key, the same payload and protected bytes, external AAD `order-A` and `order-B`; each message
+    verifies only with its own AAD.
+  - Fix: the deduplication identity for `CoseSign1.Verify` now includes the external AAD it was verified with (or
+    deduplication stays within one external AAD), and names the payload as carried or detached. In the XML docs, the
+    README, FR-19 and the CHANGELOG.
+- **[P3] Raw-key verification versus resolver authorization.**
+  - Reproduced: the W3C reveal through `VerifyAsync` verifies with `assertionMethod` among the resolved relationships and
+    gives `INVALID_VERIFICATION_METHOD` without it; raw-key `Verify` verifies in both cases.
+  - Fix: the bbs-2023 reuse sentences (README, FR-12, CHANGELOG) now say raw-key verification depends on the key passed,
+    and a result through a verification-method resolver applies only while the resolver's current answer is unchanged.
+  - Not applied to COSE and CWT, which take raw keys only. The suite's direct methods' XML docs already list only raw-key
+    inputs.
+- **[P3] The private-key inventory claimed exhaustiveness.**
+  - Reproduced: `JwkConversion.ToJsonWebKey(JwkConversion.ToPrivateJwk(pair))` keeps `D` for Ed25519 and P-256; a public
+    JWK gives none.
+  - Mechanical check: a reflection scan over the six assemblies flags every public method, constructor and property whose
+    parameters can carry private material (a `KeyPair`, `Jwk`, `JsonWebKey` or `IEcdhKey`, also as a generic argument or
+    through a delegate or interface that returns one, or byte parameters named `*private*`, `*secret*` or `d`). It
+    found 33.
+    - 11 require an asymmetric private key; these are the members listed.
+    - 3 take an `IEcdhKey` handle.
+    - The rest take public or symmetric JWKs, or accept a JWK without needing its private part. `SdJwtIssuerOptions`'s
+      `cnf` copies public members only.
+  - Fix: the README, FR-2 and the CHANGELOG now name the members whose operation *requires* an asymmetric private key,
+    and add that a JWK passed to other members can carry `d`, which `JwkConversion.ToJsonWebKey` copies into its result.
+
+Gate: build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; Cose 228 and Rdfc 2,341 tests pass;
+whitespace clean; claim audit over every touched sentence.
