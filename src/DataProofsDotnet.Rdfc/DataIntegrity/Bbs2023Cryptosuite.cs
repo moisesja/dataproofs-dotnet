@@ -2076,6 +2076,22 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// canonicalizer of the caller's, or a document disposed during the call, cannot change what is verified; a result
     /// reached after the copy carries the proof copy (PR #62).
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Presentation identity: neither a derived proof's <c>proofValue</c> nor the reveal document's bytes identify a
+    /// presentation. The reveal document is verified through its RDF canonical form (RDFC-1.0), so many JSON
+    /// serializations of one reveal are equivalent; a derived proof's components are not determined uniquely by the
+    /// reveal in every case; and each derivation generates a fresh BBS proof. To recognize a presentation again, or to
+    /// detect a repeated one, have the verifier choose the presentation header, a fresh nonce for each request, and
+    /// require it with <see cref="VerifyProofWithPresentationHeader"/> (or the pipeline's
+    /// <see cref="ProofVerificationOptions.ExpectedPresentationHeader"/>). After the proof has verified, use that header
+    /// and the verified content, not the proof value or the document bytes.
+    /// </para>
+    /// <para>
+    /// Reusing a result: a verification result applies only to exactly the same inputs, which are the same reveal
+    /// document, proof and key. Otherwise verify again rather than reuse a result.
+    /// </para>
+    /// </remarks>
     /// <exception cref="OperationCanceledException">Caller code canceled verification.</exception>
     /// <exception cref="BbsUnavailableException">The BBS native library is unavailable.</exception>
     public ProofVerificationResult VerifyProof(
@@ -2090,6 +2106,12 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
     /// read as empty. The method has its own name, not a <see cref="VerifyProof"/> overload, so that the
     /// <see cref="VerifyProof"/> method group keeps one candidate (PR #88 review).
     /// </summary>
+    /// <remarks>
+    /// A verifier that chooses a fresh header for each request can recognize a presentation again, or detect a repeated
+    /// one, by that header and the verified content; neither the proof value nor the document bytes identify a
+    /// presentation (see <see cref="VerifyProof"/>). A verification result applies only to exactly the same inputs, which
+    /// are the same reveal document, proof, key and expected header.
+    /// </remarks>
     /// <param name="unsecuredDocument">The disclosed document without the proof.</param>
     /// <param name="proof">The derived proof to verify.</param>
     /// <param name="publicKey">The issuer's BBS public key.</param>

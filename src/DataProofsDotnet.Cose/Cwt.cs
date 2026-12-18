@@ -43,12 +43,19 @@ public static class Cwt
     /// All invalid inputs yield a structured result, never an exception.
     /// </summary>
     /// <remarks>
-    /// A token's bytes are not unique to its content. For example, RFC 9052 §9 restricts the encoding of the signed
-    /// structure only, so the parts of a CWT outside it (its tags, the outer array, the unprotected header and the length
-    /// and chunking of its byte strings) have more than one encoding. To deduplicate or cache CWTs, key on decoded claims,
-    /// such as the issuer and <c>cti</c> (RFC 8392 §3.1.7), not on the encoded token, its signature or its unprotected
-    /// header. <see cref="CwtVerificationResult.Claims"/> holds the registered claims only. A cached verification result
-    /// also depends on the verification key.
+    /// <para>
+    /// Deduplication: after a CWT has verified, identify it by decoded claims, such as the issuer and <c>cti</c>
+    /// (RFC 8392 §3.1.7), not by its bytes. <see cref="CwtVerificationResult.Claims"/> holds the registered claims only.
+    /// A token's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the signed
+    /// structure only, so the parts of a CWT outside it (its tags, the outer array, the unprotected header and the
+    /// length and chunking of its byte strings) have more than one encoding.
+    /// </para>
+    /// <para>
+    /// Reusing a result: a verification result applies only to exactly the same inputs, which are the same encoded token
+    /// (its signature included) and the same key type and key, and only at the time it was computed. <c>exp</c> and
+    /// <c>nbf</c>, with the clock skew, must be checked again against the current time on each use. Otherwise verify
+    /// again rather than reuse a result.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The configured clock skew is negative (misconfiguration).</exception>
     public static CwtVerificationResult Verify(

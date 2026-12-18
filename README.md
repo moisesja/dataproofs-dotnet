@@ -314,7 +314,9 @@ a proof that verifies without a pseudonym for exactly that context, with the rea
 `VerifyProofWithPseudonymContext` does the same for a single proof, without checking the presentation header: compare
 the result's `PresentationHeader` with your challenge yourself, or use the pipeline. Read a pseudonym only together
 with its context:
-a verifier that does not require its own context can be shown a pseudonym made for another one. A pseudonym identifies
+a verifier that does not require its own context can be shown a pseudonym made for another one. After verification, a
+verifier may key a presenter on the pair (`PseudonymContext`, `Pseudonym`); a pseudonym identifies the presenter, not a
+presentation (see "Identify a BBS presentation" below). A pseudonym identifies
 a presenter within a context; it does not prove freshness, so require a fresh presentation header too. A proof `id` the
 issuer signs, or a revealed statement that identifies the subject, links presentations whatever the pseudonym (BBS
 §6.2). `RequireHolderBinding` refuses a
@@ -351,15 +353,34 @@ verifiers refuse a pseudonym base proof, the verifiers with the reason `UNEXPECT
 reports the feature. The pinned cross-check in `tasks/check-bbs-interop` verifies .NET presentations of both features
 with an independent draft-05 implementation, and presentations from that implementation here.
 
+### Identify a BBS presentation
+
+Two separate questions, as for COSE messages below:
+
+- **Recognizing a presentation.** Neither a derived proof's `proofValue` nor the reveal document's bytes identify a
+  presentation. The reveal document is verified through its RDF canonical form (RDFC-1.0), so many JSON serializations of
+  one reveal are equivalent; a derived proof's components are not determined uniquely by the reveal in every case; and
+  each derivation generates a fresh BBS proof. To recognize a presentation again, or to detect a repeated one, have the
+  verifier choose the presentation header, a fresh nonce for each request, and require it
+  (`ProofVerificationOptions.ExpectedPresentationHeader` in the pipeline, or `VerifyProofWithPresentationHeader`). After
+  the proof has verified, use that header and the verified content, not the proof value or the document bytes.
+- **Reusing a verification result.** A result applies only to exactly the same inputs: the same reveal document, proof
+  and key, and the same verification options, including the expected presentation header and the verification time,
+  against which the pipeline checks the proof's `expires`. Otherwise verify again rather than reuse a result.
+
 ## COSE message identity
 
-A COSE_Sign1 message's, a CWT's or a VC-COSE envelope's bytes are not unique to its content. For example, RFC 9052 §9
-restricts the encoding of the signed structure (the Sig_structure of RFC 9052 §4.4: the protected header, the external
-AAD and the payload) only, so the rest of a message (its tags, the outer array, the unprotected header and the length
-and chunking of its byte strings) has more than one encoding. To deduplicate or cache messages, key on decoded signed
-values (the payload and the protected header values; for a CWT, claims such as the issuer and `cti`, RFC 8392 §3.1.7),
-not on the token bytes, the signature or the unprotected header. A cached verification result also depends on the
-verification key and the external AAD.
+Two separate questions:
+
+- **Deduplication.** After a COSE_Sign1 message, a CWT or a VC-COSE envelope has verified, identify it by its decoded
+  signed values (the payload and the protected header values; for a CWT, the issuer and `cti`, RFC 8392 §3.1.7), not by
+  its bytes. A message's bytes are not unique to its content: for example, RFC 9052 §9 restricts the encoding of the
+  signed structure (the Sig_structure of RFC 9052 §4.4) only, so the rest of a message (its tags, the outer array, the
+  unprotected header and the length and chunking of its byte strings) has more than one encoding.
+- **Reusing a verification result.** A result applies only to exactly the same verification inputs: the same encoded
+  message (its signature included), the same key type and key, and for `CoseSign1.Verify` the same external AAD and
+  detached payload. A CWT's `exp` and `nbf`, with the clock skew, must be checked again against the current time on each
+  use. Otherwise verify again rather than reuse a result.
 
 ## Native AOT and trimming
 

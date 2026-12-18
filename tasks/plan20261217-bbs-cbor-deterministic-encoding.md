@@ -346,7 +346,7 @@ Points outside this PR's scope from both passes went to the milestone orchestrat
 - [x] Revert proof and mutants (`test-proof`).
 - [x] PRD FR-12, CHANGELOG `[Unreleased]` `### Changed`.
 - [x] `dataproofs-verify` (with `ac-1` and `ac-12`), two adversarial passes, claim audit.
-- [ ] PR, hosted CI.
+- [x] PR, hosted CI (PR #105; 12 of 12 on `6a6a83e` and on `be5f648`).
 
 ## Verification
 
@@ -461,4 +461,48 @@ to the milestone orchestrator.
 
 ## Review
 
-(one sub-heading per PR review round)
+### PR #105 review, round 1 (review 6411155109 on `be5f648`, 2026-12-18T13:23:29Z)
+
+One thorough review; no inline comments. Verdict: hold merge until the COSE cache guidance is corrected; no blocker in
+the bbs-2023 implementation.
+
+- **[P2] The COSE guidance put deduplication and reusing a verification result under one key.** The README and the XML
+  docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` suggested keying both on decoded signed values plus the
+  key and the external AAD.
+  - **Reproduced on `be5f648`** through the public APIs, with the RFC 8392 A.3 signed CWT and the A.2.3 key (scratchpad
+    `cbor/r1`). With the last signature byte changed, the protected bytes and the payload are identical, and
+    `Cwt.Verify` and `CoseSign1.Verify` return `InvalidSignature`. The unchanged token verifies at `exp − 1` and returns
+    `Expired` at `exp` and at `exp + 30 s` with no skew. With 60 s of skew it verifies. A result keyed on decoded values
+    could therefore be reused for a different verdict.
+  - **Fix** (docs only, no code change): two separate statements in the three XML docs, the README, PRD FR-19 and the
+    CHANGELOG.
+    - Deduplication: after a message has verified, identify it by its decoded signed values (for a CWT, the issuer and
+      `cti`), not by its bytes.
+    - Reusing a result: a result applies only to exactly the same verification inputs (the encoded message, signature
+      included; the key type and key; for `CoseSign1.Verify`, the external AAD and detached payload), and a CWT's `exp`
+      and `nbf`, with the clock skew, are checked again against the current time on each use; otherwise verify again.
+  - **Evidence for the new sentences** (probes, run by me): a changed signature byte, another key, another external AAD
+    and another detached payload each change the result of the same message; `exp` and the skew change it over time.
+- **[P3] "Not refused" in Part 1 of the PR body** read as if every W3C vector were read. The draft-02 holder-binding
+  reveal is in the deterministic encoding but stays refused for its missing draft-05 frame, which predates this PR.
+  Reworded in the PR body: "no new refusals by the encoding check".
+- **Also changed:** PRD FR-12's "any other arrangement" narrowed to "another order or another set of labels", as planned
+  after the second Part 2 pass.
+
+Gate for this round (docs and PR text only): build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; Cose
+tests 228 passed; whitespace clean; claim audit over every changed sentence (above). No adversarial pass: no code
+changed.
+
+**Added in this round at the owner's request (approved 2026-12-18): a `bbs-2023` note on presentation identity**, in the
+XML docs of `VerifyProof` and `VerifyProofWithPresentationHeader`, the README ("Identify a BBS presentation"), PRD FR-12
+and the CHANGELOG. Evidence, on `9af2624` through the public API (scratchpad `cbor/auto`):
+- two derivations with the same pointers and header give different proof values, and both verify;
+- the reveal with its members and arrays in reverse order, the proof unchanged, verifies (verification canonicalizes it);
+- the pipeline with another expected presentation header refuses with reason `PRESENTATION_HEADER_MISMATCH`;
+- a proof with `expires` verifies before it and is refused after it with reason `PROOF_EXPIRED` (the pipeline checks
+  expiry at the verification time; the direct `VerifyProof` does not read the time).
+
+Gate for the addition: build `--no-incremental /warnaserror` 0 warnings; ac-7 and ac-9 pass; whitespace clean; claim
+audit over each new sentence (above).
+
+Not folded in (owner's call): none.
