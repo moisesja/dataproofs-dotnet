@@ -130,12 +130,15 @@ public sealed class Issue100NullProofMemberTests
             PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey));
     }
 
-    private static async Task<(Bbs2023Cryptosuite Suite, JsonElement Secured, PublicKeyMaterial PublicKey)> BbsBaseAsync(string? proofId = null)
+    private static Task<(Bbs2023Cryptosuite Suite, JsonElement Secured, PublicKeyMaterial PublicKey)> BbsBaseAsync(string? proofId = null)
+        => BbsBaseAsync(Options(Bbs2023Cryptosuite.CryptosuiteName) with { Id = proofId });
+
+    private static async Task<(Bbs2023Cryptosuite Suite, JsonElement Secured, PublicKeyMaterial PublicKey)> BbsBaseAsync(
+        DataIntegrityProof options)
     {
         var (sk, hmac, publicKey) = BbsKeys();
         var suite = new Bbs2023Cryptosuite();
-        var proof = await suite.CreateBaseProofAsync(
-            Parse(Document), Options(Bbs2023Cryptosuite.CryptosuiteName) with { Id = proofId }, sk, hmac, ["/issuer"]);
+        var proof = await suite.CreateBaseProofAsync(Parse(Document), options, sk, hmac, ["/issuer"]);
         var secured = Fx.Mutate(Parse(Document), node => node["proof"] = JsonSerializer.SerializeToNode(proof, DataProofsJsonOptions.Default));
         return (suite, secured, publicKey);
     }
@@ -219,6 +222,56 @@ public sealed class Issue100NullProofMemberTests
         var inSet = Fx.Mutate(WithProofMember(secured, member, null), node => node["proof"] = new JsonArray(node["proof"]!.DeepClone()));
         var fromSet = () => suite.DeriveProof(inSet, pointers, new byte[4]);
         fromSet.Should().Throw<ProofGenerationException>().WithMessage(message);
+    }
+
+    // The optional members, each as a null added where the base proof lacks the member and as a null in place of a
+    // signed value (PR #103 review 6403942598). Before, an added null derived and a replacing one failed with a BBS
+    // header mismatch; both now report the null member, on both derivation entry points.
+    public static TheoryData<string, bool> OptionalMembersAddedOrReplaced()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var member in new[] { "id", "created", "expires", "challenge", "domain", "nonce", "previousProof" })
+        {
+            data.Add(member, false);
+            data.Add(member, true);
+        }
+
+        return data;
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(OptionalMembersAddedOrReplaced))]
+    public async Task Bbs2023_Derivation_RefusesANullOptionalMember_AddedOrReplaced(string member, bool replaced)
+    {
+        const string ProofId = "urn:uuid:base-proof";
+        string[] pointers = ["/credentialSubject/name"];
+        var options = Options(Bbs2023Cryptosuite.CryptosuiteName) with { Id = ProofId, Created = null };
+        options = (member, replaced) switch
+        {
+            ("id", false) => options with { Id = null },
+            ("created", true) => options with { Created = "2026-12-17T00:00:00Z" },
+            ("expires", true) => options with { Expires = "2099-01-01T00:00:00Z" },
+            ("challenge", true) => options with { Challenge = "c1" },
+            ("domain", true) => options with { Domain = "d.example" },
+            ("nonce", true) => options with { Nonce = "n1" },
+            ("previousProof", true) => options with { PreviousProof = PreviousProofReference.FromSingle("urn:uuid:earlier") },
+            _ => options,
+        };
+        var (suite, secured, _) = await BbsBaseAsync(options);
+        secured.GetProperty("proof").TryGetProperty(member, out _).Should().Be(replaced, "the base proof signed the member iff it is replaced");
+        suite.DeriveProof(secured, pointers, new byte[4]).GetProperty("proof").TryGetProperty("proofValue", out _)
+            .Should().BeTrue("the base proof derives before the null is set");
+
+        var withNull = WithProofMember(secured, member, null);
+        var derive = () => suite.DeriveProof(withNull, pointers, new byte[4]);
+        derive.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
+
+        // DeriveProofById selects by id, so a null id fails selection first (the test below).
+        if (member != "id")
+        {
+            var byId = () => suite.DeriveProofById(withNull, pointers, new byte[4], ProofId);
+            byId.Should().Throw<ProofGenerationException>().WithMessage($"The base proof member '{member}' is null.");
+        }
     }
 
     [BbsFact]
