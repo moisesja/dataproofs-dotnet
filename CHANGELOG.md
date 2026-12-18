@@ -291,6 +291,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   encoder writes another encoding must write the deterministic one for its proof values to be read.
   [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
+- **`bbs-2023` derived proofs must carry their components as their writers build them.** Derived verification
+  (`VerifyProof`, `VerifyProofWithPresentationHeader` and both pipeline methods, baseline and holder-binding) now
+  refuses with `PROOF_VERIFICATION_ERROR` a proof value whose mandatory or selective indexes are not in ascending order
+  ("The derived proof's mandatory indexes are not in ascending order.", or "selective"), or whose label map has a label
+  the reveal document does not use ("The derived proof's label map has a label the reveal document does not use.").
+  VC Data Integrity 1.1 §4.4.3 CreateDisclosureData builds both index lists in ascending order and the label map from
+  the reveal's canonical blank-node labels, one entry for each, and so do this library's derivation in 2.0.0 and later
+  and `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1, so their reveals are not refused. A repeated index, and a label map
+  that misses a label of the reveal, keep their earlier messages. `TryGetProofMetadata` still reads such a value; it
+  verifies nothing. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
   `>= 8.25.0`, `System.Formats.Cbor` `>= 11.0.1` (Cose, Rdfc), `dotNetRdf.Core` `>= 3.5.2` and
