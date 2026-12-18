@@ -16,7 +16,8 @@ namespace DataProofsDotnet.Rdfc.Tests;
 /// included (VC Data Integrity 1.1 §4.7.14 createInitialSelection step 2: "If source has an id that is not a blank node
 /// identifier, set selection.id to its value"). A value selected whole keeps its members (§4.7.15). An identifier that
 /// the selection uses in more than one place is kept: without it, one node would become two and the reveal would no
-/// longer match the signed statements.
+/// longer match the signed statements. So is the identifier of a root whose selection has no type: JSON-LD 1.1 API
+/// §9.1 expand() step 8.1 reads a top-level object that holds only <c>@graph</c> as the default graph.
 /// </summary>
 public sealed class Bbs2023SelectionBlankNodeIdentifierTests
 {
@@ -36,6 +37,11 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
         { "nested ids", """{"credentialSubject":{"id":"_:s","address":{"id":"_:a","city":"K","zip":"9"}}}""", ["/credentialSubject/address/city"],
             """{"credentialSubject":{"address":{"city":"K"}}}""" },
         { "root id", """{"id":"_:r","type":"T","name":"A","age":3}""", ["/name"], """{"type":"T","name":"A"}""" },
+        { "root with a type and @graph", """{"id":"_:g","type":"T","@graph":[{"id":"urn:x","n":1,"m":2}]}""", ["/@graph/0/n"],
+            """{"type":"T","@graph":[{"id":"urn:x","n":1}]}""" },
+        { "a root without a type that holds @graph keeps its identifier", """{"id":"_:g","@graph":[{"id":"urn:x","n":1,"m":2}]}""", ["/@graph/0/n"],
+            """{"id":"_:g","@graph":[{"id":"urn:x","n":1}]}""" },
+        { "a root without a type keeps its identifier", """{"@id":"_:r","name":"A","age":3}""", ["/name"], """{"@id":"_:r","name":"A"}""" },
         { "root @id", """{"@id":"_:r","@type":"T","name":"A","age":3}""", ["/name"], """{"@type":"T","name":"A"}""" },
         { "types are kept", """{"type":"T","credentialSubject":{"id":"_:s","type":["P","Q"],"name":"A"}}""", ["/credentialSubject/name"],
             """{"type":"T","credentialSubject":{"type":["P","Q"],"name":"A"}}""" },
@@ -120,11 +126,30 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
         selection["@id"]!.GetValue<string>().Should().StartWith(JsonLdSkolemizer.UrnPrefix, "the root's added skolem id is kept");
     }
 
+    [Theory]
+    [InlineData("""{"@context":{"@vocab":"https://e.example/v#","identifier":"@id","kind":"@type"},"identifier":"_:r","kind":"T","name":"A","age":3}""",
+        """{"kind":"T","name":"A"}""")]
+    [InlineData("""{"@context":{"@vocab":"https://e.example/v#","identifier":"@id","kind":"@type"},"identifier":"_:r","name":"A","age":3}""",
+        """{"identifier":"_:r","name":"A"}""")]
+    public void ExpandedLayout_ResolvesTheRootsTypeThroughAnAlias(string document, string expected)
+    {
+        using var parsed = JsonDocument.Parse(document);
+        var canonicalizer = new RdfcDocumentCanonicalizer();
+        var layout = canonicalizer.SkolemizeJsonLd(parsed.RootElement, canonicalizer.CreateContextCache());
+
+        var selection = (JsonObject)JsonPointer.SelectJsonLd(parsed.RootElement, ["/name"], layout)!;
+        selection.Remove("@context");
+
+        JsonNode.DeepEquals(selection, JsonNode.Parse(expected)).Should().BeTrue(selection.ToJsonString());
+    }
+
     // ------------------------------------------------------------------ derivation, through each entry point
 
     public enum Derivation { DeriveProof, DeriveProofById, DeriveHolderBindingProof }
 
-    // name, document, mandatory, selective, expected reveal, the reveal 2.1.0 and 749876e derived (proof and @context removed)
+    // name, document, mandatory, selective, expected reveal, and the reveal derived before this change (proof and @context
+    // removed): by 749876e for every shape, and by 2.1.0 for every shape but two it refuses, the alias and the
+    // mandatory-only disclosure
     private static readonly (string Name, string Document, string[] Mandatory, string[] Selective, string Expected, string Earlier)[] Shapes =
     [
         ("subject and nested id",
@@ -174,7 +199,7 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
     {
         var (name, document, mandatory, selective, expected, earlier) = Shapes[shape];
 
-        var (reveal, proof) = await DeriveAsync(derivation, document, mandatory, selective);
+        var (reveal, proof, _) = await DeriveAsync(derivation, document, mandatory, selective);
 
         JsonNode.DeepEquals(WithoutContext(reveal), JsonNode.Parse(expected)).Should().BeTrue($"{name}: {reveal.GetRawText()}");
         Verifies(reveal, proof).Should().BeTrue(name);
@@ -212,7 +237,7 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
     public async Task Reveal_KeepsABlankNodeIdentifierItNamesInMoreThanOnePlace(
         Derivation derivation, string document, string[] mandatory, string[] selective, string expected)
     {
-        var (reveal, proof) = await DeriveAsync(derivation, document, mandatory, selective);
+        var (reveal, proof, _) = await DeriveAsync(derivation, document, mandatory, selective);
 
         JsonNode.DeepEquals(WithoutContext(reveal), JsonNode.Parse(expected)).Should().BeTrue(reveal.GetRawText());
         Verifies(reveal, proof).Should().BeTrue();
@@ -220,6 +245,56 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
         // Without the shared identifier the two places are two nodes, and the reveal no longer matches what was signed.
         var split = Fx.Mutate(reveal, revealed => RemoveIdentifier(revealed, "_:x"));
         Verifies(split, proof).Should().BeFalse("leaving the shared identifier out splits one node into two");
+    }
+
+    // A root with a blank identifier that names the graph it holds. Without a type, the root's selection would hold only
+    // @graph (literal or aliased), which JSON-LD reads as the default graph, so the root keeps its identifier.
+    private static readonly (string Name, string Document, string[] Mandatory, string[] Selective, string Expected)[] GraphRoots =
+    [
+        ("@graph",
+            """{"@context":{"@vocab":"https://e.example/v#","id":"@id","type":"@type"},"id":"_:g","@graph":[{"id":"urn:x","name":"Alice","age":3}]}""",
+            ["/@graph/0/name"], ["/@graph/0/age"],
+            """{"id":"_:g","@graph":[{"id":"urn:x","name":"Alice","age":3}]}"""),
+        ("an alias of @graph",
+            """{"@context":{"@vocab":"https://e.example/v#","id":"@id","type":"@type","items":"@graph"},"id":"_:g","items":[{"id":"urn:x","name":"Alice","age":3}]}""",
+            ["/items/0/name"], ["/items/0/age"],
+            """{"id":"_:g","items":[{"id":"urn:x","name":"Alice","age":3}]}"""),
+        ("@graph under a typed root",
+            """{"@context":{"@vocab":"https://e.example/v#","id":"@id","type":"@type"},"id":"_:g","type":"T","@graph":[{"id":"urn:x","name":"Alice","age":3}]}""",
+            ["/@graph/0/name"], ["/@graph/0/age"],
+            """{"type":"T","@graph":[{"id":"urn:x","name":"Alice","age":3}]}"""),
+    ];
+
+    public static TheoryData<Derivation, bool, int> DerivationsCanonicalizersAndGraphRoots()
+    {
+        var data = new TheoryData<Derivation, bool, int>();
+        foreach (var derivation in Enum.GetValues<Derivation>())
+        {
+            foreach (var callersCanonicalizer in new[] { false, true })
+            {
+                for (var shape = 0; shape < GraphRoots.Length; shape++)
+                {
+                    data.Add(derivation, callersCanonicalizer, shape);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    [BbsTheory]
+    [MemberData(nameof(DerivationsCanonicalizersAndGraphRoots))]
+    public async Task Reveal_KeepsTheIdentifierOfARootWithoutATypeThatNamesItsGraph(Derivation derivation, bool callersCanonicalizer, int shape)
+    {
+        var (name, document, mandatory, selective, expected) = GraphRoots[shape];
+        // A canonicalizer of the caller's takes the compact path, which does not resolve keyword aliases.
+        IRdfCanonicalizer? canonicalizer = callersCanonicalizer ? new DuringCanonicalizer(() => { }) : null;
+
+        var (reveal, proof, baseVerified) = await DeriveAsync(derivation, document, mandatory, selective, canonicalizer);
+
+        baseVerified.Should().BeTrue(name);
+        JsonNode.DeepEquals(WithoutContext(reveal), JsonNode.Parse(expected)).Should().BeTrue($"{name}: {reveal.GetRawText()}");
+        Verifies(reveal, proof).Should().BeTrue(name);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -245,14 +320,16 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
         ProofPurpose = ProofPurposes.AssertionMethod,
     };
 
-    private static async Task<(JsonElement Reveal, DataIntegrityProof Proof)> DeriveAsync(
-        Derivation derivation, string json, string[] mandatory, string[] selective)
+    // The reveal and its proof, and whether the base proof verifies.
+    private static async Task<(JsonElement Reveal, DataIntegrityProof Proof, bool BaseVerified)> DeriveAsync(
+        Derivation derivation, string json, string[] mandatory, string[] selective, IRdfCanonicalizer? canonicalizer = null)
     {
         var (sk, hmacKey) = KeyMaterial();
-        var suite = new Bbs2023Cryptosuite();
+        var suite = new Bbs2023Cryptosuite(canonicalizer);
         var document = JsonDocument.Parse(json).RootElement.Clone();
         JsonElement secured;
         JsonElement derived;
+        bool baseVerified;
         if (derivation == Derivation.DeriveHolderBindingProof)
         {
             using var secret = Provider.CreateHolderBindingSecret();
@@ -260,6 +337,7 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
             var baseProof = await suite.CreateHolderBindingBaseProofAsync(document, Options(), sk, hmacKey, mandatory, holder.CommitmentWithProof);
             secured = Fx.Mutate(document, d => d["proof"] = JsonSerializer.SerializeToNode(baseProof, DataProofsJsonOptions.Default));
             derived = suite.DeriveHolderBindingProof(secured, selective, Header, holder);
+            baseVerified = suite.VerifyHolderBindingBaseProof(secured, IssuerKey(), holder).Verified;
         }
         else
         {
@@ -268,18 +346,21 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
             derived = derivation == Derivation.DeriveProofById
                 ? suite.DeriveProofById(secured, selective, Header, Options().Id!)
                 : suite.DeriveProof(secured, selective, Header);
+            baseVerified = suite.VerifyBaseProof(secured, IssuerKey()).Verified;
         }
 
         var proof = derived.GetProperty("proof").Deserialize<DataIntegrityProof>(DataProofsJsonOptions.Default)!;
-        return (Fx.Mutate(derived, d => d.Remove("proof")), proof);
+        return (Fx.Mutate(derived, d => d.Remove("proof")), proof, baseVerified);
+    }
+
+    private static PublicKeyMaterial IssuerKey()
+    {
+        var (sk, _) = KeyMaterial();
+        return PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey);
     }
 
     private static bool Verifies(JsonElement reveal, DataIntegrityProof proof)
-    {
-        var (sk, _) = KeyMaterial();
-        var key = PublicKeyMaterial.FromRaw(KeyType.Bls12381G2, Fx.KeyGen.FromPrivateKey(KeyType.Bls12381G2, sk).PublicKey);
-        return new Bbs2023Cryptosuite().VerifyProof(reveal, proof, key).Verified;
-    }
+        => new Bbs2023Cryptosuite().VerifyProof(reveal, proof, IssuerKey()).Verified;
 
     private static string Canonical(JsonElement document)
         => Encoding.UTF8.GetString(new RdfcDocumentCanonicalizer().CanonicalizeJsonLd(document));

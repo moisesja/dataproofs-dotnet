@@ -93,8 +93,9 @@ internal static class JsonPointer
     /// Builds the JSON-LD sub-document containing only the values addressed by
     /// <paramref name="pointers"/>, copying the document's <c>@context</c> and the identifier and type members of
     /// each node along each addressed path (the spec's <c>selectJsonLd</c> algorithm). An identifier is copied onto
-    /// such a node only when it is not a blank node identifier (VC Data Integrity 1.1 §4.7.14 step 2), or when its string
-    /// occurs elsewhere in the selection. A value selected whole is copied with all its members.
+    /// such a node only when it is not a blank node identifier (VC Data Integrity 1.1 §4.7.14 step 2), when its string
+    /// occurs elsewhere in the selection, or, on the root, when the root's selection has no type. A value selected whole
+    /// is copied with all its members.
     /// Returns <c>null</c> when no pointer selects anything.
     /// </summary>
     public static JsonNode? SelectJsonLd(JsonElement document, IReadOnlyList<string> pointers,
@@ -149,9 +150,20 @@ internal static class JsonPointer
             CompactInOnePass(array, populated);
         }
 
+        // JSON-LD 1.1 API §9.1 expand() step 8.1 reads a top-level object that holds only @graph as the default graph.
+        // A root with a type stays a node without its identifier. One without a type could be left holding only @graph,
+        // under a spelling the compact path cannot resolve, so it keeps its identifier.
+        if (selection is JsonObject root && !HasType(root, layout is null ? CompactKeywords : layout.KeywordsAt(layout.Document)))
+        {
+            blankIdentifiers.Remove(root);
+        }
+
         OmitUnsharedBlankNodeIdentifiers(selection, blankIdentifiers);
         return selection;
     }
+
+    private static bool HasType(JsonObject selected, IEnumerable<ExpandedSkolemization.NodeKeyword> keywords)
+        => keywords.Any(keyword => !keyword.Identity && selected.ContainsKey(keyword.Name));
 
     /// <summary>
     /// VC Data Integrity 1.1 §4.7.14 (createInitialSelection) step 2 copies a node's identifier onto its selection only
