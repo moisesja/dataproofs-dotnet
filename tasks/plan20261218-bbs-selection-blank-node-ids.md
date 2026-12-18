@@ -136,7 +136,8 @@ None.
 - [x] Digital Bazaar interop (`tasks/check-bbs-interop`) and a reveal JSON comparison with Digital Bazaar (scratchpad)
 - [x] CHANGELOG, PRD FR-12, XML docs
 - [x] dataproofs-verify, adversarial review (two passes), claim audit
-- [ ] PR, CI
+- [x] PR: [#109](https://github.com/moisesja/dataproofs-dotnet/pull/109)
+- [ ] CI
 
 ## Verification
 

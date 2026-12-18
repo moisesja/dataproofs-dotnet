@@ -383,7 +383,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   members, §4.7.15) and an identifier a pointer addresses are selected as before. Issuance and base-proof verification
   select the same way for their consistency checks. The reveal canonicalizes to the same RDF dataset as before, base
   proofs are unchanged, and reveals derived by 2.1.0 still verify.
-  [PR #PRNUMBER](https://github.com/moisesja/dataproofs-dotnet/pull/PRNUMBER)
+  [PR #109](https://github.com/moisesja/dataproofs-dotnet/pull/109)
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
