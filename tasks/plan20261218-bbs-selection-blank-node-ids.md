@@ -225,6 +225,13 @@ and `Issue36DataLossTests` fail, each of the five derivations among them.
 | Reveals derived by 2.1.0 still verify | CHANGELOG | behaviour | 11 reveals from the 2.1.0 packages and 36 from `749876e` verify on the current code; the live test verifies each earlier reveal | holds |
 | The test's earlier reveals are what `749876e` derived | test comment | fact | the revert run printed all 15 (5 shapes × the 3 derive methods then on `main`), equal to the strings | holds (2.1.0 removed from the comment) |
 
+PR #107 (docs) merged to `main` as `5119a51`; merged in as `36e2275`. FR-12 conflicted again on one line: `main`'s
+result-reuse sentence is kept and the selection sentences are inserted after the same reveal-document sentence. A
+word diff of the resolved PRD against each parent shows only the other parent's changes. #107's README, CHANGELOG
+and XML changes (presentation identity, result reuse, COSE deduplication) do not touch which identifiers selection
+keeps, and read consistently with it. The Release build (0 warnings), the Rdfc tests (2,449 passed), ac-9 and all 16
+samples pass on the merge.
+
 ### README and sample text from PR #106
 
 PR #106's README, its sample README, the sample's comment, a test comment and the PRD's FR-12 pseudonym paragraph said
