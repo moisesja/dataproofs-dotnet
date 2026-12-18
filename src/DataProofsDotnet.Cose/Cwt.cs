@@ -40,7 +40,10 @@ public static class Cwt
     /// Verifies a signed CWT: accepts <c>61(18(…))</c>, <c>18(…)</c>, or an untagged COSE_Sign1;
     /// verifies the signature against the raw public key; then validates exp/nbf against
     /// <see cref="CwtValidationOptions.ValidationTime"/> with the configured clock skew.
-    /// All invalid inputs yield a structured result, never an exception.
+    /// All invalid inputs yield a structured result, never an exception. As for
+    /// <see cref="CoseSign1.Verify"/>, the algorithm (1) header is taken only from the protected
+    /// bucket (RFC 9052 §3.1); in the unprotected bucket it fails with
+    /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The configured clock skew is negative (misconfiguration).</exception>
     public static CwtVerificationResult Verify(

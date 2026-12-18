@@ -1,0 +1,419 @@
+using System.Formats.Cbor;
+using DataProofsDotnet.Cose.Internal;
+using DataProofsDotnet.Cose.Tests.TestSupport;
+using FluentAssertions;
+using NetCrypto;
+using Xunit;
+
+namespace DataProofsDotnet.Cose.Tests;
+
+/// <summary>
+/// FR-19: verification takes the algorithm (alg, label 1) only from the protected header bucket
+/// (RFC 9052 §3.1: "This header parameter MUST be authenticated where the ability to do so
+/// exists"). Every message here carries a valid signature over its own Sig_structure (RFC 9052
+/// §4.4), so a failure can only come from header processing. Each refused shape has a control
+/// that carries the same headers, key and payload with alg in the protected bucket, and verifies.
+/// All three verify entry points are covered: <see cref="CoseSign1.Verify"/>,
+/// <see cref="Cwt.Verify"/> and <see cref="VcCose.Verify"/>.
+/// </summary>
+public sealed class CoseProtectedAlgorithmTests
+{
+    public enum EntryPoint
+    {
+        CoseSign1,
+        Cwt,
+        VcCose,
+    }
+
+    /// <summary>The protected bucket a message carries besides alg.</summary>
+    public enum ProtectedShape
+    {
+        /// <summary>No other protected parameter; empty, it is encoded as a zero-length byte string <c>h''</c>.</summary>
+        EmptyZeroLength,
+
+        /// <summary>No other protected parameter; empty, it is encoded as an empty map in a byte string, <c>h'a0'</c>.</summary>
+        EmptyMap,
+
+        /// <summary>Other protected parameters: the entry point's content type and typ headers.</summary>
+        OtherParameters,
+    }
+
+    private const long AlgLabel = 1;
+    private const long ContentTypeLabel = 3;
+    private const long KidLabel = 4;
+    private const long TypLabel = 16;
+
+    private static readonly byte[] KeyId = "11"u8.ToArray();
+
+    private static readonly KeyPair EdKey = TestCose.KeyGenerator.Generate(KeyType.Ed25519);
+
+    // ----- alg only in the unprotected bucket -----
+
+    public static TheoryData<EntryPoint, ProtectedShape, CoseVerificationErrorCode> UnprotectedAlgorithmCases => new()
+    {
+        { EntryPoint.CoseSign1, ProtectedShape.EmptyZeroLength, CoseVerificationErrorCode.MissingAlgorithm },
+        { EntryPoint.CoseSign1, ProtectedShape.EmptyMap, CoseVerificationErrorCode.MissingAlgorithm },
+        { EntryPoint.CoseSign1, ProtectedShape.OtherParameters, CoseVerificationErrorCode.MissingAlgorithm },
+        { EntryPoint.Cwt, ProtectedShape.EmptyZeroLength, CoseVerificationErrorCode.MissingAlgorithm },
+        { EntryPoint.Cwt, ProtectedShape.EmptyMap, CoseVerificationErrorCode.MissingAlgorithm },
+        { EntryPoint.Cwt, ProtectedShape.OtherParameters, CoseVerificationErrorCode.MissingAlgorithm },
+
+        // VC-JOSE-COSE checks the protected typ and content type first, so an empty protected
+        // bucket fails there; with both present, the unprotected alg is what fails.
+        { EntryPoint.VcCose, ProtectedShape.EmptyZeroLength, CoseVerificationErrorCode.InvalidType },
+        { EntryPoint.VcCose, ProtectedShape.EmptyMap, CoseVerificationErrorCode.InvalidType },
+        { EntryPoint.VcCose, ProtectedShape.OtherParameters, CoseVerificationErrorCode.MissingAlgorithm },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnprotectedAlgorithmCases))]
+    public async Task AlgorithmOnlyInUnprotectedBucketFailsVerification(
+        EntryPoint entryPoint,
+        ProtectedShape shape,
+        CoseVerificationErrorCode expected)
+    {
+        byte[] protectedBytes = EncodeProtected(entryPoint, shape, algorithm: null);
+        byte[] message = await SignAsync(entryPoint, EdKey, protectedBytes, UnprotectedAlgAndKid((long)CoseAlgorithm.EdDsa));
+
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
+
+        verified.Should().BeFalse();
+        failure!.Code.Should().Be(expected);
+        if (expected == CoseVerificationErrorCode.MissingAlgorithm)
+        {
+            failure.Message.Should().Contain("unprotected bucket").And.Contain("RFC 9052 §3.1");
+        }
+    }
+
+    public static TheoryData<EntryPoint, ProtectedShape> ProtectedAlgorithmControls => new()
+    {
+        { EntryPoint.CoseSign1, ProtectedShape.EmptyZeroLength },
+        { EntryPoint.CoseSign1, ProtectedShape.OtherParameters },
+        { EntryPoint.Cwt, ProtectedShape.EmptyZeroLength },
+        { EntryPoint.Cwt, ProtectedShape.OtherParameters },
+        { EntryPoint.VcCose, ProtectedShape.OtherParameters },
+    };
+
+    /// <summary>
+    /// The control for each refused shape: the same other headers, key and payload, with alg moved
+    /// into the protected bucket (an otherwise empty bucket becomes <c>{1: alg}</c>).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ProtectedAlgorithmControls))]
+    public async Task AlgorithmInProtectedBucketVerifies(EntryPoint entryPoint, ProtectedShape shape)
+    {
+        byte[] protectedBytes = EncodeProtected(entryPoint, shape, (long)CoseAlgorithm.EdDsa);
+        byte[] message = await SignAsync(entryPoint, EdKey, protectedBytes, KidOnly());
+
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
+
+        verified.Should().BeTrue(failure?.Message);
+    }
+
+    public static TheoryData<CoseAlgorithm, KeyType> Algorithms => new()
+    {
+        { CoseAlgorithm.EdDsa, KeyType.Ed25519 },
+        { CoseAlgorithm.ES256, KeyType.P256 },
+        { CoseAlgorithm.ES384, KeyType.P384 },
+        { CoseAlgorithm.ES256K, KeyType.Secp256k1 },
+    };
+
+    /// <summary>The rule does not depend on the algorithm: each supported one, unprotected, is refused; protected, it verifies.</summary>
+    [Theory]
+    [MemberData(nameof(Algorithms))]
+    public async Task EverySupportedAlgorithmIsTakenOnlyFromTheProtectedBucket(CoseAlgorithm algorithm, KeyType keyType)
+    {
+        KeyPair keyPair = TestCose.KeyGenerator.Generate(keyType);
+
+        byte[] unprotectedAlg = await SignAsync(EntryPoint.CoseSign1, keyPair, [], UnprotectedAlgAndKid((long)algorithm));
+        byte[] protectedAlg = await SignAsync(EntryPoint.CoseSign1, keyPair, ProtectedMap((AlgLabel, (long)algorithm)), KidOnly());
+
+        CoseSign1VerificationResult refused = CoseSign1.Verify(unprotectedAlg, keyType, keyPair.PublicKey);
+        refused.Verified.Should().BeFalse();
+        refused.Failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
+        CoseSign1VerificationResult control = CoseSign1.Verify(protectedAlg, keyType, keyPair.PublicKey);
+        control.Verified.Should().BeTrue(control.Failure?.Message);
+    }
+
+    /// <summary>
+    /// Where alg is carried is checked before what it says: an unprotected alg is refused as
+    /// missing whatever its value, including values that would otherwise be unsupported.
+    /// </summary>
+    [Theory]
+    [InlineData("unregistered integer")]
+    [InlineData("text string")]
+    [InlineData("floating-point value")]
+    public async Task UnprotectedAlgorithmIsRefusedWhateverItsValue(string valueKind)
+    {
+        Action<CborWriter> writeValue = valueKind switch
+        {
+            "unregistered integer" => writer => writer.WriteInt64(-999),
+            "text string" => writer => writer.WriteTextString("EdDSA"),
+            _ => writer => writer.WriteDouble(1.5),
+        };
+
+        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, [], writer =>
+        {
+            writer.WriteStartMap(1);
+            writer.WriteInt64(AlgLabel);
+            writeValue(writer);
+            writer.WriteEndMap();
+        });
+
+        CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
+    }
+
+    /// <summary>
+    /// An empty protected bucket, in either encoding RFC 9052 §3 allows, holds no alg, so the
+    /// message fails with MissingAlgorithm whether the unprotected bucket is empty or not.
+    /// </summary>
+    [Theory]
+    [InlineData(EntryPoint.CoseSign1, ProtectedShape.EmptyZeroLength)]
+    [InlineData(EntryPoint.CoseSign1, ProtectedShape.EmptyMap)]
+    [InlineData(EntryPoint.Cwt, ProtectedShape.EmptyZeroLength)]
+    [InlineData(EntryPoint.Cwt, ProtectedShape.EmptyMap)]
+    public async Task EmptyProtectedBucketWithoutAlgorithmFailsVerification(EntryPoint entryPoint, ProtectedShape shape)
+    {
+        byte[] protectedBytes = EncodeProtected(entryPoint, shape, algorithm: null);
+        byte[] message = await SignAsync(entryPoint, EdKey, protectedBytes, KidOnly());
+
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
+
+        verified.Should().BeFalse();
+        failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
+    }
+
+    // ----- alg in both buckets (RFC 9052 §3: a label must not repeat) -----
+
+    public static TheoryData<EntryPoint, long> BothBucketsCases => new()
+    {
+        { EntryPoint.CoseSign1, (long)CoseAlgorithm.EdDsa },
+        { EntryPoint.CoseSign1, (long)CoseAlgorithm.ES256 },
+        { EntryPoint.Cwt, (long)CoseAlgorithm.EdDsa },
+        { EntryPoint.Cwt, (long)CoseAlgorithm.ES256 },
+        { EntryPoint.VcCose, (long)CoseAlgorithm.EdDsa },
+        { EntryPoint.VcCose, (long)CoseAlgorithm.ES256 },
+    };
+
+    [Theory]
+    [MemberData(nameof(BothBucketsCases))]
+    public async Task AlgorithmInBothBucketsIsMalformed(EntryPoint entryPoint, long unprotectedAlgorithm)
+    {
+        byte[] protectedBytes = EncodeProtected(entryPoint, ProtectedShape.OtherParameters, (long)CoseAlgorithm.EdDsa);
+        byte[] message = await SignAsync(entryPoint, EdKey, protectedBytes, UnprotectedAlgAndKid(unprotectedAlgorithm));
+
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
+
+        verified.Should().BeFalse();
+        failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage);
+    }
+
+    // ----- decoding is unchanged -----
+
+    /// <summary>
+    /// <see cref="CoseSign1.Decode"/> verifies nothing; it still reports an alg found in the
+    /// unprotected bucket, and verification of the same bytes refuses it.
+    /// </summary>
+    [Fact]
+    public async Task DecodeStillReportsAnUnprotectedAlgorithm()
+    {
+        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, [], UnprotectedAlgAndKid((long)CoseAlgorithm.EdDsa));
+
+        CoseSign1Message decoded = CoseSign1.Decode(message);
+
+        decoded.Algorithm.Should().Be(CoseAlgorithm.EdDsa);
+        decoded.EncodedProtectedHeaders.Length.Should().Be(0);
+        CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
+    }
+
+    // ----- this library's own output -----
+
+    [Fact]
+    public async Task OwnSignersPutTheAlgorithmInTheProtectedBucket()
+    {
+        var signer = new KeyPairSigner(EdKey, TestCose.Crypto);
+        byte[] sign1 = await CoseSign1.SignAsync("payload"u8.ToArray(), signer, new CoseSign1SignOptions { Algorithm = CoseAlgorithm.EdDsa, KeyId = KeyId });
+        byte[] cwt = await Cwt.SignAsync(new CwtClaims { Issuer = "issuer" }, signer, new CwtSignOptions { Algorithm = CoseAlgorithm.EdDsa, KeyId = KeyId, IncludeCwtTag = true });
+        byte[] vc = await VcCose.EnvelopeCredentialAsync(CredentialJson, signer, CoseAlgorithm.EdDsa, KeyId);
+
+        foreach ((EntryPoint entryPoint, byte[] message) in new[] { (EntryPoint.CoseSign1, sign1), (EntryPoint.Cwt, cwt), (EntryPoint.VcCose, vc) })
+        {
+            ProtectedLabels(message).Should().Contain(AlgLabel, entryPoint.ToString());
+            UnprotectedLabels(message).Should().NotContain(AlgLabel, entryPoint.ToString());
+            (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
+            verified.Should().BeTrue($"{entryPoint}: {failure?.Message}");
+        }
+    }
+
+    // ----- helpers -----
+
+    private static readonly byte[] CredentialJson =
+        """{"@context":["https://www.w3.org/ns/credentials/v2"],"type":["VerifiableCredential"],"issuer":"https://university.example/issuers/565049","credentialSubject":{"id":"did:example:ebfeb1f712ebc6f1c276e12ec21"}}"""u8.ToArray();
+
+    private static (bool Verified, CoseVerificationFailure? Failure) Verify(EntryPoint entryPoint, byte[] message, KeyType keyType, byte[] publicKey)
+    {
+        switch (entryPoint)
+        {
+            case EntryPoint.CoseSign1:
+                CoseSign1VerificationResult sign1 = CoseSign1.Verify(message, keyType, publicKey);
+                return (sign1.Verified, sign1.Failure);
+            case EntryPoint.Cwt:
+                CwtVerificationResult cwt = Cwt.Verify(message, keyType, publicKey);
+                return (cwt.Verified, cwt.Failure);
+            default:
+                CoseSign1VerificationResult vc = VcCose.Verify(message, keyType, publicKey);
+                return (vc.Verified, vc.Failure);
+        }
+    }
+
+    private static byte[] Payload(EntryPoint entryPoint) => entryPoint switch
+    {
+        EntryPoint.CoseSign1 => "payload"u8.ToArray(),
+        EntryPoint.Cwt => ProtectedMap((1, "issuer"), (2, "subject")), // a CWT claims set {iss, sub}
+        _ => CredentialJson,
+    };
+
+    /// <summary>The entry point's other protected parameters, the <see cref="ProtectedShape.OtherParameters"/> shape.</summary>
+    private static (long Label, object Value)[] OtherProtectedParameters(EntryPoint entryPoint) => entryPoint switch
+    {
+        EntryPoint.CoseSign1 => [(ContentTypeLabel, "text/plain")],
+        EntryPoint.Cwt => [(TypLabel, "application/cwt")],
+        _ => [(ContentTypeLabel, VcCose.CredentialContentType), (TypLabel, VcCose.EnvelopeType)],
+    };
+
+    private static byte[] EncodeProtected(EntryPoint entryPoint, ProtectedShape shape, long? algorithm)
+    {
+        List<(long Label, object Value)> entries = [];
+        if (algorithm is { } alg)
+        {
+            entries.Add((AlgLabel, alg));
+        }
+
+        if (shape == ProtectedShape.OtherParameters)
+        {
+            entries.AddRange(OtherProtectedParameters(entryPoint));
+        }
+
+        if (entries.Count == 0)
+        {
+            return shape == ProtectedShape.EmptyMap ? [0xA0] : [];
+        }
+
+        return ProtectedMap([.. entries]);
+    }
+
+    private static byte[] ProtectedMap(params (long Label, object Value)[] entries)
+    {
+        var writer = new CborWriter(CborConformanceMode.Lax);
+        writer.WriteStartMap(entries.Length);
+        foreach ((long label, object value) in entries)
+        {
+            writer.WriteInt64(label);
+            switch (value)
+            {
+                case long number:
+                    writer.WriteInt64(number);
+                    break;
+                case string text:
+                    writer.WriteTextString(text);
+                    break;
+                default:
+                    throw new ArgumentException($"Unsupported header value {value}.", nameof(entries));
+            }
+        }
+
+        writer.WriteEndMap();
+        return writer.Encode();
+    }
+
+    private static Action<CborWriter> UnprotectedAlgAndKid(long algorithm) => writer =>
+    {
+        writer.WriteStartMap(2);
+        writer.WriteInt64(AlgLabel);
+        writer.WriteInt64(algorithm);
+        writer.WriteInt64(KidLabel);
+        writer.WriteByteString(KeyId);
+        writer.WriteEndMap();
+    };
+
+    private static Action<CborWriter> KidOnly() => writer =>
+    {
+        writer.WriteStartMap(1);
+        writer.WriteInt64(KidLabel);
+        writer.WriteByteString(KeyId);
+        writer.WriteEndMap();
+    };
+
+    /// <summary>
+    /// Signs <c>["Signature1", protected, h'', payload]</c> (RFC 9052 §4.4) and assembles the
+    /// tagged message; a CWT gets the CWT tag (61) around the COSE_Sign1 tag. An empty protected
+    /// map encoded as <c>h'a0'</c> is signed as the zero-length byte string (RFC 9052 §3).
+    /// </summary>
+    private static async Task<byte[]> SignAsync(EntryPoint entryPoint, KeyPair keyPair, byte[] protectedBytes, Action<CborWriter> writeUnprotected)
+    {
+        byte[] payload = Payload(entryPoint);
+        var sigStructure = new CborWriter(CborConformanceMode.Canonical);
+        sigStructure.WriteStartArray(4);
+        sigStructure.WriteTextString("Signature1");
+        sigStructure.WriteByteString(protectedBytes is [0xA0] ? [] : protectedBytes);
+        sigStructure.WriteByteString([]);
+        sigStructure.WriteByteString(payload);
+        sigStructure.WriteEndArray();
+
+        var signer = new KeyPairSigner(keyPair, TestCose.Crypto);
+        byte[] signature = await signer.SignAsync(sigStructure.Encode());
+        signature = keyPair.KeyType switch
+        {
+            KeyType.P256 => EcdsaDerSignature.NormalizeToIeeeP1363(signature, 32),
+            KeyType.P384 => EcdsaDerSignature.NormalizeToIeeeP1363(signature, 48),
+            _ => signature,
+        };
+
+        // BuildSign1 wraps what the callback writes in the protected byte string; null leaves it zero-length.
+        Action<CborWriter>? writeProtected = protectedBytes.Length == 0 ? null : writer => writer.WriteEncodedValue(protectedBytes);
+        byte[] sign1 = TestCose.BuildSign1(writeProtected, writeUnprotected, payload, signature);
+        return entryPoint == EntryPoint.Cwt ? TestCose.PrependTag(61, sign1) : sign1;
+    }
+
+    private static List<long> ProtectedLabels(byte[] message)
+    {
+        CoseSign1Message decoded = CoseSign1.Decode(StripCwtTag(message));
+        return IntegerLabels(new CborReader(decoded.EncodedProtectedHeaders, CborConformanceMode.Lax));
+    }
+
+    private static List<long> UnprotectedLabels(byte[] message)
+    {
+        var reader = new CborReader(StripCwtTag(message), CborConformanceMode.Lax);
+        if (reader.PeekState() == CborReaderState.Tag)
+        {
+            reader.ReadTag(); // COSE_Sign1 (18)
+        }
+
+        reader.ReadStartArray();
+        reader.SkipValue(); // protected
+        return IntegerLabels(reader);
+    }
+
+    private static byte[] StripCwtTag(byte[] message)
+    {
+        var reader = new CborReader(message, CborConformanceMode.Lax);
+        return reader.PeekTag() == (CborTag)61 ? TestCose.StripLeadingTag(message) : message;
+    }
+
+    private static List<long> IntegerLabels(CborReader reader)
+    {
+        List<long> labels = [];
+        int? count = reader.ReadStartMap();
+        for (int i = 0; i < count; i++)
+        {
+            labels.Add(reader.ReadInt64());
+            reader.SkipValue();
+        }
+
+        return labels;
+    }
+}

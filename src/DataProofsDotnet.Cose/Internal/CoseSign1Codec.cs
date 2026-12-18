@@ -252,6 +252,7 @@ internal static class CoseSign1Codec
         switch (label)
         {
             case AlgLabel:
+                bag.AlgorithmIsUnprotected = !isProtected; // verification refuses it (RFC 9052 §3.1)
                 switch (reader.PeekState())
                 {
                     case CborReaderState.UnsignedInteger:
@@ -488,6 +489,9 @@ internal sealed class HeaderBag
     internal string? AlgorithmText { get; set; }
 
     internal bool AlgorithmValueInvalid { get; set; }
+
+    /// <summary>Whether the algorithm (1) header was read from the unprotected bucket.</summary>
+    internal bool AlgorithmIsUnprotected { get; set; }
 
     internal byte[]? KeyId { get; set; }
 

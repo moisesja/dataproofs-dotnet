@@ -88,6 +88,9 @@ public static class CoseSign1
     /// every invalid input — malformed bytes, unexpected tags, unsupported algorithms, unknown
     /// critical headers, and bad signatures all yield <c>Verified == false</c> with a
     /// documented <see cref="CoseVerificationFailure.Code"/>, never an exception.
+    /// The algorithm (1) header is taken only from the protected bucket (RFC 9052 §3.1): a message
+    /// that carries it in the unprotected bucket, or whose protected bucket is empty, fails with
+    /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>.
     /// </summary>
     /// <param name="encodedMessage">The encoded COSE_Sign1 (tag 18 or untagged).</param>
     /// <param name="keyType">The NetCrypto key type of <paramref name="publicKey"/>; must match the message's algorithm.</param>
@@ -131,6 +134,16 @@ public static class CoseSign1
             return CoseSign1VerificationResult.Fail(
                 CoseVerificationErrorCode.MalformedMessage,
                 $"The crit (2) header lists labels that are absent from the protected header bucket: {string.Join(", ", message.MissingCriticalHeaderLabels)} (RFC 9052 §3.1).",
+                message);
+        }
+
+        if (message.AlgorithmIsUnprotected)
+        {
+            // RFC 9052 §3.1: alg "MUST be authenticated where the ability to do so exists", and a
+            // COSE_Sign1 has a protected bucket. Where alg is carried is checked before its value.
+            return CoseSign1VerificationResult.Fail(
+                CoseVerificationErrorCode.MissingAlgorithm,
+                "The algorithm (1) header parameter is in the unprotected bucket; verification takes it only from the protected header bucket (RFC 9052 §3.1).",
                 message);
         }
 

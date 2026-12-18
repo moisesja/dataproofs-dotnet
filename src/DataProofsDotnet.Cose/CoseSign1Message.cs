@@ -24,6 +24,7 @@ public sealed class CoseSign1Message
         AlgorithmId = headers.AlgorithmId;
         AlgorithmText = headers.AlgorithmText;
         AlgorithmValueInvalid = headers.AlgorithmValueInvalid;
+        AlgorithmIsUnprotected = headers.AlgorithmIsUnprotected;
         Algorithm = headers.AlgorithmId is { } id && CoseAlgorithms.TryMap(id, out CoseAlgorithm mapped) ? mapped : null;
         ContentType = headers.ContentType;
         ContentFormat = headers.ContentFormat is >= int.MinValue and <= int.MaxValue ? (int?)headers.ContentFormat : null;
@@ -67,6 +68,8 @@ public sealed class CoseSign1Message
     /// <summary>
     /// The algorithm (label 1) header mapped to the supported v1 set, or <see langword="null"/>
     /// when the header is absent or carries an identifier outside <see cref="CoseAlgorithm"/>.
+    /// It is reported from either header bucket; verification uses it only from the protected
+    /// bucket (RFC 9052 §3.1).
     /// </summary>
     public CoseAlgorithm? Algorithm { get; }
 
@@ -100,6 +103,12 @@ public sealed class CoseSign1Message
     internal string? AlgorithmText { get; }
 
     internal bool AlgorithmValueInvalid { get; }
+
+    /// <summary>
+    /// The algorithm (1) header is in the unprotected bucket. Verification takes the algorithm only
+    /// from the protected bucket (RFC 9052 §3.1), so such a message does not verify.
+    /// </summary>
+    internal bool AlgorithmIsUnprotected { get; }
 
     internal bool ContentTypeIsProtected { get; }
 

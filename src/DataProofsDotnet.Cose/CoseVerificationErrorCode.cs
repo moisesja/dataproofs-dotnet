@@ -20,7 +20,11 @@ public enum CoseVerificationErrorCode
     /// </summary>
     UnsupportedCoseStructure,
 
-    /// <summary>No algorithm (label 1) header parameter is present in the message.</summary>
+    /// <summary>
+    /// No algorithm (label 1) header parameter is present in the protected header bucket.
+    /// Verification takes the algorithm only from that bucket (RFC 9052 §3.1), so this code also
+    /// reports one carried in the unprotected bucket.
+    /// </summary>
     MissingAlgorithm,
 
     /// <summary>The algorithm header is present but outside the supported v1 set (<see cref="CoseAlgorithm"/>).</summary>
