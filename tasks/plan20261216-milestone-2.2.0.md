@@ -132,7 +132,7 @@ main = `5791d69`, last CI green on 2026-12-09.
 - [x] #101 deps: PR #102 merged 2026-12-17 as `b97422b`
 - [x] #100 JCS received-proof verification: PR #103 merged 2026-12-18 as `281c76a`
 - [x] #73 Blind BBS holder binding: PR #104 merged 2026-12-18 as `e85f3ff`
-- [ ] #74 BBS pseudonyms: plan approved by owner, PR, reviews, merge
+- [x] #74 BBS pseudonyms: PR #106 merged 2026-12-18 as `77da290`
 - [ ] Release prep 2.2.0: prep PR merged (no tag; dating, tag and nuget-release wait for the owner)
 
 ## Review
@@ -189,3 +189,15 @@ on `fix/issue-100-jcs-received-proof`.
 - 2026-12-18: PR #104 (#73) merged as `e85f3ff` after a ready verdict on `8fb7da3` (two review rounds). PR #105 (bbs-2023
   deterministic proof values, plus a COSE docs note) is in its second round on the owner's instruction; #74 is implemented
   locally and waits for #105's head before it opens its PR.
+- 2026-12-18: PR #105 (bbs-2023 deterministic proof values, ordered indexes and exact label-map keys; COSE message-identity
+  docs; bbs-2023 presentation-identity docs) merged by the owner as `749876e` at `7604e71`. Its two nonblocking documentation
+  comments (review 6411765191) move to a follow-up docs PR. PR #106 (#74) now sits directly on main. A separate PR makes COSE
+  verification take `alg` only from the protected header (RFC 9052 §3.1).
+- 2026-12-18: PR #106 (#74) merged as `77da290` after a ready verdict on `3955fbd` (two review rounds). Open: #107 (docs
+  follow-up to #105's review), #108 (COSE protected `alg`, unprotected `typ`, payload placement, CWT date range), and a bbs-2023
+  selection fix (only non-blank node identifiers). Release prep follows.
+- 2026-12-18: PR #107 (documentation: verification-result reuse, CWT identity, private-key inventory) merged by the owner as
+  `5119a51`. #108 and #109 are merging main before their first reviews.
+- 2026-12-18: PR #108 (COSE `alg` only from the protected header; no unprotected `typ`; payload placement, CWT NumericDate
+  range and JWT clock-skew edges reported as results) merged by the owner as `e9840a1` after two review rounds. PR #109
+  (bbs-2023 selection keeps only non-blank node identifiers) awaits its first review; release prep follows it.
