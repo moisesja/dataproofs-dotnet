@@ -186,8 +186,8 @@ new public member.
     exactly equivalent to the old comparisons wherever those did not overflow; two `DateTimeOffset` values differ by
     less than `TimeSpan.MaxValue`. Lost: clamping (more code for the same result).
 13. **Version: still 2.2.0.** Inputs that raised an exception now give the documented result or exception; the
-    1.4.0 worked example treats an exception-contract change on a path that takes untrusted bytes
-    (`DecodeClaims`) as a minor. One narrowing: a float less than a millisecond before 0001-01-01, read as
+    1.4.0 worked example treats an exception-contract change on a path that takes arbitrary input (the
+    decode-only `DecodeClaims`) as a minor. One narrowing: a float less than a millisecond before 0001-01-01, read as
     0001-01-01 before, is refused; spec-valid but outside the supported range, with no known use, and named in
     the CHANGELOG as RELEASING.md requires.
 
@@ -299,6 +299,42 @@ new public member.
   coverage exit 0; all 16 samples exit 0; whitespace clean. ac-12 and ac-10 were not rerun locally for Part 2
   (no serialization, packaging or dependency change); hosted CI runs both.
 
+### Part 3
+
+- **Files.** `Internal/CwtClaimsCodec.cs` (`ReadNumericDate`: one inclusive range for integers and floats),
+  `Cwt.cs` (skew compared with a date difference; XML), `CwtValidationOptions.cs` (XML). Tests:
+  `CwtNumericDateRangeTests.cs` (new).
+- **Revert proof** (head tests, `src/DataProofsDotnet.Cose` from `b4d71da`): 57 fail, 413 pass. The 57 are the
+  integer dates outside the range inside Int64, the floats from -253402300799 to just below 0001-01-01 (an
+  `ArgumentOutOfRangeException` on the base), the floats less than a millisecond before 0001-01-01 (read as
+  0001-01-01 on the base), each through both `DecodeClaims` and `Verify` and for `exp`, `nbf` and `iat`, and the
+  skew rows that overflowed. The passing new rows are guards: values the base already refused (beyond Int64,
+  non-finite, above the maximum), the in-range ends in both encodings, and the skew rows that never overflowed.
+- **Mutants** (failing tests out of the Cose project):
+
+  | Mutant | Failing |
+  |---|---|
+  | integer range check removed | 24 |
+  | integer maximum off by one | 6 |
+  | integer maximum refused (over-rejection) | 10 |
+  | float bound back to ±253402300799 | 12 |
+  | float minimum refused (over-rejection) | 3 |
+  | float NaN/Infinity check removed | 6 |
+  | float minimum with a 1 ms tolerance | 12 |
+  | `exp + clockSkew` again | 4 |
+  | `nbf - clockSkew` again | 4 |
+  | `exp` boundary made exclusive | 1 |
+  | `nbf` boundary made inclusive | 2 |
+  | floats read as whole seconds | 6 |
+
+- **Gate** on `dee8a75`: Release build `/warnaserror` 0 warnings, 0 errors; tests 5,924 passed, 0 failed, 0
+  skipped (ApiSurface 9, DI 11, Cose 470, Jose 2,156, Legacy 633, Rdfc 1,702, Core 943); ac-6, ac-7 and ac-9
+  coverage exit 0; all 16 samples exit 0; whitespace clean. ac-12 and ac-10 were not rerun locally (no
+  serialization, packaging or dependency change); hosted CI runs both.
+- **Same class in COSE/CWT/VC-COSE:** no other date or `TimeSpan` arithmetic and no other Unix-time conversion
+  on a decode path; `Cwt.SignAsync` writes `ToUnixTimeSeconds()` of a `DateTimeOffset`, always inside the range.
+  Same-class findings outside COSE/CWT are reported to the owner.
+
 ## Adversarial review
 
 Two independent passes, each briefed without my conclusions, in a detached worktree. Every finding below was
@@ -334,6 +370,23 @@ on head and base before it was acted on.
 No P1 or P2 in the delta. The fixes are small and each is backed by a mutant that fails without it, so there is
 no second pass.
 
+### Part 3
+
+One independent pass over `b4d71da..6710158`, briefed without my conclusions. Findings 4.1, 4.3 and 4.4 were
+reproduced on head and base before they were acted on; 4.2 is a wording correction.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| 4.1 | A float less than a millisecond before 0001-01-01 was read as 0001-01-01 before and is refused now; the plan said nothing that verified before is refused | P3 | yes | Kept the refusal (the JOSE rule judges the value itself); named in the CHANGELOG and Decision 13; rows pin it (a tolerance mutant fails 12) |
+| 4.2 | "kept to the millisecond": the conversion truncates toward zero, so a fraction can read a millisecond early, as before | P3 | yes (wording) | Reworded in the PRD and the codec comment; behaviour unchanged |
+| 4.3 | The `exp` overflow needed a skew of a second or more; a sub-second skew did not overflow | P3 | yes (wording) | CHANGELOG narrowed |
+| 4.4 | Integers beyond Int64 were already refused as malformed | P3 | yes (wording) | CHANGELOG narrowed |
+
+No P1 or P2. The exception contract held across a 143-shape matrix per claim, 400k mutated claim sets and six
+option sets (reported). The skew rewrite matched the old comparison wherever the old one did not throw, over 48,000
+random checks (reported). The fixes are wording and test rows, each row backed by a mutant, so there is no second
+pass.
+
 ## Claim audit
 
 | Claim | Kind | Evidence | Verdict |
@@ -366,5 +419,18 @@ no second pass.
 | No cited example carries a `typ` | fact | cose-wg JSON keys; RFC 9052 Appendix C and RFC 8392 Appendix A text; W3C examples with bytes shown | narrowed (W3C), holds |
 | Embedded payload with a detached payload: a result, `PayloadMissing` once earlier checks pass, never verified in place of the caller's, even for equal bytes | behaviour | three rows (equal, different, null array); revert proof (throws on the base) | narrowed (3.5), holds |
 | `PayloadMissing` is the code for the opposite case | behaviour | existing detached-without-payload test | holds |
+
+### Part 3
+
+| Claim | Kind | Evidence | Verdict |
+|---|---|---|---|
+| RFC 8392 §2 and RFC 7519 §2 quotes; no range in either | citation | RFC texts, §2 each | holds |
+| Out-of-range NumericDate: `DecodeClaims` throws exactly `CoseException`, `Verify` returns `MalformedClaims` | behaviour, contract | 19 value kinds × `exp`/`nbf`/`iat` × both entry points | holds |
+| The ends decode exactly, in both encodings; fractions truncate toward zero to milliseconds | behaviour | in-range rows (±0.5 s inside each end) | narrowed (4.2), holds |
+| Before: integers inside Int64 and floats down to a millisecond before 0001-01-01 raised `ArgumentOutOfRangeException`; a float less than a millisecond before was read as 0001-01-01 | history | revert proof on `b4d71da` | narrowed (4.1, 4.4), holds |
+| JOSE reads JWT and SD-JWT NumericDates with the same range | fact | `JwtClaims.cs` range constants and checks; SD-JWT `ValidityWindow` | holds |
+| `exp` at 9999-12-31T23:59:59Z with a skew of a second or more, and `nbf` at 0001-01-01 with any positive skew, raised before; now not expired / valid | history, behaviour | skew rows (1 min, `TimeSpan.MaxValue`, `ValidationTime` at both ends) | narrowed (4.3), holds |
+| `ClockSkew` up to `TimeSpan.MaxValue` is allowed | behaviour | maximum-skew rows | holds |
+| `Cwt.SignAsync` writes every date inside the range | behaviour | own-signer test with `MinValue`/`MaxValue` dates, with and without skew | holds |
 
 ## Review
