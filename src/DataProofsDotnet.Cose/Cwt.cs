@@ -47,6 +47,10 @@ public static class Cwt
     /// crit (2) checks. A token with a typ (16) header in the unprotected bucket does not verify
     /// either (RFC 9596 §2); after the same crit (2) checks and the check that the algorithm is in
     /// the protected bucket, the code is <see cref="CoseVerificationErrorCode.InvalidType"/>.
+    /// NumericDates (exp, nbf, iat) are supported from -62135596800 to 253402300799 seconds
+    /// (0001-01-01 to 9999-12-31); a value outside that range fails with
+    /// <see cref="CoseVerificationErrorCode.MalformedClaims"/>. The clock skew is compared without
+    /// adding it to a date, so exp and nbf at the ends of the range are judged like any other.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The configured clock skew is negative (misconfiguration).</exception>
     public static CwtVerificationResult Verify(
@@ -106,7 +110,10 @@ public static class Cwt
     /// Decodes a bare CWT claims set (the CBOR map of RFC 8392 §3) without any signature
     /// processing — e.g. the RFC 8392 Appendix A.1 example.
     /// </summary>
-    /// <exception cref="CoseException">The input is not a well-formed CWT claims set.</exception>
+    /// <exception cref="CoseException">
+    /// The input is not a well-formed CWT claims set, including a NumericDate (exp, nbf, iat) outside
+    /// -62135596800 to 253402300799 seconds (0001-01-01 to 9999-12-31).
+    /// </exception>
     public static CwtClaims DecodeClaims(ReadOnlyMemory<byte> encodedClaimsSet)
     {
         if (!CwtClaimsCodec.TryDecode(encodedClaimsSet, out CwtClaims? claims, out string? error))

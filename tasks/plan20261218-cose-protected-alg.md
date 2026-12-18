@@ -140,10 +140,55 @@ No new public member.
    before the signature is checked; the 1.4.0 worked example treats a change of the exception contract on such a
    path as a minor. Neither changes a public member.
 
+## Part 3 — CWT NumericDates at and beyond the ends of the range (2026-12-18)
+
+### Intent
+
+The owner approved adding this to PR #108 before any review ("do add the CWT date fix to #108 now"):
+`Cwt.DecodeClaims` and `Cwt.Verify` refuse a NumericDate outside the supported range as malformed claims, through
+each entry point's existing contract, and the clock-skew comparison cannot overflow at the ends of the range. No
+new public member.
+
+### Evidence
+
+- **RFC 8392 §2, NumericDate:** "The "NumericDate" term in this specification has the same meaning and processing
+  rules as the JWT "NumericDate" term defined in Section 2 of [RFC7519], except that it is represented as a CBOR
+  numeric date (from Section 2.4.1 of [RFC7049]) instead of a JSON number."
+- **RFC 7519 §2, NumericDate:** "A JSON numeric value representing the number of seconds from
+  1970-01-01T00:00:00Z UTC until the specified UTC date/time, ignoring leap seconds. ... other than that
+  non-integer values can be represented." Neither RFC sets a range.
+- **RFC 7519 §4.1.4 / §4.1.5:** the current time "MUST be before" `exp`; for `nbf` it "MUST be after or equal to"
+  the not-before time, and implementers "MAY provide for some small leeway".
+- **Before** (`b4d71da`): `CwtClaimsCodec.ReadNumericDate` passed an integer date straight to
+  `DateTimeOffset.FromUnixTimeSeconds`, and checked a floating-point date only against ±253402300799, so an
+  integer outside the `DateTimeOffset` range, or a float from -253402300799 to just below -62135596800, raised
+  `ArgumentOutOfRangeException` from `Cwt.DecodeClaims` (documented to throw `CoseException`) and `Cwt.Verify`
+  (documented to return results). `Cwt.Verify` computed `exp + clockSkew` and `nbf - clockSkew`, which raised
+  `ArgumentOutOfRangeException` for an in-range date near either end with a positive skew.
+- **Precedent:** `JwtClaims` and the SD-JWT validity window use the same inclusive range, -62135596800 to
+  253402300799, and the SD-JWT window already compares the skew with a difference (`ValidityWindow`).
+- **Writers:** `Cwt.SignAsync` writes `DateTimeOffset.ToUnixTimeSeconds()`, which is always inside the range.
+
+### Decisions
+
+10. **Range: -62135596800 to 253402300799 seconds inclusive**, the `DateTimeOffset` range in whole seconds, for
+    integer and floating-point dates alike, with floats kept to the millisecond as before. Same as the JOSE side.
+    Lost: accepting fractions past 23:59:59 on 9999-12-31 (they fit `DateTimeOffset` but not the JOSE rule; one rule
+    for both families is simpler).
+11. **Failure: a malformed claims set**, so `MalformedClaims` from `Cwt.Verify` and `CoseException` from
+    `Cwt.DecodeClaims`: the decoder already reported a non-finite or far-out float date this way. Lost:
+    `Expired`/`NotYetValid` (the date is not in range to compare); a new code (public API).
+12. **Skew compared with a difference:** `validationTime - exp >= clockSkew` and `nbf - validationTime > clockSkew`,
+    exactly equivalent to the old comparisons wherever those did not overflow; two `DateTimeOffset` values differ by
+    less than `TimeSpan.MaxValue`. Lost: clamping (more code for the same result).
+13. **Version: still 2.2.0.** Nothing that verified before is refused; inputs that raised an exception now give the
+    documented result or exception. The 1.4.0 worked example treats an exception-contract change on a path that
+    takes untrusted bytes (`DecodeClaims`) as a minor.
+
 ## Out of scope / follow-ups
 
-- Same-class sweep findings (other COSE header parameters, the JOSE half) are reported to the owner for routing;
-  none is folded in here.
+- Same-class sweep findings outside COSE/CWT (other COSE header parameters earlier, the JOSE half, date handling
+  in other packages) are reported to the owner for routing; none is folded in here.
 
 ## Checklist
 

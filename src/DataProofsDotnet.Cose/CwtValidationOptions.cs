@@ -14,7 +14,7 @@ public sealed class CwtValidationOptions
 
     /// <summary>
     /// Allowed clock skew applied symmetrically to exp and nbf. Defaults to zero (strict).
-    /// Must not be negative.
+    /// Must not be negative; any larger value, up to <see cref="TimeSpan.MaxValue"/>, is allowed.
     /// </summary>
     public TimeSpan ClockSkew { get; init; }
 }

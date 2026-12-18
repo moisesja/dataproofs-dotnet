@@ -177,6 +177,28 @@ public sealed class CwtNumericDateRangeTests
         }
     }
 
+    /// <summary>
+    /// This library's signer writes any <see cref="DateTimeOffset"/> as whole seconds inside the
+    /// range, so its own tokens at the ends of the range verify, with and without skew.
+    /// </summary>
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(600000000L)] // one minute
+    public async Task OwnSignerDatesAtTheEndsVerify(long skewTicks)
+    {
+        var signer = new KeyPairSigner(EdKey, TestCose.Crypto);
+        byte[] cwt = await Cwt.SignAsync(
+            new CwtClaims { ExpirationTime = DateTimeOffset.MaxValue, NotBefore = DateTimeOffset.MinValue, IssuedAt = DateTimeOffset.MinValue },
+            signer,
+            new CwtSignOptions { Algorithm = CoseAlgorithm.EdDsa, IncludeCwtTag = true });
+
+        CwtVerificationResult result = Cwt.Verify(cwt, KeyType.Ed25519, EdKey.PublicKey, new CwtValidationOptions { ClockSkew = TimeSpan.FromTicks(skewTicks) });
+
+        result.Verified.Should().BeTrue(result.Failure?.Message);
+        result.Claims!.ExpirationTime.Should().Be(DateTimeOffset.FromUnixTimeSeconds(MaxSeconds));
+        result.Claims.NotBefore.Should().Be(DateTimeOffset.FromUnixTimeSeconds(MinSeconds));
+    }
+
     // ----- helpers -----
 
     private static byte[] ClaimsSet(long claimKey, long seconds) => ClaimsSet(claimKey, writer => writer.WriteInt64(seconds));
