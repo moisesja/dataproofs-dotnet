@@ -470,8 +470,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the published signed base.
   [Issue #72](https://github.com/moisesja/dataproofs-dotnet/issues/72)
 
-- **COSE: `alg` must be carried in the protected header (RFC 9052 §3.1).** RFC 9052 §3.1 says of
-  the algorithm header parameter (`alg`, label 1): "This header parameter MUST be authenticated where
+- **COSE: `alg` must be carried in the protected header (RFC 9052 §3.1).** RFC 9052 §3.1 says of the
+  algorithm header parameter (`alg`, label 1): "This header parameter MUST be authenticated where
   the ability to do so exists." `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` now take `alg`
   only from the protected header. A COSE_Sign1 that carries it in the unprotected header does not
   verify, whatever its value, and neither does one whose protected header is empty (`h''` or
@@ -481,11 +481,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   supplied data (§4.3). Verification refuses such a message even when
   `CoseSign1VerifyOptions.ExternalData` is set, and its sender must move `alg` into the protected
   header. `CoseSign1.Decode` is unchanged: `CoseSign1Message.Algorithm` still reports a supported
-  `alg` found in the unprotected header. A label in both headers is refused as `MalformedMessage`, as
-  before. Since 1.0.0
-  this library's signers have put `alg` in the protected header, so their messages still verify, and
-  so does the RFC 8392 Appendix A.3 signed CWT. The cose-wg example `sign1-tests/sign-pass-01.json`
-  carries `alg` only in the unprotected header and is refused.
+  `alg` found in the unprotected header. A label in both headers is refused as `MalformedMessage`,
+  as before. Since 1.0.0 this library's signers have put `alg` in the protected header, so their
+  messages still verify, and so does the RFC 8392 Appendix A.3 signed CWT. The cose-wg example
+  `sign1-tests/sign-pass-01.json` carries `alg` only in the unprotected header and is refused.
   [PR #NNN](https://github.com/moisesja/dataproofs-dotnet/pull/NNN)
 
 ### Security
