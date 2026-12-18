@@ -179,19 +179,126 @@ Spike (scratchpad `cbor/spike`), each form read with the typed reads the parser 
 
 ## Checklist
 
-- [ ] Tests first: a test-side CBOR model that rewrites one item at a time; per header, form and component, the reader
+- [x] Tests first: a test-side CBOR model that rewrites one item at a time; per header, form and component, the reader
       refuses; per entry point, every variant is refused with its existing result; positive controls; the serializer's
       output and the library's own proofs are deterministic.
-- [ ] `ReadComponents` with re-encode and compare; the serializer's encoders shared with it.
-- [ ] Revert proof and mutants (`test-proof`).
-- [ ] PRD FR-12, CHANGELOG `[Unreleased]` `### Changed`.
-- [ ] `dataproofs-verify` (with `ac-1` and `ac-12`), two adversarial passes, claim audit.
+- [x] `ReadComponents` with re-encode and compare; the serializer's encoders shared with it.
+- [x] Revert proof and mutants (`test-proof`).
+- [x] PRD FR-12, CHANGELOG `[Unreleased]` `### Changed`.
+- [x] `dataproofs-verify` (with `ac-1` and `ac-12`), two adversarial passes, claim audit.
 - [ ] PR, hosted CI.
 
 ## Verification
 
+Files: `src/DataProofsDotnet.Rdfc/Internal/Bbs2023ProofValue.cs` (the encoders split out of the two serializers,
+`ReadComponents`, the two readers routed through it); tests in `Bbs2023DeterministicEncodingTests.cs` (new),
+`Bbs2023HolderBindingTests.cs` (three tests for the holder-binding entry points and proofs) and
+`TestSupport/CborEncodingVariants.cs` (new: the test-side CBOR model and the variant generator).
+
+**Tests.** 233 new test cases. `TheReaderRefusesEveryEncodingButTheDeterministicOne` has one case per header, form and
+component (204 cases over the W3C `0x02`, `0x03` and `0x04` vectors and the Grotto `0x05` fixture); each case checks
+every variant of its form on that component (for example each label-map key and value), that a variant marked as the
+same value normalizes to the original, and that `TryParseBaseProof`/`TryParseDerivedProof` and `TryGetProofMetadata`
+both refuse it with no header reason. Five entry-point tests run every variant of a header (79, 210, 62 and 151
+variants) through each entry point and assert the existing result: `VerifyBaseProof(Async)`, `DeriveProof`,
+`DeriveProofById` (over a base issued with a proof id), `VerifyProof`, `VerifyProofWithPresentationHeader`,
+`DataIntegrityProofPipeline.Verify(Async)`, `VerifyHolderBindingBaseProof(Async)` and `DeriveHolderBindingProof`, each with
+a positive control on the unchanged value. Boundary pairs: a label at `int.MaxValue` reads and one above does not; twelve
+label-map keys read in integer order and not in decimal-string order; each empty string, array and map reads in its
+definite form and not in its indefinite one. Guards: the serializer's output for every header at sizes 0 to 65536 is
+deterministic by the test model and by `System.Formats.Cbor`'s `Ctap2Canonical` reader, and reads back; the proofs the
+library issues and derives, baseline and holder-binding, are deterministic; every vendored proof value for headers
+`0x02`–`0x05` (7) is deterministic, and all but the W3C draft-02 holder-binding reveal read.
+
+**Revert proof** (`7109cb9`'s `Bbs2023ProofValue.cs` with the final tests): 139 fail, 94 pass. The 94 are exactly the
+guards: the 78 reader cases for forms the base already refused (tags 55799 and 64, trailing byte or item, extra or
+repeated component, repeated map key, an indefinite components array or non-empty label map), the nine serializer sizes,
+the two label cases at `int.MaxValue`, the integer-order key case, the vendored-values test, the two library-proof tests
+and the coverage test. Every entry-point test fails on the base at its first variant. The tree was restored and
+`git diff --stat -- src` was empty afterwards.
+
+**Mutants** (scratch worktree; the new tests, or the whole Rdfc suite where noted):
+
+| Mutant | Failing tests |
+| --- | --- |
+| no comparison | 131 of 221 (as the revert proof at that point) |
+| compare lengths only | 4: the two key-order cases and the two derived entry-point tests |
+| no comparison for base proofs | 65 |
+| no comparison for derived proofs | 66 |
+| label map written in insertion order | 10: six serializer sizes, the two key-order cases, two derived entry-point tests |
+| label map written in decimal-string order | 8 of 862 `Bbs2023` tests (serializer sizes, both integer-order cases, a label case) |
+| no `RequireCompleteValue` | 0: the comparison also refuses trailing bytes (a second guard, kept) |
+| neither `RequireCompleteValue` nor a full-length comparison | 13: every trailing-byte and trailing-item case and the five entry-point tests |
+| comparison always refuses (over-rejection) | 529 of 1,903 Rdfc tests; 218 of 221 new tests |
+| mandatory pointers written with an indefinite length (over-rejection) | 112 of 221 |
+
+**Masking check** (lessons 2026-12-06): the refusal branch was instrumented to log its stack, and the whole Rdfc suite
+(1,903 tests at `b0ccb87`) run: it fired only in the new tests. No existing test reaches the new refusal, so none now
+refuses earlier for another reason. The source logic has not changed since.
+
+**Peers.** Digital Bazaar 2.0.1's own serializer (`serializeBaseProofValue`, `serializeDisclosureProofValue`, run from the
+`ac-1` lockfile's packages) wrote 14 values with integers, lengths and label-map keys across the 24 and 256 boundaries and
+label maps inserted in descending order; all 14 are deterministic by an independent Python check and read on this branch
+(`TryGetProofMetadata`). The vendored W3C and Grotto values are covered by the test above.
+
+**Gate** (`dataproofs-verify`):
+
+Run on `cf6c2de` (this branch with #104's head `85ffb5a` merged), osx-arm64, .NET SDK 10.0.405:
+
+- Build `--no-incremental /warnaserror`: 0 warnings, 0 errors.
+- Tests: 5,909 passed, 0 failed, 0 skipped (ApiSurface 9, DependencyInjection 11, Cose 228, Jose 2,156, Legacy 633,
+  Rdfc 1,929, Core 943).
+- ac-6 dependency hygiene, ac-7 API surface scan and ac-9 samples coverage (665 public members, 662 covered, 3
+  allowlisted): exit 0. All 16 samples exit 0.
+- ac-8: Core `KeyStoreSigning` 9 passed; Rdfc `Bbs2023KeyStoreTests` 147 passed, 0 skipped.
+- ac-1 (a copy of `tasks/check-bbs-interop`, `npm ci --ignore-scripts`, run with `--repo` on this checkout): the four
+  .NET disclosures verify in the pinned JavaScript stack and tampering is refused; the holder-binding check passes in both
+  directions with Grotto.
+- ac-12 (osx-arm64 instead of linux-x64): the four emits with their `jq` checks, the BLS resolver leg, the compare (29
+  deterministic values identical), the four cross-verifies (35 checks each) and the IL scan with its self-test all pass.
+- Whitespace: `git diff origin/main...HEAD --check` and `git diff --check` clean.
+
 ## Adversarial review
+
+Two passes by fresh sub-agents with the request, the diff, the spec sections and the attack list, not my conclusions;
+each built probes through the public API on head and on `7109cb9` and mutated the source. Neither found a P1 or P2:
+every alternate encoding they built (argument widths, indefinite and zero-chunk strings and containers, key order,
+labels from 2^31 to 2^32−1, tags, trailing bytes, extra components, over 22,000 random byte and head changes between
+them) is refused on head at every entry point, no exception escaped an entry point, nothing valid was newly refused
+(library proofs up to 262 labels and 783 indexes, Digital Bazaar sign and derive, the vendored vectors), and the cost
+stays bounded. I re-ran each finding below before acting on it.
+
+| # | Finding | Severity | Introduced? | Disposition |
+| --- | --- | --- | --- | --- |
+| 1.1 | Label-map key order was tested only with keys whose integer and decimal-string orders agree; a writer in string order survived all but one test | P3 (test gap) | yes | Fixed in `8bc7bd9`: keys 2, 9, 10 in the serializer test; twelve labels read in integer order only (8 tests now fail under that mutant) |
+| 1.2 | PRD FR-12, the `ReadComponents` comment and Decision 0 quoted the W3C step without its tag clause ("asks only to") | P3 (wording) | yes | Fixed in `8bc7bd9`: the full sentence, with step numbers |
+| 1.3 | The CHANGELOG could be read as saying every W3C vector for these headers is read; the draft-02 holder-binding reveal is refused for its missing frame | P3 (wording) | yes | Fixed in `8bc7bd9`: "are in this encoding", and a test over every vendored value |
+| 2.1 | The CHANGELOG and PRD lists of newly refused forms omitted the indefinite-length map; an empty one was accepted before | P3 (wording, test gap) | yes | Fixed in `4a1ff8e`: named; each empty component tested in both forms |
+| 2.2 | The serializer test's comment claimed every width boundary, but its 65535, 65536 and `int.MaxValue` entries were never written | P3 (test wording) | yes | Fixed in `4a1ff8e`: sizes 65535 and 65536; no value within 1 MiB needs an 8-byte argument |
+| 2.3 | Decision 2 called the cost linear; the label map is rebuilt and sorted | P3 (plan wording) | yes | Fixed in `4a1ff8e`, with the measurement (re-run by me: 86 ms and 46 MiB against 42 ms and 30.5 MiB) |
+
+Each pass also raised one point about component values rather than their encoding, which is outside this change; it went
+to the milestone orchestrator.
 
 ## Claim audit
 
+| Claim | File | Kind | Evidence | Verdict |
+| --- | --- | --- | --- | --- |
+| Proof values "must use CBOR's deterministic encoding (RFC 8949 §4.2.1), the encoding this library writes" | CHANGELOG, PRD | behaviour | serializer test (two independent checks), library-proof tests, reader theory | holds |
+| Every reader of headers `0xd95d02`–`05` refuses longer arguments, indefinite strings, arrays and maps, unsorted keys | CHANGELOG, PRD, `ReadComponents` comment | behaviour, absolute | reader theory per header, form and component; empty-component theory; revert proof | holds |
+| A label above 2,147,483,647 is refused | CHANGELOG, PRD | behaviour | boundary pair; the variant runs through every entry point | holds |
+| Tags, an indefinite components array and trailing bytes "were refused before" | CHANGELOG | history | revert proof: those cases pass at `7109cb9` | holds (narrowed from "tag and trailing bytes" plus the array) |
+| The result per entry point (`PROOF_VERIFICATION_ERROR` with the existing message, `ProofGenerationException`, `false`) for the eleven named entry points | CHANGELOG, plan Decision 4 | behaviour, N entry points | one assertion per entry point per variant in the five entry-point tests | holds |
+| "Proof values written by every release of this library are in this encoding" | CHANGELOG | absolute | the serializer's write calls are identical at every tag v1.0.0–v2.1.0 (definite counts, `SortedDictionary` label map, no tags); the current writer's output is checked | holds |
+| The W3C vectors for these headers are in this encoding | CHANGELOG | behaviour | the vendored-values test (7 values) | holds (narrowed in `8bc7bd9`) |
+| Digital Bazaar 2.0.1's proof values are in this encoding | CHANGELOG, plan | interop | its serializer run on boundary values (14 values, read here); `cborg` 4.5.8 source (fixed lengths, minimal integers, `mapSorter`) | holds; the hosted `ac-1` job checks the other direction |
+| W3C §3.2.1 step 6, §3.2.3 step 3, §3.2.2 step 4, §3.2.4 step 4 quotes; nothing about a deterministic encoding | PRD, plan, comment | citation | `crd.txt` lines 192, 206, 229, 241; grep for deterministic/canonical finds only RDF canonicalization | holds |
+| RFC 8949 §4.1, §4.2, §4.2.1, §4.2.2 quotes | plan, PRD | citation | `rfc8949.txt` lines 1324–1460 | holds |
+| `ReadComponents` is "the one place" a proof value's CBOR is read; every parse goes through it | comment, class remarks, Decision 3 | absolute | the only `new CborReader` in `DataProofsDotnet.Rdfc`; `HasBaseHeader`, `BaseHeaderFeature` and `IncompatibleHeaderReason` read the three header bytes only | holds |
+| NetCid 1.7.0 refuses padding, the standard alphabet, whitespace and non-zero trailing bits | Decision 5 | dependency behaviour | spike, and both adversarial passes | holds |
+| Mode behaviour of `System.Formats.Cbor` 11.0.1 | plan, toolchain | dependency behaviour | my spike for the typed reads and `SkipValue`; key order and floats attributed to the same-class sweep | narrowed (attributed) |
+| Cost: 86 ms and 46 MiB against 42 ms and 30.5 MiB | Decision 2 | measurement | the second pass's probe, re-run by me on both builds (one run each) | holds, qualified |
+
 ## Review
+
+(one sub-heading per PR review round)
