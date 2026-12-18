@@ -260,15 +260,16 @@ malformed input with `CoseException`. Readers accept valid noncanonical encoding
 Indefinite-length text in header labels, `crit` labels, claim keys and the `alg`,
 content-type and `typ` values, and an indefinite-length `kid`, are read like their
 definite-length forms.
+Generic COSE payloads are byte strings.
 
 Verification takes the algorithm (`alg`, label 1) only from the protected header bucket
-(RFC 9052 §3.1: it "MUST be authenticated where the ability to do so exists"). `CoseSign1.Verify`,
-`Cwt.Verify` and `VcCose.Verify` refuse a message that carries `alg` in the unprotected bucket, or
-whose protected bucket is empty, with `MissingAlgorithm`; `VcCose.Verify` checks the protected `typ`
-and content type first. A label in both buckets fails with `MalformedMessage` (RFC 9052 §3).
-`CoseSign1.Decode` reports `alg` from either bucket. The signing APIs emit `alg` in the
-protected bucket.
-Generic COSE payloads are byte strings.
+(RFC 9052 §3.1: it "MUST be authenticated where the ability to do so exists"), also when the caller
+supplies external data. `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify` do not verify a message
+that carries `alg` in the unprotected bucket, or whose protected bucket is empty. Once the message
+decodes and passes the `crit` checks, and for `VcCose.Verify` the protected `typ` and content type
+checks, the failure is `MissingAlgorithm`. A label in both buckets fails with `MalformedMessage`
+(RFC 9052 §3). `CoseSign1.Decode` reports a supported `alg` from either bucket. The signing APIs emit
+`alg` in the protected bucket.
 
 ---
 

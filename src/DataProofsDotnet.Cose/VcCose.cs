@@ -66,9 +66,10 @@ public static class VcCose
     /// <see cref="CoseVerificationErrorCode.InvalidType"/> /
     /// <see cref="CoseVerificationErrorCode.InvalidContentType"/> — then the COSE_Sign1
     /// signature is verified. As for <see cref="CoseSign1.Verify"/>, the algorithm (1) header is
-    /// taken only from the protected bucket (RFC 9052 §3.1); in the unprotected bucket it fails
-    /// with <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>, after the typ and content
-    /// type checks. The enveloped credential is available as
+    /// taken only from the protected bucket (RFC 9052 §3.1): an envelope that carries it in the
+    /// unprotected bucket does not verify, with
+    /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/> once it passes the typ, content type
+    /// and crit (2) checks. The enveloped credential is available as
     /// <see cref="CoseSign1Message.Payload"/> on the result's message.
     /// </summary>
     public static CoseSign1VerificationResult Verify(

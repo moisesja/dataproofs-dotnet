@@ -9,6 +9,8 @@ public sealed class CoseSign1VerifyOptions
     /// <summary>
     /// Externally supplied authenticated data that was mixed into the Sig_structure at signing
     /// time (RFC 9052 §4.4). Must be byte-identical to the signer's value. Empty = none.
+    /// Verification takes the algorithm (1) header only from the protected bucket, whatever this
+    /// data contains (RFC 9052 §3.1 also allows authenticating it here, §4.3).
     /// </summary>
     public ReadOnlyMemory<byte> ExternalData { get; init; }
 

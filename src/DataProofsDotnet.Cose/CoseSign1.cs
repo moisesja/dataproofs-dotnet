@@ -88,8 +88,10 @@ public static class CoseSign1
     /// every invalid input — malformed bytes, unexpected tags, unsupported algorithms, unknown
     /// critical headers, and bad signatures all yield <c>Verified == false</c> with a
     /// documented <see cref="CoseVerificationFailure.Code"/>, never an exception.
-    /// The algorithm (1) header is taken only from the protected bucket (RFC 9052 §3.1): a message
-    /// that carries it in the unprotected bucket, or whose protected bucket is empty, fails with
+    /// The algorithm (1) header is taken only from the protected bucket (RFC 9052 §3.1), also when
+    /// <paramref name="options"/> supplies external data: a message that carries it in the
+    /// unprotected bucket, or whose protected bucket is empty, does not verify. Once the message
+    /// decodes and passes the crit (2) checks, the code is
     /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>.
     /// </summary>
     /// <param name="encodedMessage">The encoded COSE_Sign1 (tag 18 or untagged).</param>

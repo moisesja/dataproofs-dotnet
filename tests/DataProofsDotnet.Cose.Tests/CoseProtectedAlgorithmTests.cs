@@ -11,9 +11,9 @@ namespace DataProofsDotnet.Cose.Tests;
 /// FR-19: verification takes the algorithm (alg, label 1) only from the protected header bucket
 /// (RFC 9052 §3.1: "This header parameter MUST be authenticated where the ability to do so
 /// exists"). Every message here carries a valid signature over its own Sig_structure (RFC 9052
-/// §4.4), so a failure can only come from header processing. Each refused shape has a control
-/// that carries the same headers, key and payload with alg in the protected bucket, and verifies.
-/// All three verify entry points are covered: <see cref="CoseSign1.Verify"/>,
+/// §4.4), so a failure can only come from header processing. The main refused shapes have a
+/// control that carries the same other headers, key and payload with alg in the protected bucket,
+/// and verifies. All three verify entry points are covered: <see cref="CoseSign1.Verify"/>,
 /// <see cref="Cwt.Verify"/> and <see cref="VcCose.Verify"/>.
 /// </summary>
 public sealed class CoseProtectedAlgorithmTests
@@ -185,6 +185,76 @@ public sealed class CoseProtectedAlgorithmTests
         failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
     }
 
+    /// <summary>
+    /// RFC 9052 §3.1 lets an application authenticate alg through externally supplied data
+    /// (§4.3). This library cannot tell what the external data covers, so an unprotected alg is
+    /// refused even when the external data carries it; the same message with alg protected
+    /// verifies with the same external data.
+    /// </summary>
+    [Fact]
+    public async Task UnprotectedAlgorithmIsRefusedEvenWithExternalData()
+    {
+        byte[] externalData = ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa)); // h'a10127', {1: -8}
+        var options = new CoseSign1VerifyOptions { ExternalData = externalData };
+        byte[] unprotectedAlg = await SignAsync(EntryPoint.CoseSign1, EdKey, [], UnprotectedAlgAndKid((long)CoseAlgorithm.EdDsa), externalData);
+        byte[] protectedAlg = await SignAsync(EntryPoint.CoseSign1, EdKey, ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa)), KidOnly(), externalData);
+
+        CoseSign1VerificationResult refused = CoseSign1.Verify(unprotectedAlg, KeyType.Ed25519, EdKey.PublicKey, options);
+        refused.Verified.Should().BeFalse();
+        refused.Failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
+        CoseSign1VerificationResult control = CoseSign1.Verify(protectedAlg, KeyType.Ed25519, EdKey.PublicKey, options);
+        control.Verified.Should().BeTrue(control.Failure?.Message);
+    }
+
+    // ----- check order: the crit (2) checks come first -----
+
+    public static TheoryData<EntryPoint, string, CoseVerificationErrorCode> CriticalHeaderCases => new()
+    {
+        { EntryPoint.CoseSign1, "crit lists alg, which is not protected", CoseVerificationErrorCode.MalformedMessage },
+        { EntryPoint.CoseSign1, "crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader },
+        { EntryPoint.Cwt, "crit lists alg, which is not protected", CoseVerificationErrorCode.MalformedMessage },
+        { EntryPoint.Cwt, "crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader },
+        { EntryPoint.VcCose, "crit lists alg, which is not protected", CoseVerificationErrorCode.MalformedMessage },
+        { EntryPoint.VcCose, "crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader },
+    };
+
+    /// <summary>
+    /// The crit (2) checks of RFC 9052 §3.1 run before the bucket check on alg, so a message that
+    /// fails both reports the crit failure, at every entry point.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CriticalHeaderCases))]
+    public async Task CriticalHeaderChecksPrecedeTheAlgorithmBucketCheck(EntryPoint entryPoint, string critCase, CoseVerificationErrorCode expected)
+    {
+        long critLabel = critCase.Contains("unknown", StringComparison.Ordinal) ? 99 : AlgLabel;
+        (long Label, object Value)[] others = OtherProtectedParameters(entryPoint);
+        var writer = new CborWriter(CborConformanceMode.Lax);
+        writer.WriteStartMap(1 + others.Length + (critLabel == AlgLabel ? 0 : 1));
+        writer.WriteInt64(2); // crit
+        writer.WriteStartArray(1);
+        writer.WriteInt64(critLabel);
+        writer.WriteEndArray();
+        if (critLabel != AlgLabel)
+        {
+            writer.WriteInt64(critLabel); // the listed label is present in the protected bucket
+            writer.WriteInt64(0);
+        }
+
+        foreach ((long label, object value) in others)
+        {
+            writer.WriteInt64(label);
+            writer.WriteTextString((string)value);
+        }
+
+        writer.WriteEndMap();
+        byte[] message = await SignAsync(entryPoint, EdKey, writer.Encode(), UnprotectedAlgAndKid((long)CoseAlgorithm.EdDsa));
+
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
+
+        verified.Should().BeFalse();
+        failure!.Code.Should().Be(expected, critCase);
+    }
+
     // ----- alg in both buckets (RFC 9052 §3: a label must not repeat) -----
 
     public static TheoryData<EntryPoint, long> BothBucketsCases => new()
@@ -349,18 +419,19 @@ public sealed class CoseProtectedAlgorithmTests
     };
 
     /// <summary>
-    /// Signs <c>["Signature1", protected, h'', payload]</c> (RFC 9052 §4.4) and assembles the
+    /// Signs <c>["Signature1", protected, external_aad, payload]</c> (RFC 9052 §4.4; the external
+    /// data defaults to <c>h''</c>) and assembles the
     /// tagged message; a CWT gets the CWT tag (61) around the COSE_Sign1 tag. An empty protected
     /// map encoded as <c>h'a0'</c> is signed as the zero-length byte string (RFC 9052 §3).
     /// </summary>
-    private static async Task<byte[]> SignAsync(EntryPoint entryPoint, KeyPair keyPair, byte[] protectedBytes, Action<CborWriter> writeUnprotected)
+    private static async Task<byte[]> SignAsync(EntryPoint entryPoint, KeyPair keyPair, byte[] protectedBytes, Action<CborWriter> writeUnprotected, byte[]? externalData = null)
     {
         byte[] payload = Payload(entryPoint);
         var sigStructure = new CborWriter(CborConformanceMode.Canonical);
         sigStructure.WriteStartArray(4);
         sigStructure.WriteTextString("Signature1");
         sigStructure.WriteByteString(protectedBytes is [0xA0] ? [] : protectedBytes);
-        sigStructure.WriteByteString([]);
+        sigStructure.WriteByteString(externalData ?? []);
         sigStructure.WriteByteString(payload);
         sigStructure.WriteEndArray();
 
