@@ -260,7 +260,7 @@ Run on `cf6c2de` (this branch with #104's head `85ffb5a` merged), osx-arm64, .NE
 
 ## Adversarial review
 
-Two passes by fresh sub-agents with the request, the diff, the spec sections and the attack list, not my conclusions;
+Two passes by fresh sub-agents with the request, the diff, the spec sections and the review checklist, not my conclusions;
 each built probes through the public API on head and on `7109cb9` and mutated the source. Neither found a P1 or P2:
 every alternate encoding they built (argument widths, indefinite and zero-chunk strings and containers, key order,
 labels from 2^31 to 2^32−1, tags, trailing bytes, extra components, over 22,000 random byte and head changes between
