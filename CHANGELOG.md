@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the verified content. A verification result applies only to exactly the same inputs with an unchanged verifier
   configuration, including the suite's proof-message limit, its canonicalizer and document loader, and the pipeline's
   registered suites; otherwise verify again. No behaviour changes.
-  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105), [PR #107](https://github.com/moisesja/dataproofs-dotnet/pull/107)
 
 - **Documentation: COSE message identity.** The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the
   README and PRD FR-19 now give two separate statements. Deduplication: after a message has verified, identify it by the
@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   key type and key; for `CoseSign1.Verify`, the same external AAD and detached payload; for `Cwt.Verify`, the same clock
   skew), and a CWT's `exp` and `nbf`, with the clock skew, must be checked again on each use; otherwise verify again. No
   behaviour changes.
-  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105), [PR #107](https://github.com/moisesja/dataproofs-dotnet/pull/107)
 
 - **Experimental: `bbs-2023` anonymous holder binding** (diagnostic `DPD0001`), the W3C optional feature that binds a
   credential to a secret only the holder knows, on the Blind BBS draft-05 profile
@@ -128,7 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `JoseCryptoProvider` implementation); `JweBuilder.BuildEcdh1PuA256Kw`, `JweParser.ParseCompact` and `JweParser.Parse`,
   whose JWKs carry the private key in `d`; and `JwkConversion.ToPrivateJwk`. The README notes that symmetric keys
   (`A256KW` key-encryption JWKs and the `IJoseCryptoProvider` primitives' keys) are taken as values too. No behaviour
-  changes.
+  changes. [PR #107](https://github.com/moisesja/dataproofs-dotnet/pull/107)
 
 - `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose
   `proofValue` would exceed the 1 MiB limit, then refused it. The size depends only on inputs known before signing, so
