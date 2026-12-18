@@ -92,7 +92,10 @@ public static class CoseSign1
     /// <paramref name="options"/> supplies external data: a message that carries it in the
     /// unprotected bucket, or whose protected bucket is empty, does not verify. Once the message
     /// decodes and passes the crit (2) checks, the code is
-    /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>.
+    /// <see cref="CoseVerificationErrorCode.MissingAlgorithm"/>. A message with a typ (16) header in
+    /// the unprotected bucket does not verify either (RFC 9596 §2): after the crit (2) checks and the
+    /// algorithm's bucket check, and before the algorithm's value is checked, the code is
+    /// <see cref="CoseVerificationErrorCode.InvalidType"/>.
     /// </summary>
     /// <param name="encodedMessage">The encoded COSE_Sign1 (tag 18 or untagged).</param>
     /// <param name="keyType">The NetCrypto key type of <paramref name="publicKey"/>; must match the message's algorithm.</param>
@@ -146,6 +149,16 @@ public static class CoseSign1
             return CoseSign1VerificationResult.Fail(
                 CoseVerificationErrorCode.MissingAlgorithm,
                 "The algorithm (1) header parameter is in the unprotected bucket; verification takes it only from the protected header bucket (RFC 9052 §3.1).",
+                message);
+        }
+
+        if (message.TypeIsUnprotected)
+        {
+            // RFC 9596 §2: "The 'typ' parameter MUST NOT be present in unprotected headers."
+            // VcCose.Verify reports the same condition with the same code before it gets here.
+            return CoseSign1VerificationResult.Fail(
+                CoseVerificationErrorCode.InvalidType,
+                "The typ (16) header parameter is in the unprotected bucket; RFC 9596 §2 allows it only in the protected header bucket.",
                 message);
         }
 

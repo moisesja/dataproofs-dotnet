@@ -312,6 +312,7 @@ internal static class CoseSign1Codec
                 break;
 
             case TypLabel:
+                bag.TypeIsUnprotected = !isProtected; // verification refuses it (RFC 9596 §2), whatever the value
                 if (reader.PeekState() is CborReaderState.TextString or CborReaderState.StartIndefiniteLengthTextString)
                 {
                     bag.Type = reader.ReadTextString();
@@ -504,6 +505,9 @@ internal sealed class HeaderBag
     internal string? Type { get; set; }
 
     internal bool TypeIsProtected { get; set; }
+
+    /// <summary>Whether the typ (16) header was read from the unprotected bucket, whatever its value.</summary>
+    internal bool TypeIsUnprotected { get; set; }
 
     internal List<string> UnknownCriticalLabels { get; } = [];
 

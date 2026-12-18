@@ -8,15 +8,17 @@ using Xunit;
 namespace DataProofsDotnet.Cose.Tests;
 
 /// <summary>
-/// FR-19: verification takes the algorithm (alg, label 1) only from the protected header bucket
-/// (RFC 9052 §3.1: "This header parameter MUST be authenticated where the ability to do so
-/// exists"). Every message here carries a valid signature over its own Sig_structure (RFC 9052
+/// FR-19: header parameters whose bucket verification checks. The algorithm (alg, label 1) is
+/// taken only from the protected header bucket (RFC 9052 §3.1: "This header parameter MUST be
+/// authenticated where the ability to do so exists"), and typ (label 16) is refused in the
+/// unprotected bucket (RFC 9596 §2: "The 'typ' parameter MUST NOT be present in unprotected
+/// headers"). Every message here carries a valid signature over its own Sig_structure (RFC 9052
 /// §4.4), so a failure can only come from header processing. The main refused shapes have a
 /// control that carries the same other headers, key and payload with alg in the protected bucket,
 /// and verifies. All three verify entry points are covered: <see cref="CoseSign1.Verify"/>,
 /// <see cref="Cwt.Verify"/> and <see cref="VcCose.Verify"/>.
 /// </summary>
-public sealed class CoseProtectedAlgorithmTests
+public sealed class CoseHeaderBucketTests
 {
     public enum EntryPoint
     {
@@ -378,6 +380,149 @@ public sealed class CoseProtectedAlgorithmTests
         result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MissingAlgorithm);
     }
 
+    // ----- typ (16) in the unprotected bucket (RFC 9596 §2) -----
+
+    public static TheoryData<EntryPoint, TagForm, string> UnprotectedTypeCases => new()
+    {
+        { EntryPoint.CoseSign1, TagForm.Tagged, "text" },
+        { EntryPoint.CoseSign1, TagForm.Tagged, "unsigned integer" },
+        { EntryPoint.CoseSign1, TagForm.Untagged, "text" },
+        { EntryPoint.Cwt, TagForm.Tagged, "text" },
+        { EntryPoint.Cwt, TagForm.Sign1TagOnly, "unsigned integer" },
+        { EntryPoint.Cwt, TagForm.Untagged, "text" },
+
+        // VC-JOSE-COSE already refused an unprotected typ with InvalidType; pinned here so the
+        // three entry points keep one code for it.
+        { EntryPoint.VcCose, TagForm.Tagged, "text" },
+    };
+
+    /// <summary>
+    /// typ in the unprotected bucket fails with InvalidType at every verify entry point, whatever
+    /// its value (RFC 9596 §2 allows a text media type or a CoAP content-format integer). The
+    /// control carries the same typ in the protected bucket and verifies.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(UnprotectedTypeCases))]
+    public async Task TypeInUnprotectedBucketFailsVerification(EntryPoint entryPoint, TagForm tagForm, string valueKind)
+    {
+        object typ = TypeValue(entryPoint, valueKind);
+        byte[] refused = await SignAsync(entryPoint, EdKey, ProtectedWithoutType(entryPoint), UnprotectedTypeAndKid(typ), tagForm: tagForm);
+        byte[] control = await SignAsync(entryPoint, EdKey, ProtectedWithType(entryPoint, typ), KidOnly(), tagForm: tagForm);
+
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, refused, KeyType.Ed25519, EdKey.PublicKey);
+        verified.Should().BeFalse();
+        failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidType);
+        failure.Message.Should().Contain("unprotected bucket");
+        (bool controlVerified, CoseVerificationFailure? controlFailure) = Verify(entryPoint, control, KeyType.Ed25519, EdKey.PublicKey);
+        controlVerified.Should().BeTrue(controlFailure?.Message);
+    }
+
+    /// <summary>
+    /// Check order: the crit (2) checks and the alg bucket check come before the typ bucket
+    /// check, and the typ bucket check comes before the alg value check.
+    /// </summary>
+    [Theory]
+    [InlineData("crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader)]
+    [InlineData("alg also unprotected", CoseVerificationErrorCode.MissingAlgorithm)]
+    [InlineData("protected alg unsupported", CoseVerificationErrorCode.InvalidType)]
+    public async Task TypeBucketCheckOrder(string otherDefect, CoseVerificationErrorCode expected)
+    {
+        var writer = new CborWriter(CborConformanceMode.Lax);
+        switch (otherDefect)
+        {
+            case "crit lists an unknown label":
+                writer.WriteStartMap(3);
+                writer.WriteInt64(AlgLabel);
+                writer.WriteInt64((long)CoseAlgorithm.EdDsa);
+                writer.WriteInt64(2); // crit [99], with 99 present
+                writer.WriteStartArray(1);
+                writer.WriteInt64(99);
+                writer.WriteEndArray();
+                writer.WriteInt64(99);
+                writer.WriteInt64(0);
+                break;
+            case "alg also unprotected":
+                writer.WriteStartMap(1);
+                writer.WriteInt64(ContentTypeLabel);
+                writer.WriteTextString("text/plain");
+                break;
+            default:
+                writer.WriteStartMap(1);
+                writer.WriteInt64(AlgLabel);
+                writer.WriteInt64(-999);
+                break;
+        }
+
+        writer.WriteEndMap();
+        Action<CborWriter> unprotected = otherDefect == "alg also unprotected"
+            ? w =>
+            {
+                w.WriteStartMap(2);
+                w.WriteInt64(AlgLabel);
+                w.WriteInt64((long)CoseAlgorithm.EdDsa);
+                w.WriteInt64(TypLabel);
+                w.WriteTextString("application/example+cose");
+                w.WriteEndMap();
+            }
+            : UnprotectedTypeAndKid("application/example+cose");
+        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, writer.Encode(), unprotected);
+
+        CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(expected, otherDefect);
+    }
+
+    [Fact]
+    public async Task TypeInBothBucketsIsMalformed()
+    {
+        byte[] protectedBytes = ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa), (TypLabel, "application/example+cose"));
+        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, protectedBytes, UnprotectedTypeAndKid("application/example+cose"));
+
+        CoseSign1VerificationResult result = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+
+        result.Verified.Should().BeFalse();
+        result.Failure!.Code.Should().Be(CoseVerificationErrorCode.MalformedMessage);
+    }
+
+    /// <summary>
+    /// <see cref="CoseSign1.Decode"/> verifies nothing; it still reports a text typ found in the
+    /// unprotected bucket, and verification of the same bytes refuses it.
+    /// </summary>
+    [Fact]
+    public async Task DecodeStillReportsAnUnprotectedType()
+    {
+        byte[] message = await SignAsync(EntryPoint.CoseSign1, EdKey, ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa)), UnprotectedTypeAndKid("application/example+cose"));
+
+        CoseSign1.Decode(message).Type.Should().Be("application/example+cose");
+        CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey).Verified.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Content type (3) may be carried in either bucket (RFC 9052 §3.1), so verification accepts
+    /// it unprotected and reports it; only the typ bucket is checked.
+    /// </summary>
+    [Theory]
+    [InlineData(EntryPoint.CoseSign1)]
+    [InlineData(EntryPoint.Cwt)]
+    public async Task ContentTypeInUnprotectedBucketStillVerifies(EntryPoint entryPoint)
+    {
+        byte[] message = await SignAsync(entryPoint, EdKey, ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa)), writer =>
+        {
+            writer.WriteStartMap(2);
+            writer.WriteInt64(ContentTypeLabel);
+            writer.WriteTextString("text/plain");
+            writer.WriteInt64(KidLabel);
+            writer.WriteByteString(KeyId);
+            writer.WriteEndMap();
+        });
+
+        (bool verified, CoseVerificationFailure? failure) = Verify(entryPoint, message, KeyType.Ed25519, EdKey.PublicKey);
+
+        verified.Should().BeTrue(failure?.Message);
+        CoseSign1.Decode(StripCwtTag(message)).ContentType.Should().Be("text/plain");
+    }
+
     // ----- this library's own output -----
 
     [Fact]
@@ -401,6 +546,44 @@ public sealed class CoseProtectedAlgorithmTests
 
     private static readonly byte[] CredentialJson =
         """{"@context":["https://www.w3.org/ns/credentials/v2"],"type":["VerifiableCredential"],"issuer":"https://university.example/issuers/565049","credentialSubject":{"id":"did:example:ebfeb1f712ebc6f1c276e12ec21"}}"""u8.ToArray();
+
+    private static object TypeValue(EntryPoint entryPoint, string valueKind) => valueKind switch
+    {
+        "unsigned integer" => 61L, // CoAP content format 61, application/cwt (RFC 8392 §9.2)
+        _ => entryPoint switch
+        {
+            EntryPoint.Cwt => "application/cwt",
+            EntryPoint.VcCose => VcCose.EnvelopeType,
+            _ => "application/example+cose",
+        },
+    };
+
+    /// <summary>The entry point's protected bucket with alg and, for VC-JOSE-COSE, the content type; no typ.</summary>
+    private static byte[] ProtectedWithoutType(EntryPoint entryPoint) => entryPoint == EntryPoint.VcCose
+        ? ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa), (ContentTypeLabel, VcCose.CredentialContentType))
+        : ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa));
+
+    private static byte[] ProtectedWithType(EntryPoint entryPoint, object typ) => entryPoint == EntryPoint.VcCose
+        ? ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa), (ContentTypeLabel, VcCose.CredentialContentType), (TypLabel, typ))
+        : ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa), (TypLabel, typ));
+
+    private static Action<CborWriter> UnprotectedTypeAndKid(object typ) => writer =>
+    {
+        writer.WriteStartMap(2);
+        writer.WriteInt64(TypLabel);
+        if (typ is long number)
+        {
+            writer.WriteInt64(number);
+        }
+        else
+        {
+            writer.WriteTextString((string)typ);
+        }
+
+        writer.WriteInt64(KidLabel);
+        writer.WriteByteString(KeyId);
+        writer.WriteEndMap();
+    };
 
     private static (bool Verified, CoseVerificationFailure? Failure) Verify(EntryPoint entryPoint, byte[] message, KeyType keyType, byte[] publicKey)
     {

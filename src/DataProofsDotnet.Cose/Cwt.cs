@@ -44,7 +44,9 @@ public static class Cwt
     /// <see cref="CoseSign1.Verify"/>, the algorithm (1) header is taken only from the protected
     /// bucket (RFC 9052 §3.1): a token that carries it in the unprotected bucket does not verify,
     /// with <see cref="CoseVerificationErrorCode.MissingAlgorithm"/> once it decodes and passes the
-    /// crit (2) checks.
+    /// crit (2) checks. A token with a typ (16) header in the unprotected bucket does not verify
+    /// either (RFC 9596 §2); after the same crit (2) and algorithm bucket checks, the code is
+    /// <see cref="CoseVerificationErrorCode.InvalidType"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The configured clock skew is negative (misconfiguration).</exception>
     public static CwtVerificationResult Verify(

@@ -45,7 +45,11 @@ public enum CoseVerificationErrorCode
     /// <summary>VC-JOSE-COSE: the content type (label 3) protected header is absent or not <c>application/vc</c>.</summary>
     InvalidContentType,
 
-    /// <summary>VC-JOSE-COSE: the typ (label 16, RFC 9596) protected header is absent or not <c>application/vc+cose</c>.</summary>
+    /// <summary>
+    /// The typ (label 16, RFC 9596) header is not acceptable. Every verify API refuses it in the
+    /// unprotected bucket (RFC 9596 §2). VC-JOSE-COSE also requires it in the protected bucket with the
+    /// value <c>application/vc+cose</c>.
+    /// </summary>
     InvalidType,
 
     /// <summary>CWT: the COSE_Sign1 payload is not a well-formed CWT claims set (RFC 8392 §3).</summary>

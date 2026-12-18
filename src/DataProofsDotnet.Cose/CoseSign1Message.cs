@@ -31,6 +31,7 @@ public sealed class CoseSign1Message
         ContentTypeIsProtected = headers.ContentTypeIsProtected;
         Type = headers.Type;
         TypeIsProtected = headers.TypeIsProtected;
+        TypeIsUnprotected = headers.TypeIsUnprotected;
         UnknownCriticalHeaderLabels = headers.UnknownCriticalLabels;
         MissingCriticalHeaderLabels = ComputeMissingCriticalLabels(headers);
     }
@@ -79,12 +80,23 @@ public sealed class CoseSign1Message
     public ReadOnlyMemory<byte>? KeyId => _keyId is null ? null : (ReadOnlyMemory<byte>?)_keyId;
 
     /// <summary>The content type (label 3) header when it is a text string, e.g. <c>application/vc</c>.</summary>
+    /// <remarks>
+    /// Reported from either header bucket; which one is not exposed. RFC 9052 §3.1 allows the content
+    /// type in either bucket, and verification accepts both. Only the protected bucket is covered by the
+    /// signature (RFC 9052 §4.4), so a consumer that relies on the content type should require it in the
+    /// protected bucket, whose encoded map is <see cref="EncodedProtectedHeaders"/>.
+    /// </remarks>
     public string? ContentType { get; }
 
     /// <summary>The content type (label 3) header when it is a CoAP content-format integer.</summary>
+    /// <remarks>The bucket note on <see cref="ContentType"/> applies.</remarks>
     public int? ContentFormat { get; }
 
     /// <summary>The typ (label 16, RFC 9596) header when it is a text string, e.g. <c>application/vc+cose</c>.</summary>
+    /// <remarks>
+    /// Reported from either header bucket. Verification refuses a typ in the unprotected bucket with
+    /// <see cref="CoseVerificationErrorCode.InvalidType"/> (RFC 9596 §2).
+    /// </remarks>
     public string? Type { get; }
 
     /// <summary>The embedded payload, or <see langword="null"/> when the payload is detached (nil).</summary>
@@ -113,6 +125,12 @@ public sealed class CoseSign1Message
     internal bool ContentTypeIsProtected { get; }
 
     internal bool TypeIsProtected { get; }
+
+    /// <summary>
+    /// The typ (16) header is in the unprotected bucket, whatever its value. RFC 9596 §2 forbids
+    /// that, so such a message does not verify.
+    /// </summary>
+    internal bool TypeIsUnprotected { get; }
 
     internal IReadOnlyList<string> UnknownCriticalHeaderLabels { get; }
 
