@@ -1,0 +1,2917 @@
+{
+  "issuedBy": "2.1.0",
+  "entries": [
+    {
+      "name": "subject id, select a subject claim",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQgOWO0-DgT0Ftz4HSiluSsXyTEUwvdFg63zeWWKlcZpbHLBMxAFfHi75m4vJWEPVsa4gQHwCnLgLPz0QDdO04WmZvRITbSL5ZG0y_Di-jZbRYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject id, select a subject claim",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQgOWO0-DgT0Ftz4HSiluSsXyTEUwvdFg63zeWWKlcZpbHLBMxAFfHi75m4vJWEPVsa4gQHwCnLgLPz0QDdO04WmZvRITbSL5ZG0y_Di-jZbRYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select a nested claim",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address/city"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQgOWO0-DgT0Ftz4HSiluSsXyTEUwvdFg63zeWWKlcZpbHLBMxAFfHi75m4vJWEPVsa4gQHwCnLgLPz0QDdO04WmZvRITbSL5ZG0y_Di-jZbRYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select a nested claim",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address/city"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQgOWO0-DgT0Ftz4HSiluSsXyTEUwvdFg63zeWWKlcZpbHLBMxAFfHi75m4vJWEPVsa4gQHwCnLgLPz0QDdO04WmZvRITbSL5ZG0y_Di-jZbRYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select the nested node whole",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQgOWO0-DgT0Ftz4HSiluSsXyTEUwvdFg63zeWWKlcZpbHLBMxAFfHi75m4vJWEPVsa4gQHwCnLgLPz0QDdO04WmZvRITbSL5ZG0y_Di-jZbRYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n1 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#zip\u003E \u002296753\u0022 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select the nested node whole",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQgOWO0-DgT0Ftz4HSiluSsXyTEUwvdFg63zeWWKlcZpbHLBMxAFfHi75m4vJWEPVsa4gQHwCnLgLPz0QDdO04WmZvRITbSL5ZG0y_Di-jZbRYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n1 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#zip\u003E \u002296753\u0022 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject id, mandatory only",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer",
+        "/credentialSubject/name"
+      ],
+      "selective": [],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQrP_S2Mgr5P2ry_eOiPKN0ksL_Tr2N9LvBMIPeDZo2SJQAgRgCAqi41jOY7mQLlE8SsHyiofCp8IFsz7PIvlePWZEkmZH59f2BgJAPvIpPzFYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtirETDnrvHsz6eZhUumtYfeJgy0EsvzLmr6L_bF8-fmJJYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-CZy9pc3N1ZXJ3L2NyZWRlbnRpYWxTdWJqZWN0L25hbWU"
+        }
+      },
+      "derivationRefused": "A mandatory-only disclosure is not supported: the BBS provider needs at least one disclosed message, so select at least one non-mandatory statement."
+    },
+    {
+      "name": "subject id, mandatory only",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer",
+        "/credentialSubject/name"
+      ],
+      "selective": [],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "id": "_:addr-7",
+            "city": "Kihei",
+            "zip": "96753"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQrP_S2Mgr5P2ry_eOiPKN0ksL_Tr2N9LvBMIPeDZo2SJQAgRgCAqi41jOY7mQLlE8SsHyiofCp8IFsz7PIvlePWZEkmZH59f2BgJAPvIpPzFYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtirETDnrvHsz6eZhUumtYfeJgy0EsvzLmr6L_bF8-fmJJYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-CZy9pc3N1ZXJ3L2NyZWRlbnRpYWxTdWJqZWN0L25hbWU"
+        }
+      },
+      "derivationRefused": "A mandatory-only disclosure is not supported: the BBS provider needs at least one disclosed message, so select at least one non-mandatory statement."
+    },
+    {
+      "name": "subject and nested @id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "@id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "@id": "_:addr-7",
+            "city": "Kihei"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address/city"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "@id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "@id": "_:addr-7",
+            "city": "Kihei"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQlSndtr_vzia1mrN4sB8Pjnd-AZKzRuvrzCHcVxIncewXMssnDrZzShfmuv5yg1z2KvAxZlzuNYrDhRlZ3LkdmGWO46taZ-1km1OvAs6MvBxYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested @id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "@id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "@id": "_:addr-7",
+            "city": "Kihei"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address/city"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "@id": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "@id": "_:addr-7",
+            "city": "Kihei"
+          }
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQlSndtr_vzia1mrN4sB8Pjnd-AZKzRuvrzCHcVxIncewXMssnDrZzShfmuv5yg1z2KvAxZlzuNYrDhRlZ3LkdmGWO46taZ-1km1OvAs6MvBxYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtiBMYe4q9W0HWx3WoqtwkwVsMm0rJ2LQMUQTP7eGdLRNtYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "an alias of @id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "identifier": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "identifier": "_:addr-7",
+            "city": "Kihei"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address/city"
+      ],
+      "issuanceRefused": "The document or proof configuration cannot be RDFC-canonicalized without losing data, so it cannot be secured."
+    },
+    {
+      "name": "an alias of @id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "identifier": "_:holder-42",
+          "name": "Alice",
+          "address": {
+            "identifier": "_:addr-7",
+            "city": "Kihei"
+          }
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/address/city"
+      ],
+      "issuanceRefused": "The document or proof configuration cannot be RDFC-canonicalized without losing data, so it cannot be secured."
+    },
+    {
+      "name": "root id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQhZGgErI34-h2ss_Pv-8_UBVzTnrORu9-au2khZ7l72WQt2etyEfHaKt8jjh87zpkPAl2vtf8I4FTa4YaNh3h-W6-1eGhGKUa0G5IRzJx56VYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "root id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQhZGgErI34-h2ss_Pv-8_UBVzTnrORu9-au2khZ7l72WQt2etyEfHaKt8jjh87zpkPAl2vtf8I4FTa4YaNh3h-W6-1eGhGKUa0G5IRzJx56VYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "root @id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "@id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "@id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQhZGgErI34-h2ss_Pv-8_UBVzTnrORu9-au2khZ7l72WQt2etyEfHaKt8jjh87zpkPAl2vtf8I4FTa4YaNh3h-W6-1eGhGKUa0G5IRzJx56VYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "root @id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "@id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "@id": "_:cred-1",
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQhZGgErI34-h2ss_Pv-8_UBVzTnrORu9-au2khZ7l72WQt2etyEfHaKt8jjh87zpkPAl2vtf8I4FTa4YaNh3h-W6-1eGhGKUa0G5IRzJx56VYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "one blank node on two path nodes",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/relatedTo/age"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQrEVIy4CEbSu1mEZWLvsoSxV6zNuI7gZmAt_9szMKjAA6pZqn1dm-SqU6aaWEEn9RQIRnfRnt6gXHBv-WL7zy9axDWHK17RhrWg8YO0LLk_xYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtihjlLmSO_uIDCW5aua_PQbVSvWI8qMgpYZCMqN3Xm9nxYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "one blank node on two path nodes",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/relatedTo/age"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQrEVIy4CEbSu1mEZWLvsoSxV6zNuI7gZmAt_9szMKjAA6pZqn1dm-SqU6aaWEEn9RQIRnfRnt6gXHBv-WL7zy9axDWHK17RhrWg8YO0LLk_xYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtihjlLmSO_uIDCW5aua_PQbVSvWI8qMgpYZCMqN3Xm9nxYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "one blank node on a path node and in a value selected whole",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/relatedTo"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQhhBaRZhs1u6P03zOdjI0gyq7HKjuUNl7lMPl1WmN3OkCV9WXtw_Qa1yZPjKlC96cW6CoA1zwPNwB2ZSUuImRKiuSK7l9G08l0pJGyY6-NVFYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtihjlLmSO_uIDCW5aua_PQbVSvWI8qMgpYZCMqN3Xm9nxYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n"
+    },
+    {
+      "name": "one blank node on a path node and in a value selected whole",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/relatedTo"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQhhBaRZhs1u6P03zOdjI0gyq7HKjuUNl7lMPl1WmN3OkCV9WXtw_Qa1yZPjKlC96cW6CoA1zwPNwB2ZSUuImRKiuSK7l9G08l0pJGyY6-NVFYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtihjlLmSO_uIDCW5aua_PQbVSvWI8qMgpYZCMqN3Xm9nxYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n"
+    },
+    {
+      "name": "one blank node on two mandatory path nodes",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        }
+      },
+      "mandatory": [
+        "/issuer",
+        "/credentialSubject/name",
+        "/relatedTo/age"
+      ],
+      "selective": [],
+      "issuanceRefused": "bbs-2023 needs at least one non-mandatory statement: the BBS provider cannot sign an empty message list."
+    },
+    {
+      "name": "one blank node on two mandatory path nodes",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        }
+      },
+      "mandatory": [
+        "/issuer",
+        "/credentialSubject/name",
+        "/relatedTo/age"
+      ],
+      "selective": [],
+      "issuanceRefused": "bbs-2023 needs at least one non-mandatory statement: the BBS provider cannot sign an empty message list."
+    },
+    {
+      "name": "one blank node, one of its two nodes selected",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQrEVIy4CEbSu1mEZWLvsoSxV6zNuI7gZmAt_9szMKjAA6pZqn1dm-SqU6aaWEEn9RQIRnfRnt6gXHBv-WL7zy9axDWHK17RhrWg8YO0LLk_xYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtihjlLmSO_uIDCW5aua_PQbVSvWI8qMgpYZCMqN3Xm9nxYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "one blank node, one of its two nodes selected",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "relatedTo": {
+          "id": "_:x",
+          "age": 30
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQrEVIy4CEbSu1mEZWLvsoSxV6zNuI7gZmAt_9szMKjAA6pZqn1dm-SqU6aaWEEn9RQIRnfRnt6gXHBv-WL7zy9axDWHK17RhrWg8YO0LLk_xYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtihjlLmSO_uIDCW5aua_PQbVSvWI8qMgpYZCMqN3Xm9nxYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "a blank node label as a string value",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "note": "_:holder-42"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/credentialSubject/note"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "note": "_:holder-42"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQoIhpSb_-ut5lrwRs80E38gHXr-ursPLiJ06umf4I-VbGCPL_2OdwHKXYe1WTCl8tPUZeFhzVNL8uH5MmxxAVLo6gbGSjAI6UTQTtIm6yD-hYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#note\u003E \u0022_:holder-42\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "a blank node label as a string value",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "note": "_:holder-42"
+        }
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/credentialSubject/note"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:holder-42",
+          "name": "Alice",
+          "note": "_:holder-42"
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQoIhpSb_-ut5lrwRs80E38gHXr-ursPLiJ06umf4I-VbGCPL_2OdwHKXYe1WTCl8tPUZeFhzVNL8uH5MmxxAVLo6gbGSjAI6UTQTtIm6yD-hYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#note\u003E \u0022_:holder-42\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "one blank node in array elements",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "evidence": [
+          {
+            "id": "_:x",
+            "age": 30
+          },
+          {
+            "id": "_:y",
+            "kind": "k"
+          }
+        ]
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/evidence/0/age",
+        "/evidence/1/kind"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "evidence": [
+          {
+            "id": "_:x",
+            "age": 30
+          },
+          {
+            "id": "_:y",
+            "kind": "k"
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQoS09HT-kbqm7WjwulUR_AkcnsIZGpK_VEyYfMClBY5YZMe9rtDsOAzkhMquXMr_UHKXUalj7Y8HhBrLkrKMp9FXhvQq6O0iDbC4tg_Abz0pYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#kind\u003E \u0022k\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n2 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n2 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "one blank node in array elements",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "evidence": [
+          {
+            "id": "_:x",
+            "age": 30
+          },
+          {
+            "id": "_:y",
+            "kind": "k"
+          }
+        ]
+      },
+      "mandatory": [
+        "/issuer"
+      ],
+      "selective": [
+        "/credentialSubject/name",
+        "/evidence/0/age",
+        "/evidence/1/kind"
+      ],
+      "securedBase": {
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2",
+          {
+            "@vocab": "https://windsurf.grotto-networking.com/selective#",
+            "identifier": "@id"
+          }
+        ],
+        "type": [
+          "VerifiableCredential"
+        ],
+        "issuer": "https://vc.example/issuer",
+        "credentialSubject": {
+          "id": "_:x",
+          "name": "Alice"
+        },
+        "evidence": [
+          {
+            "id": "_:x",
+            "age": 30
+          },
+          {
+            "id": "_:y",
+            "kind": "k"
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": [
+            "https://www.w3.org/ns/credentials/v2",
+            {
+              "@vocab": "https://windsurf.grotto-networking.com/selective#",
+              "identifier": "@id"
+            }
+          ],
+          "proofValue": "u2V0ChVhQoS09HT-kbqm7WjwulUR_AkcnsIZGpK_VEyYfMClBY5YZMe9rtDsOAzkhMquXMr_UHKXUalj7Y8HhBrLkrKMp9FXhvQq6O0iDbC4tg_Abz0pYQP03V_c-e27b_cJeuHw6UgCVLpYCuWDhrqRmeIlmEBtijUD6HmMnfX9vqrmLInT_fjyEraMYrvAZkU_lqC3B0shYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BZy9pc3N1ZXI"
+        }
+      },
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#kind\u003E \u0022k\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n2 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n2 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "a root without a type that holds @graph",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/@graph/0/name"
+      ],
+      "selective": [
+        "/@graph/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type"
+          },
+          "proofValue": "u2V0ChVhQpF-SuYWPCmtPdTwwiON-rfwuGFZe64a0WfyKNsJAGpRw-T3m9uOM4UpjUeUb1iGpV21jiMTzqnOTuTPZSMpdeWljYiNOIgHQ6PKFz6H-Hi9YQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM2wuuEIA7ru83glGuW5TU2bisU2wQ_LoLqut85WxHy5ZYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-Bbi9AZ3JhcGgvMC9uYW1l"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a root without a type that holds @graph",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/@graph/0/name"
+      ],
+      "selective": [
+        "/@graph/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type"
+          },
+          "proofValue": "u2V0ChVhQpF-SuYWPCmtPdTwwiON-rfwuGFZe64a0WfyKNsJAGpRw-T3m9uOM4UpjUeUb1iGpV21jiMTzqnOTuTPZSMpdeWljYiNOIgHQ6PKFz6H-Hi9YQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM2wuuEIA7ru83glGuW5TU2bisU2wQ_LoLqut85WxHy5ZYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-Bbi9AZ3JhcGgvMC9uYW1l"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a root without a type that holds an alias of @graph",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "items": "@graph"
+        },
+        "id": "_:g",
+        "items": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/items/0/name"
+      ],
+      "selective": [
+        "/items/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "items": "@graph"
+        },
+        "id": "_:g",
+        "items": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "items": "@graph"
+          },
+          "proofValue": "u2V0ChVhQpF-SuYWPCmtPdTwwiON-rfwuGFZe64a0WfyKNsJAGpRw-T3m9uOM4UpjUeUb1iGpV21jiMTzqnOTuTPZSMpdeWljYiNOIgHQ6PKFz6H-Hi9YQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM2wuuEIA7ru83glGuW5TU2bisU2wQ_LoLqut85WxHy5ZYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbS9pdGVtcy8wL25hbWU"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a root without a type that holds an alias of @graph",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "items": "@graph"
+        },
+        "id": "_:g",
+        "items": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/items/0/name"
+      ],
+      "selective": [
+        "/items/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "items": "@graph"
+        },
+        "id": "_:g",
+        "items": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "items": "@graph"
+          },
+          "proofValue": "u2V0ChVhQpF-SuYWPCmtPdTwwiON-rfwuGFZe64a0WfyKNsJAGpRw-T3m9uOM4UpjUeUb1iGpV21jiMTzqnOTuTPZSMpdeWljYiNOIgHQ6PKFz6H-Hi9YQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM2wuuEIA7ru83glGuW5TU2bisU2wQ_LoLqut85WxHy5ZYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbS9pdGVtcy8wL25hbWU"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a typed root that holds @graph",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "type": "T",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/@graph/0/name"
+      ],
+      "selective": [
+        "/@graph/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "type": "T",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type"
+          },
+          "proofValue": "u2V0ChVhQgN-1Azga_gSfBbzed3urTxYI6gC4R_0Ht5j1CLKyTqz3oIYjHgl0cr9U6zA_BoIITD2RuGMF1FMjebiPeMQXtBSWXrbudHqo4894YMl4ZalYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMOd1NMpJlWG0mlQ9Zx7aZiWPD0JxVBRFZpKRl-_YyLPhYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-Bbi9AZ3JhcGgvMC9uYW1l"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n"
+    },
+    {
+      "name": "a typed root that holds @graph",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "type": "T",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/@graph/0/name"
+      ],
+      "selective": [
+        "/@graph/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "id": "_:g",
+        "type": "T",
+        "@graph": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ],
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type"
+          },
+          "proofValue": "u2V0ChVhQgN-1Azga_gSfBbzed3urTxYI6gC4R_0Ht5j1CLKyTqz3oIYjHgl0cr9U6zA_BoIITD2RuGMF1FMjebiPeMQXtBSWXrbudHqo4894YMl4ZalYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMOd1NMpJlWG0mlQ9Zx7aZiWPD0JxVBRFZpKRl-_YyLPhYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-Bbi9AZ3JhcGgvMC9uYW1l"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n"
+    },
+    {
+      "name": "a nested graph object with a blank id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "type": "T",
+        "claims": {
+          "id": "_:g",
+          "@graph": [
+            {
+              "id": "urn:x",
+              "name": "Alice",
+              "age": 3
+            }
+          ]
+        }
+      },
+      "mandatory": [
+        "/claims/@graph/0/name"
+      ],
+      "selective": [
+        "/claims/@graph/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "type": "T",
+        "claims": {
+          "id": "_:g",
+          "@graph": [
+            {
+              "id": "urn:x",
+              "name": "Alice",
+              "age": 3
+            }
+          ]
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type"
+          },
+          "proofValue": "u2V0ChVhQoKoVXbuJXZQaWDJ5qzvFczwxuNU4v3VsBChPafpjA1_bu_eSOdOfI7OEX_ml_db8OV1Lva8tLo96bvFwf5-eHCBpzBbE82MLGeHigA0MAjVYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMxBTDynoEMcEkQfST08Tqk-lEWfZnFwlgRFmHcdMszwhYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BdS9jbGFpbXMvQGdyYXBoLzAvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n1 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n1 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n_:c14n0 \u003Chttps://e.example/v#claims\u003E _:c14n1 .\n"
+    },
+    {
+      "name": "a nested graph object with a blank id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "type": "T",
+        "claims": {
+          "id": "_:g",
+          "@graph": [
+            {
+              "id": "urn:x",
+              "name": "Alice",
+              "age": 3
+            }
+          ]
+        }
+      },
+      "mandatory": [
+        "/claims/@graph/0/name"
+      ],
+      "selective": [
+        "/claims/@graph/0/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type"
+        },
+        "type": "T",
+        "claims": {
+          "id": "_:g",
+          "@graph": [
+            {
+              "id": "urn:x",
+              "name": "Alice",
+              "age": 3
+            }
+          ]
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type"
+          },
+          "proofValue": "u2V0ChVhQoKoVXbuJXZQaWDJ5qzvFczwxuNU4v3VsBChPafpjA1_bu_eSOdOfI7OEX_ml_db8OV1Lva8tLo96bvFwf5-eHCBpzBbE82MLGeHigA0MAjVYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMxBTDynoEMcEkQfST08Tqk-lEWfZnFwlgRFmHcdMszwhYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BdS9jbGFpbXMvQGdyYXBoLzAvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n1 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n1 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n_:c14n0 \u003Chttps://e.example/v#claims\u003E _:c14n1 .\n"
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "id": "urn:literal"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQiQiAx5PTlNkwXCyDkAiVpJ3Q3T5FjIj-nZI2slAGbdtU0BCC5KtF2__Td2H0xfiSb6Xh7D90ITZeENobv5eC0zmqcjCp-58yvbae97qshFZYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM-l14zop-INphZrTLRftjiWBHONfABq7Y6iTC-VXuOIpYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbC9kZXRhaWwvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E \u003Curn:x\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n\u003Curn:x\u003E \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "id": "urn:literal"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQiQiAx5PTlNkwXCyDkAiVpJ3Q3T5FjIj-nZI2slAGbdtU0BCC5KtF2__Td2H0xfiSb6Xh7D90ITZeENobv5eC0zmqcjCp-58yvbae97qshFZYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM-l14zop-INphZrTLRftjiWBHONfABq7Y6iTC-VXuOIpYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbC9kZXRhaWwvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E \u003Curn:x\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n\u003Curn:x\u003E \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id, nothing mandatory",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [],
+      "selective": [
+        "/detail/name"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "id": "urn:literal"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQpFPeOk4flSnf9FBz934bLHy_8GF1Qer0hp-Lhaedmqsmubw7RUnk0oDEP0C2MHhiIrhOXotNr0UzNn_xS9h58sgTpp9QiZUmh3hJdyJQbdBYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFVYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-A"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E \u003Curn:x\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n\u003Curn:x\u003E \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id, nothing mandatory",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [],
+      "selective": [
+        "/detail/name"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "urn:x",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "id": "urn:literal"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQpFPeOk4flSnf9FBz934bLHy_8GF1Qer0hp-Lhaedmqsmubw7RUnk0oDEP0C2MHhiIrhOXotNr0UzNn_xS9h58sgTpp9QiZUmh3hJdyJQbdBYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LM47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFVYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-A"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E \u003Curn:x\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n\u003Curn:x\u003E \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id beside a blank @id, and a blank id elsewhere",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "other": {
+          "id": "_:o",
+          "n": 1,
+          "m": 2
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age",
+        "/other/n"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "other": {
+          "id": "_:o",
+          "n": 1,
+          "m": 2
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "id": "urn:literal"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQrEFSlzmGxvzZM1mQ9w4jtC7fvbyI5kAMXYqme8p_KDPNptvgCy27p3Ar_WU1Xv3pb36J8-RAJW_92P7QOWna7i66o3-dnqI96BOPrjqVa5xYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMhHlFPl9-gs4jTPXSUpRz449_HWYqbvSLsIB044hjdSVYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbC9kZXRhaWwvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Chttps://e.example/v#other\u003E _:c14n0 .\n\u003Curn:root\u003E \u003Curn:detail\u003E _:c14n1 .\n_:c14n0 \u003Chttps://e.example/v#n\u003E \u00221\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n1 \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n1 \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id beside a blank @id, and a blank id elsewhere",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "other": {
+          "id": "_:o",
+          "n": 1,
+          "m": 2
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age",
+        "/other/n"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        },
+        "other": {
+          "id": "_:o",
+          "n": 1,
+          "m": 2
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "id": "urn:literal"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQrEFSlzmGxvzZM1mQ9w4jtC7fvbyI5kAMXYqme8p_KDPNptvgCy27p3Ar_WU1Xv3pb36J8-RAJW_92P7QOWna7i66o3-dnqI96BOPrjqVa5xYQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMhHlFPl9-gs4jTPXSUpRz449_HWYqbvSLsIB044hjdSVYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbC9kZXRhaWwvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Chttps://e.example/v#other\u003E _:c14n0 .\n\u003Curn:root\u003E \u003Curn:detail\u003E _:c14n1 .\n_:c14n0 \u003Chttps://e.example/v#n\u003E \u00221\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n1 \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n1 \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id without @id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age"
+      ],
+      "issuanceRefused": "The document or proof configuration cannot be RDFC-canonicalized without losing data, so it cannot be secured."
+    },
+    {
+      "name": "a scoped id without @id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "id": "urn:literal"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "id": "_:s",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age"
+      ],
+      "issuanceRefused": "The document or proof configuration cannot be RDFC-canonicalized without losing data, so it cannot be secured."
+    },
+    {
+      "name": "a scoped type that is an ordinary property beside a blank @id",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "type": "urn:kind"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "type": "lit",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "type": "urn:kind"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "type": "lit",
+          "name": "Alice",
+          "age": 3
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "type": "urn:kind"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQtjEoLvsXqCw__Eq4fFvAQng4CYPgTdUKruruCE8IvpBkPdPgwd_G2taB9TcaGf30XkTbG0HFIiSqEbBlZ8zD2AstTo9uRMxgDKZJ3YS18y5YQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMG9ybuXywXP2_RZmsLqzAqrehYI25rJdWrwH9d134Y_VYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbC9kZXRhaWwvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E _:c14n0 .\n_:c14n0 \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n0 \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n_:c14n0 \u003Curn:kind\u003E \u0022lit\u0022 .\n"
+    },
+    {
+      "name": "a scoped type that is an ordinary property beside a blank @id",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "type": "urn:kind"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "type": "lit",
+          "name": "Alice",
+          "age": 3
+        }
+      },
+      "mandatory": [
+        "/detail/name"
+      ],
+      "selective": [
+        "/detail/age"
+      ],
+      "securedBase": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@type",
+          "detail": {
+            "@id": "urn:detail",
+            "@context": {
+              "type": "urn:kind"
+            }
+          }
+        },
+        "@id": "urn:root",
+        "detail": {
+          "@id": "_:d",
+          "type": "lit",
+          "name": "Alice",
+          "age": 3
+        },
+        "proof": {
+          "type": "DataIntegrityProof",
+          "cryptosuite": "bbs-2023",
+          "created": "2026-12-18T00:00:00Z",
+          "verificationMethod": "did:example:issuer#bbs",
+          "proofPurpose": "assertionMethod",
+          "@context": {
+            "@vocab": "https://e.example/v#",
+            "id": "@id",
+            "type": "@type",
+            "detail": {
+              "@id": "urn:detail",
+              "@context": {
+                "type": "urn:kind"
+              }
+            }
+          },
+          "proofValue": "u2V0ChVhQtjEoLvsXqCw__Eq4fFvAQng4CYPgTdUKruruCE8IvpBkPdPgwd_G2taB9TcaGf30XkTbG0HFIiSqEbBlZ8zD2AstTo9uRMxgDKZJ3YS18y5YQIG2ci1LlUbgO6blvulYa9vOaN7ZICx7dZtzf52Jx6LMG9ybuXywXP2_RZmsLqzAqrehYI25rJdWrwH9d134Y_VYYKTvGvo9pXVJbxIrm3i4wkdhUxqKCTIGrnxFuAdZwWi6T3omD5wzZ7bAGbRneEEQSxBmXtvnC6Pr59nPv_v3HrAW9wq_uxYzF_NyaX3GPv0h_FV2T2OSao8C6uoyWiqIj1ggABEiM0RVZneImaq7zN3u_wARIjNEVWZ3iJmqu8zd7v-BbC9kZXRhaWwvbmFtZQ"
+        }
+      },
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E _:c14n0 .\n_:c14n0 \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n0 \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n_:c14n0 \u003Curn:kind\u003E \u0022lit\u0022 .\n"
+    },
+    {
+      "name": "a root whose type is an alias of @graph",
+      "canonicalizer": "built-in",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@graph"
+        },
+        "id": "_:g",
+        "type": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/type/0/name"
+      ],
+      "selective": [
+        "/type/0/age"
+      ],
+      "issuanceRefused": "The proof configuration could not be RDFC-canonicalized."
+    },
+    {
+      "name": "a root whose type is an alias of @graph",
+      "canonicalizer": "caller",
+      "document": {
+        "@context": {
+          "@vocab": "https://e.example/v#",
+          "id": "@id",
+          "type": "@graph"
+        },
+        "id": "_:g",
+        "type": [
+          {
+            "id": "urn:x",
+            "name": "Alice",
+            "age": 3
+          }
+        ]
+      },
+      "mandatory": [
+        "/type/0/name"
+      ],
+      "selective": [
+        "/type/0/age"
+      ],
+      "issuanceRefused": "The proof configuration could not be RDFC-canonicalized."
+    }
+  ]
+}

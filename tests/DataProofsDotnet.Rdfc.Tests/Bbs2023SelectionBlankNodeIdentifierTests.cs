@@ -55,6 +55,12 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
             """{"id":"urn:r","credentialSubject":{"id":"did:example:s","name":"A"}}""" },
         { "an identifier that only starts with an underscore is kept", """{"credentialSubject":{"id":"_s","name":"A","age":3}}""", ["/credentialSubject/name"],
             """{"credentialSubject":{"id":"_s","name":"A"}}""" },
+        // Without an expanded layout an id beside @id is an ordinary member, as the compact skolemizer reads it
+        // (PR #109 review 6416200686): it is copied as before and never left out.
+        { "an id beside @id is copied and kept", """{"detail":{"@id":"urn:x","id":"_:s","name":"A","age":3}}""", ["/detail/name"],
+            """{"detail":{"@id":"urn:x","id":"_:s","name":"A"}}""" },
+        { "a blank @id beside an id is left out, and the id kept", """{"detail":{"@id":"_:d","id":"_:s","name":"A","age":3}}""", ["/detail/name"],
+            """{"detail":{"id":"_:s","name":"A"}}""" },
         { "skolem identifiers are kept", """{"credentialSubject":{"id":"urn:bnid:_:s","name":"A","age":3}}""", ["/credentialSubject/name"],
             """{"credentialSubject":{"id":"urn:bnid:_:s","name":"A"}}""" },
         { "a blank and a non-blank identifier", """{"credentialSubject":{"id":"did:example:s","address":{"id":"_:a","city":"K","zip":"9"}}}""", ["/credentialSubject/address/city"],

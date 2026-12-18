@@ -348,7 +348,8 @@ internal static class JsonPointer
             if (sourceObject[keyword.Name] is { } value && !selected.ContainsKey(keyword.Name))
             {
                 selected[keyword.Name] = DeepClone(value);
-                if (keyword.Identity && value is JsonValue identifier && identifier.TryGetValue<string>(out var label)
+                if (keyword.Identity && NamesTheNode(sourceObject, keyword.Name)
+                    && value is JsonValue identifier && identifier.TryGetValue<string>(out var label)
                     && label.StartsWith("_:", StringComparison.Ordinal))
                 {
                     if (!blankIdentifiers.TryGetValue(selected, out var copied))
@@ -370,6 +371,13 @@ internal static class JsonPointer
             selected["@id"] ??= DeepClone(skolem);
         }
     }
+
+    // A node is named by its @id when it has one, as the compact skolemizer (JsonLdSkolemizer) reads it. Without an
+    // expanded layout, which resolves each member's role, an id beside @id is an ordinary member there: it is copied as
+    // before and never left out (PR #109 review 6416200686). With a layout an alias of @id cannot stand beside @id, since
+    // JSON-LD refuses colliding keywords, so the rule changes nothing there.
+    private static bool NamesTheNode(JsonObject source, string name)
+        => name == "@id" || !source.ContainsKey("@id");
 
     private static JsonNode? Step(JsonNode? node, string token) => node switch
     {
