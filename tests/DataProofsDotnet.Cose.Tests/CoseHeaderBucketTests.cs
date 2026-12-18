@@ -425,6 +425,7 @@ public sealed class CoseHeaderBucketTests
     [InlineData("crit lists an unknown label", CoseVerificationErrorCode.UnknownCriticalHeader)]
     [InlineData("alg also unprotected", CoseVerificationErrorCode.MissingAlgorithm)]
     [InlineData("protected alg unsupported", CoseVerificationErrorCode.InvalidType)]
+    [InlineData("protected alg is text", CoseVerificationErrorCode.InvalidType)]
     public async Task TypeBucketCheckOrder(string otherDefect, CoseVerificationErrorCode expected)
     {
         var writer = new CborWriter(CborConformanceMode.Lax);
@@ -445,6 +446,11 @@ public sealed class CoseHeaderBucketTests
                 writer.WriteStartMap(1);
                 writer.WriteInt64(ContentTypeLabel);
                 writer.WriteTextString("text/plain");
+                break;
+            case "protected alg is text":
+                writer.WriteStartMap(1);
+                writer.WriteInt64(AlgLabel);
+                writer.WriteTextString("EdDSA");
                 break;
             default:
                 writer.WriteStartMap(1);
