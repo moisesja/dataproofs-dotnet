@@ -50,6 +50,25 @@ public sealed record ProofVerificationOptions
     public bool RequireHolderBinding { get; init; }
 
     /// <summary>
+    /// When set, every proof must verify with a <see cref="ProofVerificationResult.Pseudonym"/> whose
+    /// <see cref="ProofVerificationResult.PseudonymContext"/> equals these bytes; a proof that otherwise verifies without
+    /// one, or with a pseudonym for another context, fails with <see cref="ProofProblemCodes.ProofVerificationError"/> and
+    /// the reason <see cref="ProofProblemCodes.PseudonymContextMismatch"/>. <see langword="null"/>, including a null array,
+    /// leaves pseudonyms unchecked; no proof carries an empty context, so an empty array matches none. The pipeline applies
+    /// it after <see cref="ExpectedPresentationHeader"/> and <see cref="RequireHolderBinding"/>. A pseudonym identifies a
+    /// holder within its context; it does not prove freshness, so combine it with <see cref="ExpectedPresentationHeader"/>
+    /// carrying a fresh challenge. The options copy the bytes when this property is set and return a new copy each time it
+    /// is read. Record equality compares the bytes.
+    /// </summary>
+    public byte[]? ExpectedPseudonymContext
+    {
+        get => _expectedPseudonymContext.Copy();
+        init => _expectedPseudonymContext = new(value);
+    }
+
+    private readonly ByteContent _expectedPseudonymContext;
+
+    /// <summary>
     /// The instant against which <c>expires</c> is evaluated. Defaults to the current
     /// UTC time; settable for deterministic testing.
     /// </summary>
