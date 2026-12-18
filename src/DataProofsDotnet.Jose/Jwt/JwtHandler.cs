@@ -85,7 +85,8 @@ public static class JwtHandler
 
         // The skew is compared with the difference of two dates, never added to or subtracted from a
         // date: any two DateTimeOffset values differ by less than TimeSpan.MaxValue, so this cannot
-        // overflow at the ends of the range, and it is the same comparison everywhere else.
+        // overflow at the ends of the range, and it gives the same result as before wherever the old
+        // sum did not overflow.
         if (claims.ExpiresAt is { } exp)
         {
             if (now - exp > skew)

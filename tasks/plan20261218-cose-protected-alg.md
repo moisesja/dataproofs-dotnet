@@ -202,12 +202,13 @@ did not throw, and the `now == exp + skew` boundary unchanged.
 ### Evidence
 
 - **Reproduced** on `1329842` and on the published `DataProofsDotnet.Jose` 2.1.0 (scratch program, identical
-  output): with `exp` at or within 60 s of 9999-12-31T23:59:59Z and the default 60 s skew, with `nbf` or `iat` at
-  or within 60 s of 0001-01-01, or with a skew of `TimeSpan.MaxValue` for any `exp`, `nbf` or `iat`,
+  output): with `exp` less than 60 s before 9999-12-31T23:59:59Z (or at it) and the default 60 s skew, with `nbf`
+  or `iat` less than 60 s after 0001-01-01 (or at it), or with a skew of `TimeSpan.MaxValue` for any `exp`, `nbf` or
+  `iat`,
   `JwtHandler.Verify` raised `ArgumentOutOfRangeException` from `exp + skew`, `nbf - skew` or `iat - skew`. Its XML
   says invalid tokens never throw.
-- **RFC 7519 §4.1.4 / §4.1.5 / §4.1.6:** `exp` "MUST be before" the current time; `nbf` "after or equal"; `iat` is a
-  NumericDate. The library's existing comparisons (`now > exp + skew`, `now < nbf - skew`, `now < iat - skew`) are
+- **RFC 7519 §4.1.4 / §4.1.5 / §4.1.6:** the current time "MUST be before" `exp`, and "MUST be after or equal to"
+  `nbf`; `iat` is a NumericDate. The library's existing comparisons (`now > exp + skew`, `now < nbf - skew`, `now < iat - skew`) are
   kept as they are; only their arithmetic changes.
 - **Precedent:** the SD-JWT `ValidityWindow` already compares differences (`notBefore - now > skew`,
   `now - expiry >= skew`). The JWT `exp` boundary (`>`) differs from the SD-JWT one (`>=`); that is a separate
@@ -365,6 +366,28 @@ did not throw, and the `now == exp + skew` boundary unchanged.
   on a decode path; `Cwt.SignAsync` writes `ToUnixTimeSeconds()` of a `DateTimeOffset`, always inside the range.
   Same-class findings outside COSE/CWT are reported to the owner.
 
+### Part 4
+
+- **Files.** `src/DataProofsDotnet.Jose/Jwt/JwtHandler.cs` (three comparisons; XML), `JwtValidationOptions.cs`
+  (XML). Tests: `tests/DataProofsDotnet.Jose.Tests/Jwt/JwtDateRangeEdgeTests.cs` (new): `exp`, `nbf` and `iat` at and
+  within 30 s of both ends, current time at 2026, `MaxValue`, `MinValue` and at +14:00, skews 0, 60 s, -1 day,
+  `TimeSpan.MaxValue` and `TimeSpan.MinValue`, each judged against the documented comparison in 128-bit ticks; the
+  boundary at the end of the range for each claim; a current time at +05:30.
+- **Revert proof** (head tests, `JwtHandler.cs` from `1329842`): 180 of 312 fail, every one with
+  `ArgumentOutOfRangeException`; the 132 that pass are the rows the old form computed without overflow, the
+  boundary rows and the offset rows, and each matches the 128-bit comparison.
+- **Differential** (scratch, mine): 20,000 checks, the same tokens, current times (including other offsets) and
+  skews (including `TimeSpan.MinValue`/`MaxValue` and random 64-bit values) against the published 2.1.0 and the head.
+  2.1.0 threw on 8,579 and the head on none; on the 11,421 where 2.1.0 returned a result, the head returned the same
+  result every time. The adversarial pass ran a larger one (141,860 verifies, 66,200 compared, no difference;
+  reported).
+- **Mutants:** each old comparison restored (24 failures each); each boundary made inclusive (2 each); `exp` and
+  `nbf` directions flipped (33, 29); the `iat` skew ignored (10); clock time instead of instants (19); a
+  `TimeSpan.MinValue` skew read as zero (32). The first seven counts are over the whole Jose project before the
+  offset and `TimeSpan.MinValue` rows were added; the last two are over the final test class.
+- **Gate** on `59e244f`: Release build `/warnaserror` 0 warnings, 0 errors; tests 6,074 passed, 0 failed, 0 skipped
+  (Jose 2,306); ac-6, ac-7 and ac-9 exit 0; all 16 samples exit 0; whitespace clean.
+
 ## Adversarial review
 
 Two independent passes, each briefed without my conclusions, in a detached worktree. Every finding below was
@@ -417,6 +440,21 @@ option sets (reported). The skew rewrite matched the old comparison wherever the
 random checks (reported). The fixes are wording and test rows, each row backed by a mutant, so there is no second
 pass.
 
+### Part 4
+
+One independent pass over `1329842..59e244f`, briefed without my conclusions. No P1 or P2, nothing security-relevant.
+
+| # | Finding | Severity | Introduced? | Disposition |
+|---|---|---|---|---|
+| 5.1 | No test used a current time in a non-zero offset or a `TimeSpan.MinValue` skew; a clock-time mutant and a MinValue-as-zero mutant survived | P3 | yes (test gap) | Rows added; both mutants fail now (19, 32) |
+| 5.2 | The plan inverted RFC 7519 §4.1.4 | P3 | yes (wording) | Fixed |
+| 5.3 | "at or within 60 s": exactly 60 s did not throw | P3 | yes (wording) | "less than 60 s" |
+| 5.4 | The plan cited a differential it did not record | P3 | yes | Recorded under Verification, Part 4 |
+| 5.5 | `ClockSkew` XML, CHANGELOG scope and a code comment were vague | P3 | yes (wording) | Narrowed |
+
+Pre-existing and left as it is: the `Verify` XML says exceptions are for null arguments; an empty `jwt` and a null
+`AllowedAlgorithms` also throw (caller misuse).
+
 ## Claim audit
 
 | Claim | Kind | Evidence | Verdict |
@@ -462,5 +500,14 @@ pass.
 | `exp` at 9999-12-31T23:59:59Z with a skew of a second or more, and `nbf` at 0001-01-01 with any positive skew, raised before; now not expired / valid | history, behaviour | skew rows (1 min, `TimeSpan.MaxValue`, `ValidationTime` at both ends) | narrowed (4.3), holds |
 | `ClockSkew` up to `TimeSpan.MaxValue` is allowed | behaviour | maximum-skew rows | holds |
 | `Cwt.SignAsync` writes every date inside the range | behaviour | own-signer test with `MinValue`/`MaxValue` dates, with and without skew | holds |
+
+### Part 4
+
+| Claim | Kind | Evidence | Verdict |
+|---|---|---|---|
+| No `ArgumentOutOfRangeException` for dates near the ends or very large skews | behaviour, contract | 300-row theory; differentials (mine and reported) | holds |
+| Results unchanged wherever the old comparison did not throw; `now == exp + skew` still valid | behaviour | differential (11,421 compared, 0 different); boundary rows pass on the base and the head | holds |
+| A negative skew narrows the window; `TimeSpan.MaxValue` turns the three checks off | behaviour | rows with -1 day and `TimeSpan.MaxValue` judged by the 128-bit comparison | holds |
+| The SD-JWT window already compares differences | fact | `ValidityWindow` source | holds |
 
 ## Review

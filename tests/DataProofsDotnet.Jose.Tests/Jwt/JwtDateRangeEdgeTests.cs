@@ -32,9 +32,9 @@ public sealed class JwtDateRangeEdgeTests
                 // The ends, and dates inside the default 60 s skew of each end.
                 foreach (long date in new[] { MaxSeconds, MaxSeconds - 30, MinSeconds, MinSeconds + 30 })
                 {
-                    foreach (string now in new[] { "2026", "MaxValue", "MinValue" })
+                    foreach (string now in new[] { "2026", "MaxValue", "MinValue", "MaxValue at +14:00", "MinValue at +14:00" })
                     {
-                        foreach (string skew in new[] { "0", "60 s (default)", "-1 day", "TimeSpan.MaxValue" })
+                        foreach (string skew in new[] { "0", "60 s (default)", "-1 day", "TimeSpan.MaxValue", "TimeSpan.MinValue" })
                         {
                             data.Add(claim, date, now, skew);
                         }
@@ -61,6 +61,8 @@ public sealed class JwtDateRangeEdgeTests
         {
             "MaxValue" => DateTimeOffset.MaxValue,
             "MinValue" => DateTimeOffset.MinValue,
+            "MaxValue at +14:00" => new DateTimeOffset(DateTime.MaxValue, TimeSpan.FromHours(14)), // 14 h before the end
+            "MinValue at +14:00" => DateTimeOffset.MinValue.ToOffset(TimeSpan.FromHours(14)),      // the same instant as MinValue
             _ => Now,
         };
         TimeSpan clockSkew = skew switch
@@ -68,6 +70,7 @@ public sealed class JwtDateRangeEdgeTests
             "0" => TimeSpan.Zero,
             "-1 day" => TimeSpan.FromDays(-1),
             "TimeSpan.MaxValue" => TimeSpan.MaxValue,
+            "TimeSpan.MinValue" => TimeSpan.MinValue,
             _ => new JwtValidationOptions().ClockSkew,
         };
 
@@ -121,6 +124,43 @@ public sealed class JwtDateRangeEdgeTests
         if (expectedCode is null)
         {
             result.IsValid.Should().BeTrue(description);
+        }
+        else
+        {
+            result.Errors.Should().ContainSingle(description).Which.Should().StartWith(expectedCode + ":", description);
+        }
+    }
+
+    /// <summary>
+    /// A current time in another offset is compared as an instant, not as clock time: at
+    /// 12:00+05:30 (06:30Z), an exp of 07:00Z is not yet reached, while an nbf or iat of 07:00Z is
+    /// 30 minutes ahead, beyond the 60 s skew; a claim of 06:00Z is past for all three.
+    /// </summary>
+    [Theory]
+    [InlineData("exp", 7, null)]
+    [InlineData("exp", 6, "EXPIRED")]
+    [InlineData("nbf", 7, "NOT_YET_VALID")]
+    [InlineData("nbf", 6, null)]
+    [InlineData("iat", 7, "ISSUED_IN_FUTURE")]
+    [InlineData("iat", 6, null)]
+    public async Task CurrentTimeInAnotherOffsetIsComparedAsAnInstant(string claim, int claimHourUtc, string? expectedCode)
+    {
+        DateTimeOffset date = new(2026, 12, 18, claimHourUtc, 0, 0, TimeSpan.Zero);
+        string jwt = await JwtHandler.SignAsync(claim switch
+        {
+            "exp" => new JwtClaims(expiresAt: date),
+            "nbf" => new JwtClaims(notBefore: date),
+            _ => new JwtClaims(issuedAt: date),
+        }, Key.Signer);
+        DateTimeOffset now = new(2026, 12, 18, 12, 0, 0, new TimeSpan(5, 30, 0));
+
+        JwtVerificationResult result = JwtHandler.Verify(
+            jwt, _ => Key.PublicJwk, new JwtValidationOptions { CurrentTime = now, ClockSkew = TimeSpan.FromSeconds(60) });
+
+        string description = $"{claim} at {claimHourUtc}:00Z, now 12:00+05:30";
+        if (expectedCode is null)
+        {
+            result.IsValid.Should().BeTrue($"{description}: {string.Join("; ", result.Errors)}");
         }
         else
         {
