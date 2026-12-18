@@ -275,6 +275,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`bbs-2023` proof values must use CBOR's deterministic encoding** (RFC 8949 §4.2.1), the encoding this library
+  writes. Every reader of a base or derived proof value, baseline or holder-binding (headers `0xd95d02` to `0xd95d05`),
+  now refuses as a malformed proof value one whose CBOR components use a longer integer or length argument than
+  needed, an indefinite-length byte string, text string or array, or label-map keys out of ascending order, and one
+  with a label above 2,147,483,647, which the serializer cannot write. A tag on a component and bytes after the
+  components array were refused before. The results are those of any malformed proof value: `PROOF_VERIFICATION_ERROR`
+  ("The proofValue is not a valid bbs-2023 derived proof." or "… base proof.") from `VerifyProof`,
+  `VerifyProofWithPresentationHeader`, both pipeline methods, `VerifyBaseProof(Async)` and
+  `VerifyHolderBindingBaseProof(Async)`; `ProofGenerationException` from `DeriveProof`, `DeriveProofById` and
+  `DeriveHolderBindingProof`; and `false` from `TryGetProofMetadata`. Every release of this library writes proof values
+  in this encoding, so its own earlier output is not refused for it; nor are the W3C test vectors for these headers or
+  the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR encoder writes another encoding must
+  write the deterministic one for its proof values to be read.
+
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
   `>= 8.25.0`, `System.Formats.Cbor` `>= 11.0.1` (Cose, Rdfc), `dotNetRdf.Core` `>= 3.5.2` and
