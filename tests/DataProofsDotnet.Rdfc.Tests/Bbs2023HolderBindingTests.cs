@@ -353,6 +353,41 @@ public sealed class Bbs2023HolderBindingTests
         }
     }
 
+    // Index lists out of ascending order, and a label map with a label the reveal does not use (Bbs2023DerivedComponentsTests).
+    [BbsFact]
+    public async Task TheDerivedVerifiersRefuseHolderBindingComponentsItsWritersNeverProduce()
+    {
+        var document = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(document);
+        var header = Derived.Decode(proof.ProofValue!).Ph;
+        var suite = Suite();
+        var pipeline = Pipeline();
+
+        suite.VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
+
+        var variants = DerivedComponentVariants.Of(proof.ProofValue!).ToList();
+        variants.Select(v => v.Message).Distinct().Should().HaveCount(3);
+        foreach (var (name, proofValue, message) in variants)
+        {
+            var changed = proof with { ProofValue = proofValue };
+            var changedDocument = CborEncodingVariants.WithProofValue(document, proofValue);
+            Bbs2023Cryptosuite.TryGetProofMetadata(proofValue, out _).Should().BeTrue(name);
+            AssertComponentRefusal(suite.VerifyProof(unsecured, changed, IssuerKey()), message, name);
+            AssertComponentRefusal(suite.VerifyProofWithPresentationHeader(unsecured, changed, IssuerKey(), header), message, name);
+            AssertComponentRefusal(pipeline.Verify(changedDocument, IssuerKey()).ProofResults.Single(), message, name);
+            AssertComponentRefusal((await pipeline.VerifyAsync(changedDocument, IssuerResolver())).ProofResults.Single(), message, name);
+        }
+
+        static void AssertComponentRefusal(ProofVerificationResult result, string message, string because)
+        {
+            result.Verified.Should().BeFalse(because);
+            var problem = result.Problems.Should().ContainSingle(because).Which;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError, because);
+            problem.Message.Should().Be(message, because);
+            problem.Reason.Should().BeNull(because);
+        }
+    }
+
     [BbsFact]
     public async Task TheHolderBindingProofsThisLibraryMakesAreDeterministic()
     {
