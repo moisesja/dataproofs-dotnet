@@ -1124,7 +1124,16 @@ public sealed class Issue36DataLossTests
         var reveal = suite.DeriveProof(secured, ["/credentialSubject/profile/nickname"], default);
 
         var profile = reveal.GetProperty("credentialSubject").GetProperty("profile");
-        profile.GetProperty("entity").GetString().Should().Be(identifier);
+        if (identifier.StartsWith("_:", StringComparison.Ordinal))
+        {
+            // Selection copies only a non-blank node identifier onto a node on the path (VC Data Integrity 1.1 §4.7.14).
+            profile.TryGetProperty("entity", out _).Should().BeFalse();
+        }
+        else
+        {
+            profile.GetProperty("entity").GetString().Should().Be(identifier);
+        }
+
         profile.GetProperty("kind").EnumerateArray().Select(type => type.GetString()).Should().Equal("Profile", "urn:example:verified");
         profile.GetProperty("nickname").GetString().Should().Be("Example profile");
         profile.TryGetProperty("size", out _).Should().BeFalse();

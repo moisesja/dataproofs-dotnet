@@ -1,0 +1,315 @@
+{
+  "basesFrom": "bases-2.1.0.json",
+  "verifiedBy": "5119a51",
+  "verdicts": [
+    {
+      "name": "subject id, select a subject claim",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject id, select a subject claim",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select a nested claim",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select a nested claim",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select the nested node whole",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n1 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#zip\u003E \u002296753\u0022 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested id, select the nested node whole",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n1 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#zip\u003E \u002296753\u0022 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject id, mandatory only",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject id, mandatory only",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested @id",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "subject and nested @id",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#city\u003E \u0022Kihei\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#address\u003E _:c14n0 .\n_:c14n2 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n2 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "an alias of @id",
+      "canonicalizer": "built-in"
+    },
+    {
+      "name": "an alias of @id",
+      "canonicalizer": "caller"
+    },
+    {
+      "name": "root id",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "root id",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "root @id",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "root @id",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "one blank node on two path nodes",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "one blank node on two path nodes",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "one blank node on a path node and in a value selected whole",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n"
+    },
+    {
+      "name": "one blank node on a path node and in a value selected whole",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#relatedTo\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n1 .\n_:c14n0 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n1 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n"
+    },
+    {
+      "name": "one blank node on two mandatory path nodes",
+      "canonicalizer": "built-in"
+    },
+    {
+      "name": "one blank node on two mandatory path nodes",
+      "canonicalizer": "caller"
+    },
+    {
+      "name": "one blank node, one of its two nodes selected",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "one blank node, one of its two nodes selected",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "a blank node label as a string value",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#note\u003E \u0022_:holder-42\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "a blank node label as a string value",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#note\u003E \u0022_:holder-42\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n"
+    },
+    {
+      "name": "one blank node in array elements",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#kind\u003E \u0022k\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n2 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n2 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "one blank node in array elements",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "_:c14n0 \u003Chttps://windsurf.grotto-networking.com/selective#kind\u003E \u0022k\u0022 .\n_:c14n1 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://www.w3.org/2018/credentials#VerifiableCredential\u003E .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#credentialSubject\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n0 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#evidence\u003E _:c14n2 .\n_:c14n1 \u003Chttps://www.w3.org/2018/credentials#issuer\u003E \u003Chttps://vc.example/issuer\u003E .\n_:c14n2 \u003Chttps://schema.org/name\u003E \u0022Alice\u0022 .\n_:c14n2 \u003Chttps://windsurf.grotto-networking.com/selective#age\u003E \u002230\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n"
+    },
+    {
+      "name": "a root without a type that holds @graph",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a root without a type that holds @graph",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a root without a type that holds an alias of @graph",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a root without a type that holds an alias of @graph",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n"
+    },
+    {
+      "name": "a typed root that holds @graph",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n"
+    },
+    {
+      "name": "a typed root that holds @graph",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n0 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n0 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n"
+    },
+    {
+      "name": "a nested graph object with a blank id",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n1 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n1 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n_:c14n0 \u003Chttps://e.example/v#claims\u003E _:c14n1 .\n"
+    },
+    {
+      "name": "a nested graph object with a blank id",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E _:c14n1 .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 _:c14n1 .\n_:c14n0 \u003Chttp://www.w3.org/1999/02/22-rdf-syntax-ns#type\u003E \u003Chttps://e.example/v#T\u003E .\n_:c14n0 \u003Chttps://e.example/v#claims\u003E _:c14n1 .\n"
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id",
+      "canonicalizer": "built-in",
+      "baseVerified": false,
+      "derivationRefused": "The base proof\u0027s BBS header does not match the document and proof configuration. The input or the issuer\u0027s mandatory selection rules may differ."
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E \u003Curn:x\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n\u003Curn:x\u003E \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id, nothing mandatory",
+      "canonicalizer": "built-in",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E \u003Curn:x\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n"
+    },
+    {
+      "name": "a scoped id that is an ordinary property beside @id, nothing mandatory",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E \u003Curn:x\u003E .\n\u003Curn:x\u003E \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n\u003Curn:x\u003E \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id beside a blank @id, and a blank id elsewhere",
+      "canonicalizer": "built-in",
+      "baseVerified": false,
+      "derivationRefused": "The base proof\u0027s BBS header does not match the document and proof configuration. The input or the issuer\u0027s mandatory selection rules may differ."
+    },
+    {
+      "name": "a scoped id beside a blank @id, and a blank id elsewhere",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:root\u003E \u003Chttps://e.example/v#other\u003E _:c14n0 .\n\u003Curn:root\u003E \u003Curn:detail\u003E _:c14n1 .\n_:c14n0 \u003Chttps://e.example/v#n\u003E \u00221\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n1 \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n1 \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n_:c14n1 \u003Curn:literal\u003E \u0022_:s\u0022 .\n"
+    },
+    {
+      "name": "a scoped id without @id",
+      "canonicalizer": "built-in"
+    },
+    {
+      "name": "a scoped id without @id",
+      "canonicalizer": "caller"
+    },
+    {
+      "name": "a scoped type that is an ordinary property beside a blank @id",
+      "canonicalizer": "built-in",
+      "baseVerified": false,
+      "derivationRefused": "The base proof\u0027s BBS header does not match the document and proof configuration. The input or the issuer\u0027s mandatory selection rules may differ."
+    },
+    {
+      "name": "a scoped type that is an ordinary property beside a blank @id",
+      "canonicalizer": "caller",
+      "baseVerified": true,
+      "revealVerified": true,
+      "revealNQuads": "\u003Curn:root\u003E \u003Curn:detail\u003E _:c14n0 .\n_:c14n0 \u003Chttps://e.example/v#age\u003E \u00223\u0022^^\u003Chttp://www.w3.org/2001/XMLSchema#integer\u003E .\n_:c14n0 \u003Chttps://e.example/v#name\u003E \u0022Alice\u0022 .\n_:c14n0 \u003Curn:kind\u003E \u0022lit\u0022 .\n"
+    },
+    {
+      "name": "a root whose type is an alias of @graph",
+      "canonicalizer": "built-in"
+    },
+    {
+      "name": "a root whose type is an alias of @graph",
+      "canonicalizer": "caller"
+    }
+  ]
+}

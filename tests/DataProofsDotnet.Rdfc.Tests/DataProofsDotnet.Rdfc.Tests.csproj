@@ -52,6 +52,7 @@
     <Content Include="../fixtures/w3c-ccg/vdl-vocab/*.jsonld" LinkBase="fixtures/w3c-ccg/vdl-vocab" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/generated/bbs-2023-holder-binding/*.json" LinkBase="fixtures/generated/bbs-2023-holder-binding" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/generated/bbs-2023-pseudonym/*.json" LinkBase="fixtures/generated/bbs-2023-pseudonym" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../fixtures/generated/bbs-2023-selection/*.json" LinkBase="fixtures/generated/bbs-2023-selection" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../fixtures/ietf/bbs-per-verifier-linkability-05/*.json" LinkBase="fixtures/ietf/bbs-per-verifier-linkability-05" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

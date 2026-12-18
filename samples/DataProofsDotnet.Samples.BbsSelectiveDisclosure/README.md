@@ -74,12 +74,13 @@ for the profile and its limitations.
 Both optional-feature sections, holder binding and pseudonyms, issue from the sample credential with its
 `credentialSubject.id` removed before signing, with no proof `id`, and with only `/issuer` mandatory; the sample checks
 that none of their presentations carries a credential, subject or proof `id`. Leaving the subject `id` out of the
-mandatory pointers is not enough. Selection keeps the identifier of every node on the path to a disclosed claim (VC Data
-Integrity 1.1 §4.7.14, createInitialSelection: "All non-blank node identifiers in the path of any JSON Pointer MUST be
-included in the selection, this includes any root document identifier"), so disclosing `gpa` alone would disclose the
-subject's `id` with it. That `id`, a credential `id` or a proof `id` would link the holder's presentations across
-verifiers whatever the holder binding or the pseudonym (BBS §6.2.3–6.2.4). The proofs keep `created`, set to midnight
-UTC so that it is coarse (BBS §6.2.4). The derived proofs still disclose how many statements the issuer signed and
+mandatory pointers is not enough. Selection keeps every identifier that is not a blank node identifier on the path to a
+disclosed claim (VC Data Integrity 1.1 §4.7.14, createInitialSelection: "All non-blank node identifiers in the path of
+any JSON Pointer MUST be included in the selection, this includes any root document identifier"), so disclosing `gpa`
+alone would disclose the subject's `id`, `did:example:abcdefgh`, with it. That `id`, a credential `id` or a proof `id`
+would link the holder's presentations across verifiers whatever the holder binding or the pseudonym (BBS
+§6.2.3–6.2.4). The proofs keep `created`, set to midnight UTC so that it is coarse (BBS §6.2.4). The derived proofs
+still disclose how many statements the issuer signed and
 which of them are revealed (BBS §6.2.1–6.2.2); see "What a pseudonym does not hide" in the repository README.
 
 `VerificationAdmission.cs` demonstrates a deliberately small credential service profile:
