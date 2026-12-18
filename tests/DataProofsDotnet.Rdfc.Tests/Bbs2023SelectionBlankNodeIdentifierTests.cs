@@ -157,7 +157,8 @@ public sealed class Bbs2023SelectionBlankNodeIdentifierTests
 
     public enum Derivation { DeriveProof, DeriveProofById, DeriveHolderBindingProof, DerivePseudonymProof, DerivePseudonymProofWithHolderBinding }
 
-    // name, document, mandatory, selective, expected reveal, and the reveal 749876e derived (proof and @context removed)
+    // name, document, mandatory, selective, expected reveal, and the reveal derived before this change (proof and @context
+    // removed): what 749876e derived through the first three derive methods and 5119a51 through all five
     private static readonly (string Name, string Document, string[] Mandatory, string[] Selective, string Expected, string Earlier)[] Shapes =
     [
         ("subject and nested id",
