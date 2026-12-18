@@ -25,6 +25,9 @@ import {
 
 const argument = name => {
   const index = process.argv.indexOf(name);
+  if(index >= 0 && process.argv[index + 1] === undefined) {
+    throw new Error(`${name} needs a value.`);
+  }
   return index < 0 ? undefined : process.argv[index + 1];
 };
 // --repo runs this copy of the script against another checkout (the CI default is the checkout holding this file).

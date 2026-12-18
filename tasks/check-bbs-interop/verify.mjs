@@ -10,6 +10,9 @@ import {createVerifyCryptosuite} from '@digitalbazaar/bbs-2023-cryptosuite';
 
 // --repo runs this copy of the script against another checkout (the CI default is the checkout holding this file).
 const repoArgument = process.argv.indexOf('--repo');
+if(repoArgument >= 0 && process.argv[repoArgument + 1] === undefined) {
+  throw new Error('--repo needs a value.');
+}
 const root = resolve(repoArgument < 0 ? fileURLToPath(new URL('../../', import.meta.url)) : process.argv[repoArgument + 1]);
 const scratch = mkdtempSync(join(tmpdir(), 'dataproofs-bbs-interop-'));
 try {

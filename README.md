@@ -19,8 +19,10 @@ are never exported — signing accepts an `ISigner`, such as one the store creat
 agreement accepts an opaque `IEcdhKey`, never raw private bytes. `bbs-2023`, whose multi-message signature no `ISigner` can
 produce, issues through a NetCrypto `ICapableKeyStore`
 (a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a `CreateHolderBindingBaseProofAsync` overload for the
-experimental holder binding); their other overloads, for a key held as bytes, are the two entry points that take raw
-private key material.
+experimental holder binding); their other overloads, for a key held as bytes, are the two signing entry points that
+take raw private key material. JOSE key agreement takes an ECDH private key as bytes through `RawEcdhKey` and
+`JoseCryptoProvider.DeriveSharedSecret`. *(Corrected 2026-12-18: this sentence called the `bbs-2023` raw-key overload
+"the one entry point" taking raw private key material, which overlooked those JOSE key-agreement APIs.)*
 
 ## Getting started
 

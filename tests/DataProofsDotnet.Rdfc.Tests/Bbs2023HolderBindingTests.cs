@@ -467,17 +467,20 @@ public sealed class Bbs2023HolderBindingTests
     [BbsTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RawKeyIssuanceRefusesAnOversizedProof(bool holderBinding)
+    public async Task RawKeyIssuanceRefusesAnOversizedProofBeforeSigning(bool holderBinding)
     {
+        // A provider that counts every BBS call and throws: the size refusal must come first (adversarial pass 3).
+        var provider = new FakeHolderBindingProvider(available: true, holderBinding: true);
         var (sk, hmac) = KeyMaterial();
         var pointers = Enumerable.Repeat("/issuer", 98_268).ToArray();
-        var suite = Suite();
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), provider);
 
         Func<Task> issue = holderBinding
             ? () => suite.CreateHolderBindingBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers, W3cCommitment())
             : () => suite.CreateBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers);
 
         await issue.Should().ThrowAsync<ProofGenerationException>().WithMessage("The bbs-2023 proofValue would exceed 1048576 characters.");
+        provider.Calls.Should().Be(0);
     }
 
     [BbsFact]
@@ -1075,6 +1078,8 @@ public sealed class Bbs2023HolderBindingTests
     {
         public int HolderBindingCalls { get; private set; }
 
+        public int Calls { get; private set; }
+
         public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
 
         public bool IsAvailable => available;
@@ -1110,10 +1115,15 @@ public sealed class Bbs2023HolderBindingTests
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
             => throw HolderAbsent();
 
-        private static BbsUnavailableException Absent() => new("The fake BBS library is absent.");
+        private BbsUnavailableException Absent()
+        {
+            Calls++;
+            return new("The fake BBS library is absent.");
+        }
 
         private BbsUnavailableException HolderAbsent()
         {
+            Calls++;
             HolderBindingCalls++;
             return new("The fake BBS library has no holder binding.");
         }
