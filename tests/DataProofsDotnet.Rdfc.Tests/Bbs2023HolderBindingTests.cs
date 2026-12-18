@@ -353,6 +353,41 @@ public sealed class Bbs2023HolderBindingTests
         }
     }
 
+    // Index lists out of ascending order, and a label map with a label the reveal does not use (Bbs2023DerivedComponentsTests).
+    [BbsFact]
+    public async Task TheDerivedVerifiersRefuseHolderBindingIndexesOutOfOrderAndUnusedLabels()
+    {
+        var document = Fx.Json("generated", "bbs-2023-holder-binding", "grotto-derived-reveal.json");
+        var (proof, unsecured) = Split(document);
+        var header = Derived.Decode(proof.ProofValue!).Ph;
+        var suite = Suite();
+        var pipeline = Pipeline();
+
+        suite.VerifyProof(unsecured, proof, IssuerKey()).Verified.Should().BeTrue();
+
+        var variants = DerivedComponentVariants.Of(proof.ProofValue!).ToList();
+        variants.Select(v => v.Message).Distinct().Should().BeEquivalentTo(DerivedComponentVariants.MessagesFor(proof.ProofValue!));
+        foreach (var (name, proofValue, message) in variants)
+        {
+            var changed = proof with { ProofValue = proofValue };
+            var changedDocument = CborEncodingVariants.WithProofValue(document, proofValue);
+            Bbs2023Cryptosuite.TryGetProofMetadata(proofValue, out _).Should().BeTrue(name);
+            AssertComponentRefusal(suite.VerifyProof(unsecured, changed, IssuerKey()), message, name);
+            AssertComponentRefusal(suite.VerifyProofWithPresentationHeader(unsecured, changed, IssuerKey(), header), message, name);
+            AssertComponentRefusal(pipeline.Verify(changedDocument, IssuerKey()).ProofResults.Single(), message, name);
+            AssertComponentRefusal((await pipeline.VerifyAsync(changedDocument, IssuerResolver())).ProofResults.Single(), message, name);
+        }
+
+        static void AssertComponentRefusal(ProofVerificationResult result, string message, string because)
+        {
+            result.Verified.Should().BeFalse(because);
+            var problem = result.Problems.Should().ContainSingle(because).Which;
+            problem.Code.Should().Be(ProofProblemCodes.ProofVerificationError, because);
+            problem.Message.Should().Be(message, because);
+            problem.Reason.Should().BeNull(because);
+        }
+    }
+
     [BbsFact]
     public async Task TheHolderBindingProofsThisLibraryMakesAreDeterministic()
     {
@@ -503,6 +538,58 @@ public sealed class Bbs2023HolderBindingTests
             License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, Pointers("licenseMandatory.json"), W3cCommitment());
 
         await act.Should().ThrowAsync<ProofGenerationException>().WithMessage($"*blind BBS signature of {length} bytes, not 80*");
+    }
+
+    // PR #104 review 6404327216 (P2): the proofValue's size depends only on inputs known before the store is called (the
+    // signature and the public key have fixed widths), so an oversized proof is refused before the store signs. With
+    // the W3C license, 98,267 copies of "/issuer" give a 1,048,568-character proofValue and 98,268 exceed 1,048,576.
+    [BbsTheory]
+    [InlineData(false, 98_268)]
+    [InlineData(true, 98_268)]
+    [InlineData(false, 98_267)]
+    [InlineData(true, 98_267)]
+    public async Task KeyStoreIssuanceRefusesAnOversizedProofBeforeTheStoreIsCalled(bool holderBinding, int pointerCount)
+    {
+        var (store, info) = await StoreWithVectorKeyAsync();
+        var (_, hmac) = KeyMaterial();
+        var pointers = Enumerable.Repeat("/issuer", pointerCount).ToArray();
+        var suite = Suite();
+
+        Task<DataIntegrityProof> Issue() => holderBinding
+            ? suite.CreateHolderBindingBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, pointers, W3cCommitment())
+            : suite.CreateBaseProofAsync(License(), LicenseOptions(), store, Alias, info.InstanceId, hmac, pointers);
+
+        if (pointerCount > 98_267)
+        {
+            await ((Func<Task>)Issue).Should().ThrowAsync<ProofGenerationException>()
+                .WithMessage("The bbs-2023 proofValue would exceed 1048576 characters.");
+            store.Calls.Should().BeEmpty();
+            return;
+        }
+
+        var proof = await Issue();
+        proof.ProofValue!.Length.Should().Be(1_048_568);
+        store.Calls.Should().Equal("GetInfoAsync(alias, instanceId)",
+            holderBinding ? nameof(ICapableKeyStore.SignBbsBlindAsync) : nameof(ICapableKeyStore.SignBbsAsync));
+    }
+
+    [BbsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawKeyIssuanceRefusesAnOversizedProofBeforeSigning(bool holderBinding)
+    {
+        // A provider that counts every BBS call and throws: the size refusal must come first (adversarial pass 3).
+        var provider = new FakeHolderBindingProvider(available: true, holderBinding: true);
+        var (sk, hmac) = KeyMaterial();
+        var pointers = Enumerable.Repeat("/issuer", 98_268).ToArray();
+        var suite = new Bbs2023Cryptosuite(new RdfcDocumentCanonicalizer(new VdlLoader()), provider);
+
+        Func<Task> issue = holderBinding
+            ? () => suite.CreateHolderBindingBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers, W3cCommitment())
+            : () => suite.CreateBaseProofAsync(License(), LicenseOptions(), sk, hmac, pointers);
+
+        await issue.Should().ThrowAsync<ProofGenerationException>().WithMessage("The bbs-2023 proofValue would exceed 1048576 characters.");
+        provider.Calls.Should().Be(0);
     }
 
     [BbsFact]
@@ -1100,6 +1187,8 @@ public sealed class Bbs2023HolderBindingTests
     {
         public int HolderBindingCalls { get; private set; }
 
+        public int Calls { get; private set; }
+
         public BbsCiphersuite Ciphersuite => BbsCiphersuite.Bls12381Sha256;
 
         public bool IsAvailable => available;
@@ -1135,10 +1224,15 @@ public sealed class Bbs2023HolderBindingTests
             IReadOnlyList<int> revealedIndices, ReadOnlySpan<byte> presentationHeader = default, ReadOnlySpan<byte> header = default)
             => throw HolderAbsent();
 
-        private static BbsUnavailableException Absent() => new("The fake BBS library is absent.");
+        private BbsUnavailableException Absent()
+        {
+            Calls++;
+            return new("The fake BBS library is absent.");
+        }
 
         private BbsUnavailableException HolderAbsent()
         {
+            Calls++;
             HolderBindingCalls++;
             return new("The fake BBS library has no holder binding.");
         }

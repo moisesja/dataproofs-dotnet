@@ -18,8 +18,11 @@ multiformats (multibase, multicodec, `Multikey`) and JCS through
 are never exported — signing accepts an `ISigner`, such as one the store creates, and JWE ECDH key
 agreement accepts an opaque `IEcdhKey`, never raw private bytes. `bbs-2023`, whose multi-message signature no `ISigner` can
 produce, issues through a NetCrypto `ICapableKeyStore`
-(a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload); its other overload, for a key held as bytes, is
-the one entry point that takes raw private key material.
+(a `Bbs2023Cryptosuite.CreateBaseProofAsync` overload, and a `CreateHolderBindingBaseProofAsync` overload for the
+experimental holder binding); their other overloads, for a key held as bytes, are the two signing entry points that
+take raw private key material. JOSE key agreement takes an ECDH private key as bytes through `RawEcdhKey` and
+`JoseCryptoProvider.DeriveSharedSecret`. *(Corrected 2026-12-18: this sentence called the `bbs-2023` raw-key overload
+"the one entry point" taking raw private key material, which overlooked those JOSE key-agreement APIs.)*
 
 ## Getting started
 
@@ -202,8 +205,13 @@ using var issuance = bbs.CreateHolderBindingCommitment(secret);
 var proof = await suite.CreateHolderBindingBaseProofAsync(document, options, issuerKey, hmacKey, mandatory,
     issuance.CommitmentWithProof);
 
-// Holder: check the received credential with its own state, then present.
+// Holder: check the received credential with its own state; present only a credential that verifies.
 var check = suite.VerifyHolderBindingBaseProof(credential, trustedIssuerKey, issuance);
+if (!check.Verified)
+{
+    throw new InvalidOperationException("The credential does not verify with the trusted issuer key and this holder state.");
+}
+
 var reveal = suite.DeriveHolderBindingProof(credential, selective, challenge, issuance);
 
 // Verifier: require holder binding and a fresh presentation header.
@@ -335,6 +343,16 @@ takes an optional proof `id` and selects among base proofs of its handle's featu
 verifiers refuse a pseudonym base proof, the verifiers with the reason `UNEXPECTED_BBS_FEATURE`. `TryGetProofMetadata`
 reports the feature. The pinned cross-check in `tasks/check-bbs-interop` verifies .NET presentations of both features
 with an independent draft-05 implementation, and presentations from that implementation here.
+
+## COSE message identity
+
+A COSE_Sign1 message's, a CWT's or a VC-COSE envelope's bytes are not unique to its content. For example, RFC 9052 §9
+restricts the encoding of the signed structure (the Sig_structure of RFC 9052 §4.4: the protected header, the external
+AAD and the payload) only, so the rest of a message (its tags, the outer array, the unprotected header and the length
+and chunking of its byte strings) has more than one encoding. To deduplicate or cache messages, key on decoded signed
+values (the payload and the protected header values; for a CWT, claims such as the issuer and `cti`, RFC 8392 §3.1.7),
+not on the token bytes, the signature or the unprotected header. A cached verification result also depends on the
+verification key and the external AAD.
 
 ## Native AOT and trimming
 

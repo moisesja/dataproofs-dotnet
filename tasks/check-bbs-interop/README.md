@@ -54,7 +54,8 @@ base and `0xd95d07`/`0xd95d09` derived proof values itself. The `HolderBindingPe
   changed claim and with another expected context. `--write-fixture <dir>` saves both reveals; the committed copies are
   `grotto-derived-reveal.json` and `grotto-derived-reveal-hb.json` in that directory.
 
-`--repo <checkout>` runs a copy of any of the three scripts, with its own `node_modules`, against another checkout.
+`--repo <checkout>` runs a copy of any of the three scripts, with its own `node_modules`, against another checkout; a
+relative path is resolved against the current directory.
 
 The checked-in lockfile pins the development-only oracle dependencies; they are not runtime NuGet
 dependencies. CI runs this check in the existing `ac-1` job. The reverse verification direction uses the committed W3C `derivedRevealDocument.json`

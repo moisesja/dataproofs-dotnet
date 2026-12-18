@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Documentation: COSE message identity.** The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the
+  README and PRD FR-19 now say that a message's bytes are not unique to its content (for example, RFC 9052 §9 restricts
+  the encoding of the signed structure only), and that callers that deduplicate or cache messages should key on decoded
+  signed values (the payload and the protected header values; for a CWT, claims such as the issuer and `cti`, RFC 8392
+  §3.1.7), not on the token bytes, the signature or the unprotected header. No behaviour changes.
+  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+
 - **Experimental: `bbs-2023` anonymous holder binding** (diagnostic `DPD0001`), the W3C optional feature that binds a
   credential to a secret only the holder knows, on the Blind BBS draft-05 profile
   (`draft-irtf-cfrg-bbs-blind-signatures-05`, BLS12-381-SHA-256, `BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_`)
@@ -132,6 +139,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #75](https://github.com/moisesja/dataproofs-dotnet/issues/75)
 
 ### Fixed
+
+- `bbs-2023` issuance with a key store (`CreateBaseProofAsync`, since 2.1.0) asked the store to sign a base proof whose
+  `proofValue` would exceed the 1 MiB limit, then refused it. The size depends only on inputs known before signing, so
+  every base-proof overload, raw-key and key-store, and the experimental holder-binding ones, now refuses such a proof
+  with the same `ProofGenerationException` before it signs or calls the store. A proof that fits is unchanged.
+  [PR #104](https://github.com/moisesja/dataproofs-dotnet/pull/104)
 
 - COSE protected and unprotected headers and CWT claims reject invalid UTF-8
   in CBOR text, including text in skipped values. Verification reports
@@ -329,6 +342,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headers `0xd95d02` to `0xd95d05` and the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR
   encoder writes another encoding must write the deterministic one for its proof values to be read.
   [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+
+- **`bbs-2023` derived proofs must list their indexes in ascending order and label exactly the reveal's blank nodes.**
+  Derived verification
+  (`VerifyProof`, `VerifyProofWithPresentationHeader` and both pipeline methods, baseline and holder-binding) now
+  refuses with `PROOF_VERIFICATION_ERROR` a proof value whose mandatory or selective indexes are not in ascending order
+  ("The derived proof's mandatory indexes are not in ascending order.", or "selective"), or whose label map has a label
+  the reveal document does not use ("The derived proof's label map has a label the reveal document does not use.").
+  VC Data Integrity 1.1 §4.4.3 CreateDisclosureData builds both index lists in ascending order and the label map from
+  the reveal's canonical blank-node labels, one entry for each, and so do this library's derivation in 2.0.0 and later
+  and `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1, so their reveals are not refused. A repeated index, and a label map
+  that misses a label of the reveal, keep their earlier messages. `TryGetProofMetadata` still reads such a value; it
+  verifies nothing. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`

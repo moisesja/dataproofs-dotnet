@@ -52,7 +52,8 @@ namespace DataProofsDotnet.Rdfc.DataIntegrity;
 /// (<see cref="ICapableKeyStore.SignBbsAsync"/>), and takes no private-key bytes. The
 /// <see cref="CreateBaseProofAsync(JsonElement, DataIntegrityProof, ReadOnlyMemory{byte}, ReadOnlyMemory{byte}, IReadOnlyList{string}, CancellationToken)"/> overload takes the key as bytes; for the same key and inputs both produce
 /// the same <c>proofValue</c>.
-/// Derivation and verification use only public material.
+/// Baseline derivation and verification use only public material; holder-binding derivation and the holder's base
+/// verification also use the holder's NetCrypto state (<see cref="DeriveHolderBindingProof"/>).
 /// </para>
 /// <para>
 /// <b>Mandatory-disclosure binding.</b> The W3C suite binds the mandatory group into the BBS
@@ -1125,7 +1126,11 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             RequireHolderBindingMessageCount(mandatory.NonMatching.Count, request.Feature);
         }
 
-        return ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+        // Every base-proof entry point prepares its input here, before it signs or calls a key store, so a proof that
+        // could never be returned for its size is refused before any signing work (PR #104 review 6404327216).
+        var input = ComputeBaseProofInput(proofConfig, mandatory, transformed.Contexts);
+        Bbs2023ProofValue.RequireBaseProofFits(input.BbsHeader, request.HmacKey, request.MandatoryPointers, request.Feature);
+        return input;
     }
 
     internal static void RequireHolderBindingMessageCount(int messageCount, Bbs2023Feature feature = Bbs2023Feature.HolderBinding)
@@ -2658,14 +2663,16 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
 
     // createVerifyData: canonicalize the reveal document as given (its blank nodes get c14n labels),
     // relabel through the derived proof's label map, sort, and split by the mandatory indexes. The
-    // reveal is never skolemized: it is canonicalized exactly as a reference verifier would.
+    // reveal is never skolemized: it is canonicalized exactly as a reference verifier would. Every derived
+    // proof of every feature is checked here against its reveal.
     private VerifyData CreateVerifyData(JsonElement revealDocument, Bbs2023ProofValue.DerivedProofComponents components)
     {
         var canonical = CanonicalNQuadLines(revealDocument, verifying: true);
+        var labels = BlankNodeLabels.LabelsOf(canonical);
 
         // Every blank node of the reveal must be in the holder's label map; an unmapped label would
         // keep its c14n name and could never match a signed message.
-        if (BlankNodeLabels.LabelsOf(canonical).Any(label => !components.LabelMap.ContainsKey(label)))
+        if (labels.Any(label => !components.LabelMap.ContainsKey(label)))
         {
             return new VerifyData([], [], "The derived proof's label map does not cover the reveal document.");
         }
@@ -2695,7 +2702,39 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             return new VerifyData([], [], "The number of disclosed non-mandatory statements does not equal the number of selective indexes.");
         }
 
+        // The components as their writers build them (VC Data Integrity 1.1 §4.4.3 CreateDisclosureData steps 6–11 and
+        // 13–15): both index lists in ascending order, and a label map from the canonical blank-node identifiers of the
+        // reveal, one entry for each and no other. Any other order, and any other set of labels, is refused. These run after
+        // the checks above, so a value those refuse keeps their message.
+        if (!IsAscending(components.MandatoryIndexes))
+        {
+            return new VerifyData([], [], "The derived proof's mandatory indexes are not in ascending order.");
+        }
+
+        if (!IsAscending(components.SelectiveIndexes))
+        {
+            return new VerifyData([], [], "The derived proof's selective indexes are not in ascending order.");
+        }
+
+        if (components.LabelMap.Count != labels.Count)
+        {
+            return new VerifyData([], [], "The derived proof's label map has a label the reveal document does not use.");
+        }
+
         return new VerifyData(mandatory, nonMandatory, null);
+    }
+
+    private static bool IsAscending(IReadOnlyList<int> indexes)
+    {
+        for (var i = 1; i < indexes.Count; i++)
+        {
+            if (indexes[i - 1] >= indexes[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Skolem ids are urn:bnid: IRIs that deskolemization reads back as blank nodes, so the issuer's
