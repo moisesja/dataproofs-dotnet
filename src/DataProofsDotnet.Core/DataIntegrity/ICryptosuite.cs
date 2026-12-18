@@ -67,7 +67,9 @@ public interface ICryptosuite
     /// document as given even if its document is disposed or its memory changes during the call; a document disposed
     /// before or during the copy is a failed result (PR #62).</param>
     /// <param name="proof">The proof under verification. The suites this library ships verify a copy, which a result
-    /// reached after the copy carries.</param>
+    /// reached after the copy carries. The JCS suites hash this model's serialization when called here, which omits
+    /// every member that is not set; through <see cref="DataIntegrityProofPipeline"/> they hash the proof as the secured
+    /// document carries it instead (issue #100).</param>
     /// <param name="publicKey">The verification key material.</param>
     ProofVerificationResult VerifyProof(
         JsonElement unsecuredDocument,

@@ -1692,6 +1692,18 @@ public sealed class Bbs2023Cryptosuite : ICryptosuite
             throw new ProofGenerationException("The base proof could not be parsed.");
         }
 
+        // What the pipeline refuses when it reads a proof, derivation refuses too: the model reads a null member as
+        // unset and supplies a missing type, so derivation would not see either (issue #100).
+        if (JsonInputCheck.NullProofMember(proofElement, RdfcJson.ProofTypeInfo) is { } nullMember)
+        {
+            throw new ProofGenerationException($"The base proof member '{nullMember}' is null.");
+        }
+
+        if (!proofElement.TryGetProperty("type", out _))
+        {
+            throw new ProofGenerationException("The base proof carries no type.");
+        }
+
         var unsecured = JsonObject.Create(securedDocument)!;
         unsecured.Remove("proof");
         return (proof, JsonSerializer.SerializeToElement(unsecured, RdfcJson.JsonObjectTypeInfo));

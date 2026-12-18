@@ -55,9 +55,9 @@ such input instead of signing less than the document says (VC Data Integrity 1.0
   JCS variant, and it reports `PROOF_VERIFICATION_ERROR` or `PROOF_TRANSFORMATION_ERROR`.
 
 Legacy RDFC verification uses the document's context when present. An explicit proof context
-must match it as JSON. A proof without a context inherits the document's. The pipeline reads a
-JSON null proof context as absent. When the document has no `@context` member, the proof can supply
-its own.
+must match it as JSON. A proof without a context inherits the document's. The pipeline refuses a
+proof whose `@context` is JSON null, as it refuses any modeled proof member that is null (issue #100). When the
+document has no `@context` member, the proof can supply its own.
 
 Typical causes:
 

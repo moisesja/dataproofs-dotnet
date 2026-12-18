@@ -132,7 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Legacy RDFC verification now refuses a proof whose explicit `@context` differs from the
   document's. It accepts a proof with no `@context`, which inherits the document's, and a
   proof whose `@context` equals the document's as JSON. When the document has no `@context`
-  member, the proof's own is used. The pipeline reads a JSON null proof context as absent. The
+  member, the proof's own is used. The pipeline refuses a proof whose `@context` is JSON null
+  (issue #100, under *Security*). The
   RDFC signing input already took the document's context, so a proof that verified before this
   change and is now refused for a conflicting context verifies with the same `proofValue` once
   its `@context` is removed or set to the document's, unless a later proof in a chain signed
@@ -230,6 +231,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verification reasons. Point validation adds work at import. Resolvers can reuse validated `PublicKeyMaterial` while the
   resolved key remains current.
   [Issue #76](https://github.com/moisesja/dataproofs-dotnet/issues/76)
+
+- `bbs-2023` derivation (`DeriveProof`, `DeriveProofById`) refuses a base proof that the pipeline would refuse when it
+  reads it: one whose modeled member is JSON `null` ("The base proof member '<name>' is null."), and one with no
+  `type` member ("The base proof carries no type."), with `ProofGenerationException`. It read the base proof through
+  the model. So a base proof without `type`, with a null in place of its `@context`, or with a null added where it
+  had no `created`, `expires`, `challenge`, `domain`, `nonce`, `previousProof` or (through `DeriveProof`) `id`,
+  derived a proof that verifies. A null in place of a signed `created`, `expires`, `challenge`,
+  `domain`, `nonce`, `previousProof`, `type`, `verificationMethod`, `proofPurpose`, `proofValue` or (through
+  `DeriveProof`) `id` was already refused, with another message; it now reports the null member. A null `cryptosuite`,
+  and under `DeriveProofById` a null `id`, still fail base-proof selection first, with its message.
+  [Issue #100](https://github.com/moisesja/dataproofs-dotnet/issues/100)
+
+- The legacy suites refuse, with `ProofGenerationException`, to create a proof that would carry a modeled member as
+  JSON `null`. The JCS variant wrote a caller's `Context` whose value is JSON `null` as `"@context": null`, a proof
+  the pipeline now refuses (under *Security*). Its signing input strips null members, so the proof had verified.
+  [Issue #100](https://github.com/moisesja/dataproofs-dotnet/issues/100)
 
 ### Changed
 
@@ -492,6 +509,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The dependency upgrade alone retains this library's issuance and derivation checks for
     all-mandatory credentials and mandatory-only disclosures, respectively.
     [Issue #70](https://github.com/moisesja/dataproofs-dotnet/issues/70)
+
+- **The JCS suites verify the proof as received.** Through `DataIntegrityProofPipeline`, `eddsa-jcs-2022` and
+  `ecdsa-jcs-2019` hashed a re-serialization of the `DataIntegrityProof` read from a proof, not the proof with only
+  `proofValue` removed (VC DI EdDSA and ECDSA Cryptosuites v1.0, §3.3.2 step 2 and §3.3.5). The model does not write
+  back a member that was null in the received proof. So anyone could add `"id": null`, `"created": null`, `"expires": null`, `"challenge": null`,
+  `"domain": null`, `"nonce": null`, `"previousProof": null` or `"@context": null` to a signed proof that lacked the
+  member, without the key, and `Verify` and `VerifyAsync` still reported the proof verified. A conforming verifier
+  rejects it. The signed document and the signed proof options could not be changed this way. Every release from 1.0.0
+  through 2.1.0 is affected, and the 0.1.0 previews: a reproduction against the published 1.0.0 and 2.1.0 packages
+  shows it for both suites, and every release tag carries the same code. The JCS suites now hash the proof
+  object as the secured document carries it, without its `proofValue`. `ICryptosuite.VerifyProof` called directly
+  takes a model and hashes its serialization, as before, so read proofs from JSON through the pipeline.
+  [Issue #100](https://github.com/moisesja/dataproofs-dotnet/issues/100)
+  - **A proof member that is JSON `null` is refused.** `Verify` and `VerifyAsync`, and
+    `Bbs2023Cryptosuite.VerifyBaseProof` and `VerifyBaseProofAsync`, which run the pipeline, report a proof whose
+    `id`, `type`, `cryptosuite`, `created`, `expires`, `verificationMethod`, `proofPurpose`, `challenge`, `domain`,
+    `nonce`, `previousProof`, `@context` or `proofValue` is JSON `null` as `PROOF_VERIFICATION_ERROR`, with the message
+    "The proof member '<name>' is null.", for every suite, even when its signer signed the `null`. VC DI 1.0 §2.1
+    gives none of these members a null value, apart from `@context`, which it does not define for a proof. A null
+    `@context` is refused with them: the model reads it as absent, where the JCS suites' Verify Proof step 4 reads it
+    as present. The proof's verification method is not resolved. A check that refused the proof before keeps its
+    result: a missing or null `type`, `verificationMethod` or `proofPurpose`; a `proofPurpose`, `domain` or
+    `challenge` that does not match the verifier's expectation; a malformed or reached `expires`; an unsupported
+    suite. Extension members may still be null.
+  - **Accept-set narrowing.** Through the pipeline, the RDFC suites, `bbs-2023` and the legacy suites' RDFC variant
+    verified a proof with a null `id` added where it had none, which JSON-LD expansion refuses (JSON-LD 1.1 Processing
+    Algorithms and API, Expansion Algorithm step 13.4.3.1). They also verified a null added where the proof had no
+    `created`, `expires`, `challenge`, `domain`, `nonce` or `previousProof`, and a null in place of the proof's
+    `@context`; the legacy suites, whose proofs carry no `cryptosuite`, also verified a null `cryptosuite` added. The
+    legacy JCS variant, which strips null members before it signs, as zcap-dotnet does, verified a null added where
+    the proof had no `id`, `cryptosuite`, `created`, `expires`, `challenge`, `domain`, `nonce`, `previousProof` or
+    `@context`, and it still accepts null extension members and null document members. Through the pipeline every
+    suite now refuses a null modeled member, under VC DI 1.0 §2.1 and §1.3; a suite called directly receives a model,
+    which does not carry the received JSON. No suite in this library creates a proof with a null modeled member,
+    except that the legacy JCS variant wrote a caller's `Context` whose value is JSON `null` as `"@context": null`.
+    The pipeline now refuses such a proof; reissue it without that `Context`. The legacy JCS variant now refuses those
+    options (under *Fixed*). A proof from elsewhere that carries a null modeled member must be reissued without it.
 
 ## [2.1.0] - 2026-11-22
 

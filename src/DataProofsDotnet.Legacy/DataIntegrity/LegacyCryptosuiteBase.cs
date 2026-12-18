@@ -260,6 +260,15 @@ internal abstract class LegacyCryptosuiteBase : ICryptosuite
             throw new ProofGenerationException(mismatch);
         }
 
+        // The pipeline refuses a proof member that is JSON null (issue #100). The JCS variant emits the caller's @context
+        // as given, so a Context whose value is JSON null would be written as "@context":null. Its signing input
+        // strips null members, which is why nothing else noticed.
+        if (JsonInputCheck.NullProofMember(
+            JsonSerializer.SerializeToElement(wireProof, LegacyJson.ProofTypeInfo), LegacyJson.ProofTypeInfo) is { } nullMember)
+        {
+            throw new ProofGenerationException($"The proof member '{nullMember}' would be null, which verification refuses.");
+        }
+
         var rawSignature = await signer.SignAsync(signingInput, cancellationToken).ConfigureAwait(false);
         var signature = NormalizeSignature(rawSignature, keyType)
             ?? throw new ProofGenerationException("The signer returned a signature in an unrecognized encoding.");

@@ -13,9 +13,16 @@ namespace DataProofsDotnet.DataIntegrity;
 /// The proof carries the document's <c>@context</c> (Create Proof step 2). For a document without one, proof
 /// options that carry an <c>@context</c> are refused with <see cref="ProofGenerationException"/>: the proof would
 /// keep the options' <c>@context</c>, which Verify Proof step 4.1 refuses because the document's does not start with it.
-/// A document whose <c>@context</c> is JSON <c>null</c> is refused too: a proof read back from JSON cannot carry it.
+/// A document whose <c>@context</c> is JSON <c>null</c> is refused too: verification refuses a proof whose <c>@context</c>
+/// is null.
+/// <para>
+/// Through <see cref="DataIntegrityProofPipeline"/>, verification hashes the proof as the secured document carries it,
+/// without its <c>proofValue</c> (Verify Proof step 2), and the pipeline refuses a proof whose modeled member is JSON
+/// <c>null</c> (issue #100). <see cref="VerifyProof"/> called directly takes a <see cref="DataIntegrityProof"/> and
+/// hashes that model's serialization, which omits every member that is not set.
+/// </para>
 /// </remarks>
-public sealed class EddsaJcs2022Cryptosuite : ICryptosuite
+public sealed class EddsaJcs2022Cryptosuite : ICryptosuite, IReceivedProofVerifier
 {
     /// <summary>The cryptosuite identifier, <c>eddsa-jcs-2022</c>.</summary>
     public const string CryptosuiteName = "eddsa-jcs-2022";
@@ -39,6 +46,14 @@ public sealed class EddsaJcs2022Cryptosuite : ICryptosuite
         DataIntegrityProof proof,
         PublicKeyMaterial publicKey)
         => _engine.VerifyProof(unsecuredDocument, proof, publicKey);
+
+    // The pipeline's path: the proof as the secured document carries it is what is hashed (issue #100).
+    ProofVerificationResult IReceivedProofVerifier.VerifyReceivedProof(
+        System.Text.Json.JsonElement unsecuredDocument,
+        DataIntegrityProof proof,
+        System.Text.Json.JsonElement receivedProof,
+        PublicKeyMaterial publicKey)
+        => _engine.VerifyProof(unsecuredDocument, proof, receivedProof, publicKey);
 
     private sealed class Engine : JcsCryptosuite
     {

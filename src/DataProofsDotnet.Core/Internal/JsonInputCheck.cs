@@ -306,6 +306,38 @@ internal static class JsonInputCheck
         return RequireValid(element, what, maxDepth);
     }
 
+    /// <summary>
+    /// The name of the first member of <paramref name="proof"/> that <see cref="DataIntegrityProof"/> models and whose
+    /// value is JSON <c>null</c>, or <c>null</c> when there is none (issue #100). The model reads such a member as
+    /// unset and does not write it back, so without this check a proof carrying one would be checked as if the member
+    /// were unset, and a suite that hashes the model would hash the proof without it.
+    /// VC Data Integrity 1.0 §2.1 gives none of these members a null value, apart from a proof's <c>@context</c>, which it
+    /// does not define. Extension members may be null. The names
+    /// come from source-generated metadata, without reflection, so the returned name is always one of the model's own.
+    /// </summary>
+    /// <param name="proof">A proof object as read from JSON.</param>
+    /// <param name="typeInfo">The package's metadata for <see cref="DataIntegrityProof"/>.</param>
+    public static string? NullProofMember(JsonElement proof, JsonTypeInfo<DataIntegrityProof> typeInfo)
+    {
+        foreach (var member in proof.EnumerateObject())
+        {
+            if (member.Value.ValueKind != JsonValueKind.Null)
+            {
+                continue;
+            }
+
+            foreach (var property in typeInfo.Properties)
+            {
+                if (!property.IsExtensionData && member.NameEquals(property.Name))
+                {
+                    return property.Name;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static string? FindProblem(JsonElement element, int maxDepth, out bool lenient)
     {
         lenient = false;

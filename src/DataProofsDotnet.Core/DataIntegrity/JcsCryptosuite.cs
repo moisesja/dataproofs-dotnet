@@ -120,8 +120,8 @@ internal abstract class JcsCryptosuite : ICryptosuite
                 "The proof options carry an @context but the document to secure has none, so the proof would not verify.");
         }
 
-        // A JSON null @context would be signed as "@context":null, but a proof read back from JSON has no @context,
-        // so the verifier hashes a configuration without one (PR #62 review).
+        // A JSON null @context would be signed as "@context":null, a proof member the pipeline refuses when it reads the
+        // proof (PR #62 review; issue #100).
         if (hasContext && documentContext.ValueKind == JsonValueKind.Null)
         {
             throw new ProofGenerationException(
@@ -170,6 +170,22 @@ internal abstract class JcsCryptosuite : ICryptosuite
     public ProofVerificationResult VerifyProof(
         JsonElement unsecuredDocument,
         DataIntegrityProof proof,
+        PublicKeyMaterial publicKey)
+        => VerifyProof(unsecuredDocument, proof, receivedProof: null, publicKey);
+
+    /// <summary>
+    /// Verifies a proof. The proof configuration hashed is <paramref name="receivedProof"/> with its
+    /// <c>proofValue</c> member removed, as Verify Proof step 2 reads (issue #100); without one, the model's own
+    /// serialization stands for it, because the model is then the proof that was received.
+    /// </summary>
+    /// <param name="unsecuredDocument">The secured document without its proof.</param>
+    /// <param name="proof">The proof model: its members are checked.</param>
+    /// <param name="receivedProof">The proof object the pipeline read <paramref name="proof"/> from, or <c>null</c>.</param>
+    /// <param name="publicKey">The verification key material.</param>
+    internal ProofVerificationResult VerifyProof(
+        JsonElement unsecuredDocument,
+        DataIntegrityProof proof,
+        JsonElement? receivedProof,
         PublicKeyMaterial publicKey)
     {
         ArgumentNullException.ThrowIfNull(proof);
@@ -271,13 +287,19 @@ internal abstract class JcsCryptosuite : ICryptosuite
                 }
             }
 
+            // Verify Proof step 2: "a copy of securedDocument.proof with proofValue removed", hashed as received. The
+            // model does not write back a member that was null in the JSON it was read from, so a re-serialized model
+            // would drop members the received proof carries (issue #100). The pipeline refuses a null modeled member before this; this keeps every other member
+            // exactly as received.
+            var proofConfig = receivedProof is { } received
+                ? WithoutProofValue(received)
+                : JsonSerializer.SerializeToElement(proof with { ProofValue = null }, DataProofsJsonOptions.ProofTypeInfo);
+
             byte[] canonicalProofConfig;
             byte[] canonicalDocument;
             try
             {
-                var proofConfig = proof with { ProofValue = null };
-                canonicalProofConfig = JcsCanonicalizer.Canonicalize(
-                    JsonSerializer.SerializeToElement(proofConfig, DataProofsJsonOptions.ProofTypeInfo));
+                canonicalProofConfig = JcsCanonicalizer.Canonicalize(proofConfig);
                 canonicalDocument = JcsCanonicalizer.Canonicalize(documentToCanonicalize);
             }
             catch (JcsFormatException)
@@ -301,6 +323,15 @@ internal abstract class JcsCryptosuite : ICryptosuite
                 ProofProblemCodes.ProofVerificationError,
                 $"Verification failed unexpectedly ({ex.GetType().Name}).", proof);
         }
+    }
+
+    // The received proof object without its proofValue member, every other member as received. An element, never a
+    // node, goes to the canonicalizer (issue #27).
+    private static JsonElement WithoutProofValue(JsonElement receivedProof)
+    {
+        var proofOptions = JsonObject.Create(receivedProof)!;
+        proofOptions.Remove("proofValue");
+        return JsonSerializer.SerializeToElement(proofOptions, DataProofsJsonOptions.JsonObjectTypeInfo);
     }
 
     /// <summary>
