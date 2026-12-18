@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Documentation: `bbs-2023` presentation identity.** The XML docs of `Bbs2023Cryptosuite.VerifyProof` and
+  `VerifyProofWithPresentationHeader`, the README and PRD FR-12 now say that neither a derived proof's `proofValue` nor the
+  reveal document's bytes identify a presentation: the reveal document is verified through its RDFC-1.0 canonical form, so
+  many JSON serializations of one reveal are equivalent; a derived proof's components are not determined uniquely by the
+  reveal in every case; and each derivation generates a fresh BBS proof. To recognize a presentation again, or to detect
+  a repeated one, require a verifier-chosen presentation header, a fresh nonce for each request
+  (`ProofVerificationOptions.ExpectedPresentationHeader` or `VerifyProofWithPresentationHeader`), and use that header
+  and the verified content. A verification result applies only to exactly the same inputs; otherwise verify again. No
+  behaviour changes. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+
+- **Documentation: COSE message identity.** The XML docs of `CoseSign1.Verify`, `Cwt.Verify` and `VcCose.Verify`, the
+  README and PRD FR-19 now give two separate statements. Deduplication: after a message has verified, identify it by its
+  decoded signed values (the payload and the protected header values; for a CWT, the issuer and `cti`, RFC 8392 §3.1.7),
+  not by its bytes, which are not unique to its content (for example, RFC 9052 §9 restricts the encoding of the signed
+  structure only). Reusing a verification result: a result applies only to exactly the same verification inputs (the
+  same encoded message, signature included; the same key type and key; for `CoseSign1.Verify`, the same external AAD and
+  detached payload), and a CWT's `exp` and `nbf`, with the clock skew, must be checked again on each use; otherwise
+  verify again. No behaviour changes.
+  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+
 - **Experimental: `bbs-2023` anonymous holder binding** (diagnostic `DPD0001`), the W3C optional feature that binds a
   credential to a secret only the holder knows, on the Blind BBS draft-05 profile
   (`draft-irtf-cfrg-bbs-blind-signatures-05`, BLS12-381-SHA-256, `BBS_BLS12381G1_XMD:SHA-256_SSWU_RO_BLIND_H2G_HM2S_`)
@@ -281,6 +301,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Issue #100](https://github.com/moisesja/dataproofs-dotnet/issues/100)
 
 ### Changed
+
+- **`bbs-2023` proof values must use CBOR's deterministic encoding** (RFC 8949 §4.2.1), the encoding this library
+  writes. Every reader of a base or derived proof value, baseline or holder-binding (headers `0xd95d02` to `0xd95d05`),
+  now refuses as a malformed proof value one whose CBOR components use a longer integer or length argument than
+  needed, an indefinite-length byte string, text string, array or map, or label-map keys out of ascending order, and one
+  with a label above 2,147,483,647, which the serializer cannot write. A tag on a component, an indefinite-length
+  components array and bytes after the components array were refused before. The results are those of any malformed proof value: `PROOF_VERIFICATION_ERROR`
+  ("The proofValue is not a valid bbs-2023 derived proof." or "… base proof.") from `VerifyProof`,
+  `VerifyProofWithPresentationHeader`, both pipeline methods, `VerifyBaseProof(Async)` and
+  `VerifyHolderBindingBaseProof(Async)`; `ProofGenerationException` from `DeriveProof`, `DeriveProofById` and
+  `DeriveHolderBindingProof`; and `false` from `TryGetProofMetadata`. Proof values written by every release of this
+  library are in this encoding, so its own earlier output is not refused for it, and so are the W3C test vectors for
+  these headers and the proof values `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1 writes. An issuer or holder whose CBOR
+  encoder writes another encoding must write the deterministic one for its proof values to be read.
+  [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
+
+- **`bbs-2023` derived proofs must list their indexes in ascending order and label exactly the reveal's blank nodes.**
+  Derived verification
+  (`VerifyProof`, `VerifyProofWithPresentationHeader` and both pipeline methods, baseline and holder-binding) now
+  refuses with `PROOF_VERIFICATION_ERROR` a proof value whose mandatory or selective indexes are not in ascending order
+  ("The derived proof's mandatory indexes are not in ascending order.", or "selective"), or whose label map has a label
+  the reveal document does not use ("The derived proof's label map has a label the reveal document does not use.").
+  VC Data Integrity 1.1 §4.4.3 CreateDisclosureData builds both index lists in ascending order and the label map from
+  the reveal's canonical blank-node labels, one entry for each, and so do this library's derivation in 2.0.0 and later
+  and `@digitalbazaar/bbs-2023-cryptosuite` 2.0.1, so their reveals are not refused. A repeated index, and a label map
+  that misses a label of the reveal, keep their earlier messages. `TryGetProofMetadata` still reads such a value; it
+  verifies nothing. [PR #105](https://github.com/moisesja/dataproofs-dotnet/pull/105)
 
 - **NetCrypto 2.0.0, NetCid 1.7.0 and the newest stable release of every other dependency.** The
   packages now declare NetCrypto `>= 2.0.0`, NetCid `>= 1.7.0`, `Microsoft.IdentityModel.Tokens`
