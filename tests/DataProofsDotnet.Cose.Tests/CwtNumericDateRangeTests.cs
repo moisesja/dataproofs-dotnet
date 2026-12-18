@@ -87,13 +87,21 @@ public sealed class CwtNumericDateRangeTests
                 data.Add(claimKey, "float min", MinSeconds * 1000);
                 data.Add(claimKey, "float max - 0.5", (MaxSeconds * 1000) - 500);
                 data.Add(claimKey, "float min + 0.5", (MinSeconds * 1000) + 500);
+
+                // 1/512 s is 1.953125 ms, exactly representable: truncation toward zero gives ±1 ms,
+                // where rounding would give ±2 ms.
+                data.Add(claimKey, "float +1/512", 1);
+                data.Add(claimKey, "float -1/512", -1);
             }
 
             return data;
         }
     }
 
-    /// <summary>The last accepted value at each end, in both encodings, decodes to the exact instant.</summary>
+    /// <summary>
+    /// The last accepted value at each end, in both encodings, decodes to the exact instant, and a
+    /// fraction of a millisecond is truncated toward zero.
+    /// </summary>
     [Theory]
     [MemberData(nameof(InRangeDates))]
     public void DecodeClaimsAcceptsTheEndsOfTheRange(long claimKey, string value, long expectedMilliseconds)
@@ -217,6 +225,8 @@ public sealed class CwtNumericDateRangeTests
         "float min" => writer => writer.WriteDouble(MinSeconds),
         "float max - 0.5" => writer => writer.WriteDouble(MaxSeconds - 0.5),
         "float min + 0.5" => writer => writer.WriteDouble(MinSeconds + 0.5),
+        "float +1/512" => writer => writer.WriteDouble(1.0 / 512),
+        "float -1/512" => writer => writer.WriteDouble(-1.0 / 512),
         "float max + 1" => writer => writer.WriteDouble(MaxSeconds + 1),
         "float min - 1" => writer => writer.WriteDouble(MinSeconds - 1),
         "float max + 0.5" => writer => writer.WriteDouble(MaxSeconds + 0.5),

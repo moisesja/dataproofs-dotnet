@@ -625,6 +625,44 @@ public sealed class CoseHeaderBucketTests
         CoseSign1.Decode(StripCwtTag(message)).ContentType.Should().Be("text/plain");
     }
 
+    /// <summary>
+    /// The content type's bucket is checked only where a profile requires it: the same signed
+    /// envelope, with alg and typ protected and content type unprotected, verifies through
+    /// <see cref="CoseSign1.Verify"/> and fails <see cref="VcCose.Verify"/> with InvalidContentType;
+    /// with content type protected, both verify.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyVcCoseRequiresAProtectedContentType(bool contentTypeProtected)
+    {
+        byte[] protectedBytes = contentTypeProtected
+            ? ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa), (ContentTypeLabel, VcCose.CredentialContentType), (TypLabel, VcCose.EnvelopeType))
+            : ProtectedMap((AlgLabel, (long)CoseAlgorithm.EdDsa), (TypLabel, VcCose.EnvelopeType));
+        byte[] message = await SignAsync(EntryPoint.VcCose, EdKey, protectedBytes, contentTypeProtected ? KidOnly() : writer =>
+        {
+            writer.WriteStartMap(2);
+            writer.WriteInt64(ContentTypeLabel);
+            writer.WriteTextString(VcCose.CredentialContentType);
+            writer.WriteInt64(KidLabel);
+            writer.WriteByteString(KeyId);
+            writer.WriteEndMap();
+        });
+
+        CoseSign1VerificationResult sign1 = CoseSign1.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+        CoseSign1VerificationResult vc = VcCose.Verify(message, KeyType.Ed25519, EdKey.PublicKey);
+
+        sign1.Verified.Should().BeTrue(sign1.Failure?.Message);
+        if (contentTypeProtected)
+        {
+            vc.Verified.Should().BeTrue(vc.Failure?.Message);
+        }
+        else
+        {
+            vc.Failure!.Code.Should().Be(CoseVerificationErrorCode.InvalidContentType);
+        }
+    }
+
     // ----- this library's own output -----
 
     [Fact]

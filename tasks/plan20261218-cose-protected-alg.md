@@ -494,7 +494,7 @@ Pre-existing and left as it is: the `Verify` XML says exceptions are for null ar
 |---|---|---|---|
 | RFC 8392 §2 and RFC 7519 §2 quotes; no range in either | citation | RFC texts, §2 each | holds |
 | Out-of-range NumericDate: `DecodeClaims` throws exactly `CoseException`, `Verify` returns `MalformedClaims` | behaviour, contract | 19 value kinds × `exp`/`nbf`/`iat` × both entry points | holds |
-| The ends decode exactly, in both encodings; fractions truncate toward zero to milliseconds | behaviour | in-range rows (±0.5 s inside each end) | narrowed (4.2), holds |
+| The ends decode exactly, in both encodings; fractions truncate toward zero to milliseconds | behaviour | in-range rows: ±0.5 s inside each end (exact instants) and, since review round 1, ±1/512 s near the epoch (±1 ms; rounding would give ±2 ms) | narrowed (4.2), corrected in round 1, holds |
 | Before: integers inside Int64 and floats down to a millisecond before 0001-01-01 raised `ArgumentOutOfRangeException`; a float less than a millisecond before was read as 0001-01-01 | history | revert proof on `b4d71da` | narrowed (4.1, 4.4), holds |
 | JOSE reads JWT and SD-JWT NumericDates with the same range | fact | `JwtClaims.cs` range constants and checks; SD-JWT `ValidityWindow` | holds |
 | `exp` at 9999-12-31T23:59:59Z with a skew of a second or more, and `nbf` at 0001-01-01 with any positive skew, raised before; now not expired / valid | history, behaviour | skew rows (1 min, `TimeSpan.MaxValue`, `ValidationTime` at both ends) | narrowed (4.3), holds |
@@ -522,3 +522,28 @@ Pre-existing and left as it is: the `Verify` XML says exceptions are for null ar
   the external AAD, the detached payload and, for CWT, the clock skew; this PR's sentences on the `alg` and `typ`
   buckets, payload placement, the NumericDate range and the skew comparison agree with it. No wording changed.
 - `origin/main` changed no COSE or JOSE code (XML only), so the earlier proofs stand.
+
+### PR #108 review, round 1 (review 6415299206 on `7728a7d`, 2026-12-18T17:42:21Z)
+
+The whole round: one thorough review, no PR or inline comments. No P1 or P2; two P3 findings.
+
+1. **Scope the header rules to the verifier that enforces them.** Reproduced on `7728a7d` with one signed envelope:
+   protected `alg` and `typ`, unprotected `3 = application/vc`: `CoseSign1.Verify` verifies, `VcCose.Verify` fails
+   with `InvalidContentType` (pre-existing VC-JOSE-COSE rule); with label 3 protected, both verify. An unprotected
+   `typ` with no `alg` gives `MissingAlgorithm` from `CoseSign1.Verify` and `Cwt.Verify` and `InvalidType` from
+   `VcCose.Verify`. Fix (docs and one test): the content-type wording in `CoseSign1Message.ContentType`, PRD FR-19 and
+   the CHANGELOG `typ` entry now names `CoseSign1.Verify` and `Cwt.Verify` as accepting either bucket and
+   `VcCose.Verify` as requiring `application/vc` protected; PRD AC-4 names VC-JOSE-COSE's two protected headers,
+   content type (3) `application/vc` and typ (16) `application/vc+cose`; the `Type` property and the `InvalidType`
+   code state the check order (`MissingAlgorithm` first for COSE and CWT); `CoseSign1Message.Algorithm` and the
+   cose-wg PROVENANCE name the verifiers. Sweep: every sentence this PR adds about which verifier refuses what was
+   read again; the rest already name their verifier or sit on a single method's options. New test
+   `OnlyVcCoseRequiresAProtectedContentType` pins the contrast on one envelope.
+2. **The CWT tests could not tell truncation from rounding.** Reproduced: `(long)Math.Round(value * 1000d)` at
+   `CwtClaimsCodec.cs:224` passed all 470 Cose tests. Fix: `InRangeDates` rows at +1/512 s and -1/512 s (1.953125 ms,
+   exact in binary) for `exp`, `nbf` and `iat`, expecting +1 ms and -1 ms. They pass on the head and with the
+   `8f7a102` codec (which truncated too), and the rounding mutant fails all six. The plan's claim-audit row for
+   truncation now cites them.
+
+No behaviour change; no adversarial pass needed for documentation and test rows. Not folded in (owner's call):
+nothing.

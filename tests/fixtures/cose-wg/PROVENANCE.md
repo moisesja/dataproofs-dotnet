@@ -39,7 +39,7 @@ of scope.
 
 Note: `sign1-tests/sign-pass-01.json` encodes its empty protected bucket as `h'a0'` and
 carries `alg` only in the unprotected bucket, with no external data. This library takes `alg`
-only from the protected bucket (RFC 9052 §3.1, PRD FR-19), so verification refuses this
+only from the protected bucket (RFC 9052 §3.1, PRD FR-19), so `CoseSign1.Verify` refuses this
 upstream-positive vector with `MissingAlgorithm` (`CoseWgConformanceTests`). Its Sig_structure
 is still checked byte for byte. The file itself is unchanged.
 

@@ -51,8 +51,9 @@ public enum CoseVerificationErrorCode
 
     /// <summary>
     /// The typ (label 16, RFC 9596) header is not acceptable. Every verify API refuses it in the
-    /// unprotected bucket (RFC 9596 §2). VC-JOSE-COSE also requires it in the protected bucket with the
-    /// value <c>application/vc+cose</c>.
+    /// unprotected bucket (RFC 9596 §2) with this code, after the checks each method documents as coming
+    /// first. VC-JOSE-COSE also requires it in the protected bucket with the value
+    /// <c>application/vc+cose</c>.
     /// </summary>
     InvalidType,
 
