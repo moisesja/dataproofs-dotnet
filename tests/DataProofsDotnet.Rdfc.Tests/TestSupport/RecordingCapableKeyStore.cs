@@ -143,10 +143,16 @@ internal sealed class RecordingCapableKeyStore : ICapableKeyStore, IDisposable
         return TamperBlindSignature is { } tamper ? tamper(request, signature)! : signature;
     }
 
-    public Task<byte[]> SignBbsPseudonymAsync(KeyBbsPseudonymSignRequest request, CancellationToken ct = default)
+    public KeyBbsPseudonymSignRequest? LastPseudonymRequest { get; private set; }
+
+    public Func<KeyBbsPseudonymSignRequest, byte[], byte[]?>? TamperPseudonymSignature { get; set; }
+
+    public async Task<byte[]> SignBbsPseudonymAsync(KeyBbsPseudonymSignRequest request, CancellationToken ct = default)
     {
         Record(nameof(SignBbsPseudonymAsync), ct);
-        return _inner.SignBbsPseudonymAsync(request, ct);
+        LastPseudonymRequest = request;
+        var signature = await _inner.SignBbsPseudonymAsync(request, ct).ConfigureAwait(false);
+        return TamperPseudonymSignature is { } tamper ? tamper(request, signature)! : signature;
     }
 
     /// <summary>

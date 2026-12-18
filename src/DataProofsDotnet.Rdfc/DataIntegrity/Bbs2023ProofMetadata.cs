@@ -24,6 +24,18 @@ public enum Bbs2023Feature
     /// library implements (see <see cref="Bbs2023Cryptosuite.DeriveHolderBindingProof"/>).
     /// </summary>
     HolderBinding,
+
+    /// <summary>
+    /// Credential-bound pseudonyms (headers <c>0xd95d06</c> and <c>0xd95d07</c>), on the BBS per-verifier linkability
+    /// draft-05 profile this library implements (see <see cref="Bbs2023Cryptosuite.DerivePseudonymProof"/>).
+    /// </summary>
+    Pseudonym,
+
+    /// <summary>
+    /// Pseudonyms combined with anonymous holder binding (headers <c>0xd95d08</c> and <c>0xd95d09</c>), on the same
+    /// profile with the holder secret as one hidden committed message.
+    /// </summary>
+    HolderBindingPseudonym,
 }
 
 /// <summary>Parsed information about a <c>bbs-2023</c> proof value.</summary>

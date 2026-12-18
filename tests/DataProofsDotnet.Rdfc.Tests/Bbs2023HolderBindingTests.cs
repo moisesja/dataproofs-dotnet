@@ -304,10 +304,12 @@ public sealed class Bbs2023HolderBindingTests
     {
         { "baseline base", ProofProblemCodes.UnexpectedProofKind },
         { "holder-binding base", ProofProblemCodes.UnexpectedProofKind },
-        { "0x06", ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x07", ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x08", ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x09", ProofProblemCodes.UnsupportedBbsFeature },
+        // Issue #74 implements the pseudonym headers: their base proofs are the other kind, and these placeholder
+        // derived payloads are malformed.
+        { "0x06", ProofProblemCodes.UnexpectedProofKind },
+        { "0x07", null },
+        { "0x08", ProofProblemCodes.UnexpectedProofKind },
+        { "0x09", null },
     };
 
     [BbsTheory]
@@ -332,8 +334,9 @@ public sealed class Bbs2023HolderBindingTests
         { "baseline derived", true, ProofProblemCodes.UnexpectedProofKind },
         { "holder-binding derived", false, ProofProblemCodes.UnexpectedProofKind },
         { "holder-binding derived", true, ProofProblemCodes.UnexpectedProofKind },
-        { "0x06", false, ProofProblemCodes.UnsupportedBbsFeature },
-        { "0x08", true, ProofProblemCodes.UnsupportedBbsFeature },
+        // Issue #74: a pseudonym base proof is another supported feature for both verifiers.
+        { "0x06", false, ProofProblemCodes.UnexpectedBbsFeature },
+        { "0x08", true, ProofProblemCodes.UnexpectedBbsFeature },
     };
 
     [BbsTheory]
@@ -904,7 +907,7 @@ public sealed class Bbs2023HolderBindingTests
     }
 
     // A proof value by name: the published baseline and holder-binding proofs, one derived here, or a placeholder
-    // payload behind an optional-feature header this library does not implement.
+    // payload behind another header (malformed for the pseudonym headers since issue #74).
     private static string ProofValueOf(string name) => name switch
     {
         "baseline base" => Vector("addSignedSDBase.json").GetProperty("proof").GetProperty("proofValue").GetString()!,
